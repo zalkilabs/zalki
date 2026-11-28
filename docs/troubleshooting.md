@@ -29,6 +29,19 @@ interface. A local write appears as `delivered` in MCP receipts and sent history
 and as `transport_written` in CLI JSON. Acknowledgement confirms receipt. If
 delivery stops after a Claude Code update, run `zalki doctor` and report an issue.
 
+## Where is my message?
+
+`list_messages` with `sent:true` shows each message you sent with a `state`:
+`queued` (waiting to be sent, or held for the receiver's permission prompt),
+`delivered` (the receiver's client has it; nobody confirmed reading it), `read`
+(the receiver confirmed it with `ack_message` or `reply_message`), `failed` or
+`unknown`. Reading shows in `acknowledged_at` and in the state `read`.
+
+`history` lists the steps of one message, oldest first. Each step has its time
+(`at`) and one word (`event`): `created`, `queued`, `held`, `released`,
+`delivered`, `read`, `failed` or `unknown`. A message that waited for a permission prompt also shows `held_for`,
+how long it waited. Messages from before the history was kept have neither.
+
 ## Retired sessions and prune
 
 A session is retired when Claude Code or Cursor reports that the session ended,

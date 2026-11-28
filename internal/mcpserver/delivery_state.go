@@ -80,6 +80,11 @@ type DeliveryView struct {
 	MessageView
 	State  DeliveryState `json:"state,omitempty"`
 	ToName string        `json:"to_name,omitempty"`
+	// History lists what happened to the message, oldest first, and HeldFor says
+	// how long it waited for a permission prompt. Messages from before the
+	// history existed have neither.
+	History []map[string]any `json:"history,omitempty"`
+	HeldFor string           `json:"held_for,omitempty"`
 }
 
 // discoveryRows lists the agents the caller can see. It is best effort: if
@@ -157,7 +162,7 @@ func deliveryView(view MessageView, msg model.Message, actor string, names map[s
 	if msg.From != actor {
 		return DeliveryView{MessageView: view}
 	}
-	return DeliveryView{MessageView: view, State: deliveryState(msg), ToName: names[msg.To]}
+	return DeliveryView{MessageView: view, State: deliveryState(msg), ToName: names[msg.To], History: historyObjects(msg), HeldFor: heldFor(msg)}
 }
 
 // sentNames returns the names for the receivers of the messages the caller

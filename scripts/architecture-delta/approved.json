@@ -6768,5 +6768,75 @@
       }
     },
     "reason": "A message can be limited in how often it wakes an idle chat. The bus option WithWakeLimits sets the two hourly limits (one sender, all senders). The bus type Store gets two private limit fields, the config type Settings gets WakesPerPair and WakesPerReceiver, and the model type Message gets WakeNote, a note for the sender that is never stored. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "bc0703a70581148079b0c7ce43328e4b409ccc70",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/mcpserver.DeliveryView": {
+            "before": "DeliveryView struct {\n\tMessageView\n\tState\tDeliveryState\t`json:\"state,omitempty\"`\n\tToName\tstring\t\t`json:\"to_name,omitempty\"`\n}",
+            "after": "DeliveryView struct {\n\tMessageView\n\tState\tDeliveryState\t\t`json:\"state,omitempty\"`\n\tToName\tstring\t\t\t`json:\"to_name,omitempty\"`\n\tHistory\t[]map[string]any\t`json:\"history,omitempty\"`\n\tHeldFor\tstring\t\t\t`json:\"held_for,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A sent message shows its history. The view of a sent message in list_messages, DeliveryView, gets the optional list History (each step is an object with a time and a plain word) and the optional text HeldFor (how long the message waited for a permission prompt). Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "bc0703a70581148079b0c7ce43328e4b409ccc70",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/mcpserver.DeliveryView": {
+            "before": "DeliveryView struct {\n\tMessageView\n\tState\tDeliveryState\t`json:\"state,omitempty\"`\n\tToName\tstring\t\t`json:\"to_name,omitempty\"`\n}",
+            "after": "DeliveryView struct {\n\tMessageView\n\tState\tDeliveryState\t\t`json:\"state,omitempty\"`\n\tToName\tstring\t\t\t`json:\"to_name,omitempty\"`\n\tHistory\t[]map[string]any\t`json:\"history,omitempty\"`\n\tHeldFor\tstring\t\t\t`json:\"held_for,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A sent message shows its history. The view of a sent message in list_messages, DeliveryView, gets the optional list History (each step is an object with a time and a plain word) and the optional text HeldFor (how long the message waited for a permission prompt). Nothing else in the exported surface changes."
   }
 ]
