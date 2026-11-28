@@ -695,7 +695,7 @@ func TestPluginLoginItemUninstallRefusesLinkedParent(t *testing.T) {
 func TestPluginLoginItemRefusesUnsafeLock(t *testing.T) {
 	for name, plant := range map[string]func(path string) error{
 		"fifo":   func(path string) error { return syscall.Mkfifo(path, 0o600) },
-		"shared": func(path string) error { return os.WriteFile(path, nil, 0o644) },
+		"shared": plantSharedLoginLock,
 	} {
 		f := newLoginFixture(t)
 		if err := os.MkdirAll(filepath.Dir(f.paths.lock), 0o700); err != nil {
@@ -708,6 +708,23 @@ func TestPluginLoginItemRefusesUnsafeLock(t *testing.T) {
 			t.Errorf("%s: an unsafe lock file was used: %v %v", name, err, f.fake.mutations())
 		}
 	}
+}
+
+func plantSharedLoginLock(path string) error {
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		return err
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if mode := info.Mode().Perm(); mode != 0o644 {
+		return fmt.Errorf("shared lock fixture: want mode 0644, got %04o", mode)
+	}
+	return nil
 }
 
 // Job output that is cut off or carries a second program is unknown:
