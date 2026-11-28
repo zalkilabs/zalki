@@ -135,7 +135,9 @@ func TestCollaborationCost(t *testing.T) {
 	// with an offset (+11 bytes).
 	// 12069 adds the optional approval_since to the list_agents rows and one
 	// sentence about state approval to its description (+112 bytes).
-	if metrics.SchemaBytes > 12069 {
+	// 12293 adds the optional warnings to the send, reply and ack results and
+	// approval_held to the list_agents rows (+224 bytes).
+	if metrics.SchemaBytes > 12293 {
 		t.Fatalf("tool schemas exceeded budget: %d bytes", metrics.SchemaBytes)
 	}
 	encoded, _ := json.Marshal(metrics)

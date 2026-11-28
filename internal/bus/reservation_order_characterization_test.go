@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"reflect"
+	"regexp"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func reservationFailureCases() []reservationFailureCase {
 		{"reply recipient before sender capacity and quota", reservationWrongReplyTo, "unauthorized: reply must return to the original sender", model.CodeUnauthorized, "", live, false},
 		{"reply sender before sender capacity and quota", reservationWrongReplyFrom, "unauthorized: reply must return to the original sender", model.CodeUnauthorized, "", live, false},
 		{"sender before capacity and quota", reservationMissingSender, `invalid_input: unsupported agent "missing"`, model.CodeInvalidInput, "", live, false},
-		{"capacity before malformed quota", reservationFullApproval, "unavailable: too many messages are waiting for this session's permission prompt", model.CodeUnavailable, model.StatusAttempting, built, false},
+		{"capacity before malformed quota", reservationFullApproval, "unavailable: too many messages (8) are waiting for <target>'s permission prompt. Ask its owner to answer the prompt, or send to another session.", model.CodeUnavailable, model.StatusAttempting, built, false},
 		{"quota failure settles instead of holding", reservationMalformedQuota, "unsupported_schema: unsupported flood quota schema 99", model.CodeUnsupportedSchema, model.StatusNotSent, built, false},
 		{"rate refusal settles instead of holding", reservationExhaustedQuota, "", model.CodeRateLimited, model.StatusNotSent, built, false},
 	}
@@ -71,12 +72,15 @@ func checkReservationFailure(t *testing.T, test reservationFailureCase) {
 	}
 }
 
+// sessionIDText matches a session ID, which is random in these tests.
+var sessionIDText = regexp.MustCompile(`[a-z]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
 func assertReservationError(t *testing.T, err error, test reservationFailureCase) {
 	t.Helper()
 	if err == nil || model.ErrorCodeOf(err) != test.code {
 		t.Fatalf("error=%v, want code %s", err, test.code)
 	}
-	if test.want != "" && err.Error() != test.want {
+	if got := sessionIDText.ReplaceAllString(err.Error(), "<target>"); test.want != "" && got != test.want {
 		t.Fatalf("error=%v, want %q", err, test.want)
 	}
 }

@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"strings"
 
+	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
@@ -66,6 +67,10 @@ type DeliveryReceipt struct {
 	ToName string `json:"to_name,omitempty"`
 	// ParentAcknowledged is set on a reply: it also acknowledged the message it answers.
 	ParentAcknowledged bool `json:"parent_acknowledged,omitempty"`
+	// Warnings are plain sentences about the receiver of a message that was
+	// sent: long inactivity, a full permission queue, or a second session with
+	// the same name. The message went where the sender chose.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // DeliveryView is a message in a list result. For a message the caller sent it
@@ -76,14 +81,20 @@ type DeliveryView struct {
 	ToName string        `json:"to_name,omitempty"`
 }
 
-// agentNames maps the ID of each listed agent to its current name. It is a
-// best-effort view: if discovery fails, or an agent has no name or is gone,
-// the name is simply missing.
-func agentNames(service Bus, args toolArgs) map[string]string {
+// discoveryRows lists the agents the caller can see. It is best effort: if
+// discovery fails the list is nil.
+func discoveryRows(service Bus, args toolArgs) []bus.AgentInfo {
 	rows, _, err := service.DiscoverWithWarnings(args.Actor, args.Capability)
 	if err != nil {
 		return nil
 	}
+	return rows
+}
+
+// agentNames maps the ID of each listed agent to its current name. It is a
+// best-effort view: if discovery fails, or an agent has no name or is gone,
+// the name is simply missing.
+func agentNames(rows []bus.AgentInfo) map[string]string {
 	names := make(map[string]string, len(rows))
 	for _, row := range rows {
 		if row.Name != "" {
@@ -111,8 +122,12 @@ func sentReceipt(service Bus, args toolArgs) func(model.Message, error) (Deliver
 	return func(message model.Message, err error) (DeliveryReceipt, error) {
 		receipt, err := ackReceipt(message, err, service.UncertainDelivery)
 		if message.To != "" {
+			rows := discoveryRows(service, args)
 			receipt.To = message.To
-			receipt.ToName = agentNames(service, args)[message.To]
+			receipt.ToName = agentNames(rows)[message.To]
+			if err == nil {
+				receipt.Warnings = sendWarnings(rows, message.To, clock())
+			}
 		}
 		return receipt, err
 	}
@@ -143,7 +158,7 @@ func deliveryView(view MessageView, msg model.Message, actor string, names map[s
 func sentNames(service Bus, args toolArgs, messages []model.Message) map[string]string {
 	for _, msg := range messages {
 		if msg.From == args.Actor {
-			return agentNames(service, args)
+			return agentNames(discoveryRows(service, args))
 		}
 	}
 	return nil

@@ -5446,5 +5446,83 @@
       }
     },
     "reason": "The installer report carries each skipped client as data. The install package gets the type SkippedClient (display name, the reason the file cannot be used, and the two lines the report shows about it). The Report field Unusable (a list of names) is replaced by the field Skipped (a list of SkippedClient). Doctor reads the reason from this data instead of from the text of the notes."
+  },
+  {
+    "base_commit": "85cd967795ec1e1e90500567197347fa1c016377",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tDelivery\tmodel.DeliveryTiming\t`json:\"delivery\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tExperimental\tbool\t\t\t`json:\"experimental,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n}",
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tDelivery\tmodel.DeliveryTiming\t`json:\"delivery\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tExperimental\tbool\t\t\t`json:\"experimental,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"approval_held,omitempty\"`\n}"
+          },
+          "type:internal/mcpserver.DeliveryReceipt": {
+            "before": "DeliveryReceipt struct {\n\tMessageReceipt\n\tState\t\t\tDeliveryState\t`json:\"state,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to,omitempty\"`\n\tToName\t\t\tstring\t\t`json:\"to_name,omitempty\"`\n\tParentAcknowledged\tbool\t\t`json:\"parent_acknowledged,omitempty\"`\n}",
+            "after": "DeliveryReceipt struct {\n\tMessageReceipt\n\tState\t\t\tDeliveryState\t`json:\"state,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to,omitempty\"`\n\tToName\t\t\tstring\t\t`json:\"to_name,omitempty\"`\n\tParentAcknowledged\tbool\t\t`json:\"parent_acknowledged,omitempty\"`\n\tWarnings\t\t[]string\t`json:\"warnings,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A send result can carry warnings. The mcpserver type DeliveryReceipt gets the optional list Warnings: plain sentences about the receiver (no activity for 4 hours or more, several messages held for its permission prompt, another live session with the same name). The bus type AgentInfo, the row of list_agents, gets the optional number ApprovalHeld next to ApprovalSince. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "85cd967795ec1e1e90500567197347fa1c016377",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tDelivery\tmodel.DeliveryTiming\t`json:\"delivery\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tExperimental\tbool\t\t\t`json:\"experimental,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n}",
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tDelivery\tmodel.DeliveryTiming\t`json:\"delivery\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tExperimental\tbool\t\t\t`json:\"experimental,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"approval_held,omitempty\"`\n}"
+          },
+          "type:internal/mcpserver.DeliveryReceipt": {
+            "before": "DeliveryReceipt struct {\n\tMessageReceipt\n\tState\t\t\tDeliveryState\t`json:\"state,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to,omitempty\"`\n\tToName\t\t\tstring\t\t`json:\"to_name,omitempty\"`\n\tParentAcknowledged\tbool\t\t`json:\"parent_acknowledged,omitempty\"`\n}",
+            "after": "DeliveryReceipt struct {\n\tMessageReceipt\n\tState\t\t\tDeliveryState\t`json:\"state,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to,omitempty\"`\n\tToName\t\t\tstring\t\t`json:\"to_name,omitempty\"`\n\tParentAcknowledged\tbool\t\t`json:\"parent_acknowledged,omitempty\"`\n\tWarnings\t\t[]string\t`json:\"warnings,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A send result can carry warnings. The mcpserver type DeliveryReceipt gets the optional list Warnings: plain sentences about the receiver (no activity for 4 hours or more, several messages held for its permission prompt, another live session with the same name). The bus type AgentInfo, the row of list_agents, gets the optional number ApprovalHeld next to ApprovalSince. Nothing else in the exported surface changes."
   }
 ]

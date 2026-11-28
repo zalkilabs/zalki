@@ -24,6 +24,8 @@ type AgentInfo struct {
 	// ApprovalSince is when the oldest message held for this session's permission
 	// prompt started to wait. It is set only while a message is held.
 	ApprovalSince string `json:"approval_since,omitempty"`
+	// ApprovalHeld is how many messages wait for that prompt. It is set with ApprovalSince.
+	ApprovalHeld int `json:"approval_held,omitempty"`
 }
 
 func (s Store) Discover() ([]AgentInfo, error) {
@@ -123,7 +125,7 @@ func collectHoldStarts(s Store, sessions []model.Session, since map[string]strin
 // the view only: no stored state changes.
 func withApprovalView(row AgentInfo, v model.Session, since string) AgentInfo {
 	if since != "" && !v.Retired {
-		row.State, row.ApprovalSince = model.StateApproval, since
+		row.State, row.ApprovalSince, row.ApprovalHeld = model.StateApproval, since, v.ApprovalHeld
 	}
 	return row
 }

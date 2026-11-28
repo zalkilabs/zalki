@@ -62,27 +62,48 @@ func (s Store) resolve(destination string) (model.Session, error) {
 	if _, err := model.UUID(destination); err == nil {
 		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; to needs a complete kind:UUID from list_agents or a session name, and a message ID is not an address: to answer a message use reply_message with its message_id", destination)
 	}
-	if startsAnID(destination, sessions) {
-		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; it looks like the start of an ID, so use the complete kind:UUID from list_agents", destination)
+	if starts := sessionsStartingWith(s, destination); len(starts) > 0 {
+		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; %s", destination, startOfIDHint(starts))
 	}
 	return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; use list_agents for names and exact IDs", destination)
 }
 
-// startsAnID reports whether text has the form kind:hex and is the start of a
-// registered session ID. A plain name never matches. It only chooses the hint;
-// it never resolves.
-func startsAnID(text string, sessions []model.Session) bool {
+// sessionsStartingWith returns the sessions, retired ones too, whose ID starts
+// with text, when text has the form kind:hex. A plain name matches none. It only
+// chooses the hint; it never resolves.
+func sessionsStartingWith(s Store, text string) []model.Session {
+	all, _, err := s.scanSessions()
+	if err != nil {
+		return nil
+	}
+	return idsStartingWith(text, all)
+}
+
+func idsStartingWith(text string, sessions []model.Session) []model.Session {
 	text = strings.ToLower(text)
 	_, digits, ok := strings.Cut(text, ":")
 	if !ok || len(digits) < 4 || strings.Trim(digits, "0123456789abcdef-") != "" {
-		return false
+		return nil
 	}
+	var found []model.Session
 	for _, session := range sessions {
 		if len(text) < len(session.ID) && strings.HasPrefix(session.ID, text) {
-			return true
+			found = append(found, session)
 		}
 	}
-	return false
+	return found
+}
+
+// startOfIDHint explains an address that is the start of an ID. One match
+// shows its complete ID, and says so when that session has retired.
+func startOfIDHint(starts []model.Session) string {
+	if len(starts) != 1 {
+		return "it looks like the start of an ID, so use the complete kind:UUID from list_agents"
+	}
+	if starts[0].Retired {
+		return "it is the start of the ID of a retired session (" + starts[0].ID + "), which takes no messages; use list_agents for live sessions"
+	}
+	return "it is the start of the ID " + starts[0].ID + "; use the complete kind:UUID"
 }
 
 func (s Store) hookName(id, name string, fences ...sessionFence) error {

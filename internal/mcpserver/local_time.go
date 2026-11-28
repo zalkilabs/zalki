@@ -46,16 +46,30 @@ func localAgents(agents []bus.AgentInfo) []bus.AgentInfo {
 // retryAt finds the UTC retry time of a rate limit message: "(at <time>)".
 var retryAt = regexp.MustCompile(`\(at (\d{4}-\d{2}-\d{2}T[0-9:.]+Z)\)`)
 
+// heldSince finds the UTC time a full permission queue started to wait:
+// "(since <time>)".
+var heldSince = regexp.MustCompile(`\(since (\d{4}-\d{2}-\d{2}T[0-9:.]+Z)\)`)
+
 // localErrorText is the error text for MCP output. A rate limit names its retry
-// time in UTC; here it is shown as local time with an offset. The same text
-// stays UTC in the plugin feed.
+// time in UTC, and a full permission queue the time it started to wait; here
+// they are shown as local time with an offset. The same text stays UTC in the
+// plugin feed.
 func localErrorText(err error) string {
 	text := err.Error()
-	if model.ErrorCodeOf(err) != model.CodeRateLimited {
-		return text
+	code := model.ErrorCodeOf(err)
+	if code == model.CodeRateLimited {
+		return localizeTimes(text, retryAt, "(at ")
 	}
-	return retryAt.ReplaceAllStringFunc(text, func(match string) string {
-		return "(at " + localTime(retryAt.FindStringSubmatch(match)[1]) + ")"
+	if code == model.CodeUnavailable {
+		return localizeTimes(text, heldSince, "(since ")
+	}
+	return text
+}
+
+// localizeTimes shows each time the pattern finds as local time.
+func localizeTimes(text string, pattern *regexp.Regexp, lead string) string {
+	return pattern.ReplaceAllStringFunc(text, func(match string) string {
+		return lead + localTime(pattern.FindStringSubmatch(match)[1]) + ")"
 	})
 }
 
