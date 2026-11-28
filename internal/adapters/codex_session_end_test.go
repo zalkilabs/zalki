@@ -204,12 +204,15 @@ func TestCodexSessionStartAfterEndKeepsActorID(t *testing.T) {
 	if err := endFixtureSession(t.Context(), &service, target); err != nil {
 		t.Fatal(err)
 	}
-	current, newKey := codexStartHook(t, &service, target, "resume")
+	current := codexStartHook(t, &service, target, "resume")
 	if current.ID != target.ID || current.NativeID != target.NativeID || current.Retired {
 		t.Fatal("CODEX_RESTART_CHANGED_ACTOR_ID")
 	}
-	if current.Generation != target.Generation || newKey == oldKey {
-		t.Fatal("CODEX_RESTART_LOST_CAPABILITY_ROTATION_OR_REGISTRATION")
+	if current.Generation != target.Generation {
+		t.Fatal("CODEX_RESTART_LOST_REGISTRATION")
+	}
+	if _, err := store.Messages(target.ID, oldKey); err == nil {
+		t.Fatal("CODEX_RESTART_KEPT_THE_OLD_CAPABILITY")
 	}
 }
 

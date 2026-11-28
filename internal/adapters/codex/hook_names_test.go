@@ -1,6 +1,10 @@
 package codex
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/zalkilabs/zalki/internal/agent"
+)
 
 // Every hook handler Zalki declares for Codex has the title "Zalki <event>", which
 // Codex shows in /hooks; without a status message it shows "Unnamed hook". Codex
@@ -14,8 +18,11 @@ func TestCodexHookHandlersHaveATitleThatTheTrustCheckCanHash(t *testing.T) {
 			hooks, _ = file.JSON["hooks"].(map[string]any)
 		}
 	}
-	if len(hooks) != 7 {
-		t.Fatalf("declared %d events, want 7", len(hooks))
+	if len(hooks) != 8 {
+		t.Fatalf("declared %d events, want the 7 lifecycle events and PreToolUse", len(hooks))
+	}
+	if _, ok := hooks[agent.PreToolUse]; !ok {
+		t.Fatal("the PreToolUse hook is not declared")
 	}
 	for event, entries := range hooks {
 		group := entries.([]any)[0].(map[string]any)

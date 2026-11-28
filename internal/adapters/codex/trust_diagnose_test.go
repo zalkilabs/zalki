@@ -214,7 +214,7 @@ func TestCodexDiagnosticOfflineAndSafeJSON(t *testing.T) {
 	t.Setenv("PATH", filepath.Dir(fake))
 	in.Found, in.Version, in.SessionScanComplete = true, "0.167.2", true
 	result := adapter.diagnoseCodexHooks(in)
-	if len(result.Hooks) != 7 || result.Status != "compared" || result.Observation != "Codex: no Codex sessions are registered." {
+	if len(result.Hooks) != 8 || result.Status != "compared" || result.Observation != "Codex: no Codex sessions are registered." {
 		t.Fatalf("D09_OFFLINE_RESULT: %#v", result)
 	}
 	for _, row := range result.Hooks {

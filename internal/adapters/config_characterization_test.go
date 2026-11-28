@@ -29,6 +29,15 @@ func handlerTitle(kind, event string) string {
 	return fmt.Sprintf(`"statusMessage":"Zalki %s",`, event)
 }
 
+// hookMatcher is the matcher field the installer writes for an event: only the
+// PreToolUse hook is limited to the zalki tools.
+func hookMatcher(event string) string {
+	if event == "PreToolUse" {
+		return `,"matcher":"^mcp__zalki__.*$"`
+	}
+	return ""
+}
+
 func TestBuiltinConfigurationDeclarations(t *testing.T) {
 	const binary, state = "/opt/my tools/it's zalki", "/var/my state"
 	hookCommand := func(kind string) string {
@@ -39,7 +48,7 @@ func TestBuiltinConfigurationDeclarations(t *testing.T) {
 		command, _ := json.Marshal(hookCommand(kind))
 		entries := make([]string, len(events))
 		for i, event := range events {
-			entries[i] = fmt.Sprintf(`%q:[{"hooks":[{"command":%s,%s"timeout":5,"type":"command"}]}]`, event, command, handlerTitle(kind, event))
+			entries[i] = fmt.Sprintf(`%q:[{"hooks":[{"command":%s,%s"timeout":5,"type":"command"}]%s}]`, event, command, handlerTitle(kind, event), hookMatcher(event))
 		}
 		return `{"hooks":{` + strings.Join(entries, ",") + `}}`
 	}
@@ -70,7 +79,7 @@ func TestBuiltinConfigurationDeclarations(t *testing.T) {
 		{path: ".codex/config.toml", draft: "codex-mcp.toml", root: "CODEX_HOME",
 			toml: "\n[mcp_servers.zalki]\ncommand = \"/opt/my tools/it's zalki\"\nargs = [\"--state\",\"/var/my state\",\"mcp\"]\n"},
 		{path: ".codex/hooks.json", draft: "codex-hooks.json", root: "CODEX_HOME",
-			json: nested("codex", "Interrupt", "PermissionRequest", "PostToolUse", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit")},
+			json: nested("codex", "Interrupt", "PermissionRequest", "PostToolUse", "PreToolUse", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit")},
 		{path: ".cursor/hooks.json", draft: "cursor-hooks.json", root: "", json: cursorHooks},
 		{path: ".cursor/mcp.json", draft: "cursor-mcp.json", root: "",
 			json: `{"mcpServers":{"zalki":{"args":["--state","/var/my state","mcp"],"command":"/opt/my tools/it's zalki"}}}`},

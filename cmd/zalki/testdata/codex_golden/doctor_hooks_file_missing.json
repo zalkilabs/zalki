@@ -37,6 +37,16 @@
     },
     {
       "source_path": "$HOME/.codex/hooks.json",
+      "event": "PreToolUse",
+      "key": "",
+      "status": "cannot_verify",
+      "enabled": null,
+      "trusted_hash_matches": null,
+      "reason": "missing_file",
+      "message": "Codex hook PreToolUse: cannot verify hook trust."
+    },
+    {
+      "source_path": "$HOME/.codex/hooks.json",
       "event": "SessionEnd",
       "key": "",
       "status": "cannot_verify",

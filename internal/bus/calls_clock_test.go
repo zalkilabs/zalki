@@ -160,7 +160,7 @@ func TestTrimmingUsesTheSameAgeLimitAsTakingARecord(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	trimCalls(dir, now)
+	trimCalls(dir, now, callTTL)
 	if _, err := os.Stat(filepath.Join(dir, "keep.json")); err != nil {
 		t.Fatalf("a record inside the time to live plus the slack was removed: %v", err)
 	}

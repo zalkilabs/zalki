@@ -3,6 +3,7 @@ package agent_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
 )
@@ -33,6 +34,9 @@ func TestACallSourceIsChecked(t *testing.T) {
 		{"a non-ASCII character", agent.CallSource{CallKey: "callÏd"}, "not printable ASCII"},
 		{"a bad session key", agent.CallSource{CallKey: "callId", SessionKey: "thread Id\t"}, "call source session key"},
 		{"one key for both", agent.CallSource{CallKey: "callId", SessionKey: "callId"}, "one key for the call and the session"},
+		{"a hint", agent.CallSource{CallKey: "callId", MissingRecordHint: "Trust the hooks"}, ""},
+		{"a hint that is too long", agent.CallSource{CallKey: "callId", MissingRecordHint: strings.Repeat("h", 201)}, "call source hint is longer than 200 bytes"},
+		{"a hint with a line break", agent.CallSource{CallKey: "callId", MissingRecordHint: "one\ntwo"}, "call source hint is longer than 200 bytes or has a control character"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -68,5 +72,25 @@ func TestACallSourceListIsSortedByKind(t *testing.T) {
 	}
 	if (*agent.Registry)(nil).CallSources() != nil {
 		t.Fatal("a nil registry has sources")
+	}
+}
+
+func TestAnAdapterThatMapsPreToolUseMustDeclareACallSource(t *testing.T) {
+	d := agent.AdapterDescriptor{Kind: "tester", Label: "Tester", Hooks: map[string]string{"PreToolUse": agent.PreToolUse}}
+	if _, err := agent.NewRegistry(plainAdapter{d}); err == nil || !strings.Contains(err.Error(), "maps PreToolUse but declares no call source") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestACallSourceRecordTimeIsBounded(t *testing.T) {
+	for name, ttl := range map[string]time.Duration{"negative": -time.Second, "too long": 31 * time.Minute} {
+		if _, err := agent.NewRegistry(callSourceOf("tester", agent.CallSource{CallKey: "callId", RecordTTL: ttl})); err == nil || !strings.Contains(err.Error(), "record time is not between 0 and 30m0s") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	for _, ttl := range []time.Duration{0, time.Minute, 30 * time.Minute} {
+		if _, err := agent.NewRegistry(callSourceOf("tester", agent.CallSource{CallKey: "callId", RecordTTL: ttl})); err != nil {
+			t.Errorf("%s: %v", ttl, err)
+		}
 	}
 }

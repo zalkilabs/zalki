@@ -72,3 +72,19 @@ func TestListenCommandIsTheHookCommandWithOtherWords(t *testing.T) {
 		t.Fatal("two builds of the same command differ")
 	}
 }
+
+func TestOnlyPreToolUseGetsAMatcherForTheZalkiTools(t *testing.T) {
+	events := map[string]string{"SessionStart": "SessionStart", "PreToolUse": "PreToolUse"}
+	hooks := clientconfig.HookConfig(events, "run", false)["hooks"].(map[string]any)
+	pre := hooks["PreToolUse"].([]any)[0].(map[string]any)
+	if pre["matcher"] != "^mcp__zalki__.*$" || clientconfig.ZalkiToolMatcher != "^mcp__zalki__.*$" {
+		t.Fatalf("PreToolUse entry: %v", pre)
+	}
+	if start := hooks["SessionStart"].([]any)[0].(map[string]any); start["matcher"] != nil {
+		t.Fatalf("SessionStart got a matcher: %v", start)
+	}
+	flat := clientconfig.HookConfig(events, "run", true)["hooks"].(map[string]any)
+	if entry := flat["PreToolUse"].([]any)[0].(map[string]any); entry["matcher"] != nil {
+		t.Fatalf("a flat entry got a matcher: %v", entry)
+	}
+}

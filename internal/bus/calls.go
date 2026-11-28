@@ -59,8 +59,37 @@ func validCallID(id string) bool {
 	return id != "" && len(id) <= maxCallIDBytes && !strings.ContainsFunc(id, func(r rune) bool { return r < ' ' || r == 0x7f })
 }
 
+// ttlOf is how long a record of this source lives: the source's own time, or two minutes.
+func ttlOf(source agent.CallSource) time.Duration {
+	if source.RecordTTL > 0 {
+		return source.RecordTTL
+	}
+	return callTTL
+}
+
+// ttlOfKind is the time to live of the records of one agent kind.
+func ttlOfKind(registry *agent.Registry, kind string) time.Duration {
+	for _, source := range registry.CallSources() {
+		if source.Kind == kind {
+			return ttlOf(source.CallSource)
+		}
+	}
+	return callTTL
+}
+
+// longestTTL is the longest time to live of any declared source: a record is
+// stale for trimming only after that.
+func longestTTL(registry *agent.Registry) time.Duration {
+	longest := callTTL
+	for _, source := range registry.CallSources() {
+		longest = max(longest, ttlOf(source.CallSource))
+	}
+	return longest
+}
+
 // RecordCall is for the client's hook. It stores that the call callID is made
-// by the live session actor, for two minutes and for one read.
+// by the live session actor, for one read and for the time to live of its client
+// (two minutes unless the client's call source says otherwise).
 func (s Store) RecordCall(actor, callID string) error {
 	if !validCallID(callID) {
 		return model.NewError(model.CodeInvalidInput, "call id is empty, too long or has a control character")
@@ -76,8 +105,8 @@ func (s Store) RecordCall(actor, callID string) error {
 	if err := privateDir(dir); err != nil {
 		return err
 	}
-	trimCalls(dir, time.Now())
-	record := callRecord{Actor: actor, Generation: current.Generation, ExpiresAt: time.Now().Add(callTTL).UTC().Format(time.RFC3339Nano)}
+	trimCalls(dir, time.Now(), longestTTL(s.registry))
+	record := callRecord{Actor: actor, Generation: current.Generation, ExpiresAt: time.Now().Add(ttlOfKind(s.registry, current.Kind)).UTC().Format(time.RFC3339Nano)}
 	encoded, err := json.Marshal(record)
 	if err != nil {
 		return err
@@ -88,7 +117,9 @@ func (s Store) RecordCall(actor, callID string) error {
 // trimCalls removes expired records and keeps room for one more under the cap.
 // The oldest records go first. Errors are ignored: a record that stays is read
 // and refused when it is old.
-func trimCalls(dir string, now time.Time) { trimRecords(dir, now, callTTL, maxCallFiles) }
+func trimCalls(dir string, now time.Time, ttl time.Duration) {
+	trimRecords(dir, now, ttl, maxCallFiles)
+}
 
 // trimRecords is trimCalls for any record folder: records older than ttl go,
 // then the oldest go until fewer than limit remain.
@@ -126,7 +157,9 @@ func trimRecords(dir string, now time.Time, ttl time.Duration, limit int) {
 	}
 }
 
-var errNoCallRecord = model.NewError(model.CodeUnauthorized, "Zalki cannot tell which chat this call is from: the client hook left no record for it")
+const noCallRecordText = "Zalki cannot tell which chat this call is from: the client hook left no record for it"
+
+var errNoCallRecord = model.NewError(model.CodeUnauthorized, "%s", noCallRecordText)
 
 // Why takeRecord found no usable record. The caller words its own message.
 var (
@@ -136,11 +169,11 @@ var (
 
 // takeCall reads the record of a call and removes it in the same step, so a
 // second call with the same id finds nothing.
-func (s Store) takeCall(callID string) (callRecord, error) {
+func (s Store) takeCall(callID string, ttl time.Duration) (callRecord, error) {
 	if !validCallID(callID) {
 		return callRecord{}, errNoCallRecord
 	}
-	record, err := takeRecord(callPath(s.dir, callID), callTTL, func(r callRecord) string { return r.ExpiresAt })
+	record, err := takeRecord(callPath(s.dir, callID), ttl, func(r callRecord) string { return r.ExpiresAt })
 	switch {
 	case errors.Is(err, errRecordExpired):
 		return callRecord{}, model.NewError(model.CodeUnauthorized, "the hook record for this call has expired; call the tool again")
@@ -254,15 +287,21 @@ func (s Store) AttestCall(meta map[string]any) (grant CallGrant, attested bool, 
 	if s.grants == nil {
 		return CallGrant{}, true, model.NewError(model.CodeInternal, "this store does not issue call proofs")
 	}
-	record, err := s.takeCall(metaString(meta, source.CallKey))
+	record, err := s.takeCall(metaString(meta, source.CallKey), ttlOf(source.CallSource))
+	if errors.Is(err, errNoCallRecord) && source.MissingRecordHint != "" {
+		err = model.NewError(model.CodeUnauthorized, "%s. %s", noCallRecordText, source.MissingRecordHint)
+	}
 	if err != nil {
 		return CallGrant{}, true, err
 	}
 	if !strings.HasPrefix(record.Actor, source.Kind+":") {
 		return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "the hook record for this call belongs to another client")
 	}
-	if source.SessionKey != "" && record.Actor != source.Kind+":"+metaString(meta, source.SessionKey) {
-		return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "the client reports another chat than the hook record")
+	if source.SessionKey != "" {
+		reported, err := s.sessionID(source.Kind, metaString(meta, source.SessionKey))
+		if err != nil || record.Actor != reported {
+			return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "the client reports another chat than the hook record")
+		}
 	}
 	current, err := s.session(record.Actor)
 	if err != nil {

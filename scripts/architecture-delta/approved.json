@@ -9312,5 +9312,145 @@
       }
     },
     "reason": "A Grok Build chat can start a helper that wakes it while idle. The adapter takes the wake rules: Listen (the helper), Health, RecoveryHint, and two functions that make the start command text (StartCommand, StartInstruction), so its method count grows from eleven to fourteen. A chat proves its helper with a start code: the store gets IssueListenNonce and AcquireListenerLeaseByNonce (the offer holds only the hash of the code), the service gets IssueListenNonce for the tool, and the hook gets OfferListenNonce for the answer to the typed command. A typed command can replace a running helper: a recovery decision has a Takeover field, the policy view says whether a helper runs, and the helper that is replaced ends with a fixed line; a new helper that starts at once waits a few seconds for it (ErrHandoffPending names that refusal). The Zalki tool server for Grok Build gets a listen tool: its Bus interface gets IssueListenNonce, and RunFor takes the function that turns a start code into the command text (StartText), which the command line supplies, so cmd/zalki now imports the Grok Build adapter package for that one function. The adapter imports the shared wake-helper package like the other adapters with a helper. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "35a30a9e5c9c0dbf484e2e3ea7ecbb961883e6a3",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.CallSource",
+          "internal/agent.PreToolUse",
+          "internal/agent.ZalkiToolPrefix",
+          "internal/clientconfig.ZalkiToolMatcher"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/agent.PreToolUse": "const PreToolUse = \"PreToolUse\"",
+          "const:internal/agent.ZalkiToolPrefix": "const ZalkiToolPrefix = \"mcp__zalki__\"",
+          "const:internal/clientconfig.ZalkiToolMatcher": "const ZalkiToolMatcher = \"^mcp__zalki__.*$\"",
+          "function:internal/adapters/codex.Adapter.CallSource": "func(Adapter) func() agent.CallSource"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/agent.CallSource": {
+            "before": "CallSource struct {\n\tCallKey\t\tstring\n\tSessionKey\tstring\n}",
+            "after": "CallSource struct {\n\tCallKey\t\t\tstring\n\tSessionKey\t\tstring\n\tRecordTTL\t\ttime.Duration\n\tMissingRecordHint\tstring\n}"
+          },
+          "type:internal/agent.HookInput": {
+            "before": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}",
+            "after": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "before": {
+              "Methods": 20,
+              "Files": 5
+            },
+            "after": {
+              "Methods": 21,
+              "Files": 5
+            }
+          },
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 35,
+              "Files": 14
+            },
+            "after": {
+              "Methods": 36,
+              "Files": 14
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Codex tool calls to Zalki are identified by Codex. The agent package gets the constants PreToolUse (the common event of a hook that runs before a tool call) and ZalkiToolPrefix (the start of every tool name of the Zalki server, for which core records a call), the fields HookInput.ToolUseID and HookInput.ToolName (the id and the name the client gave to the call), and the fields CallSource.RecordTTL (how long the record of a call stays valid) and CallSource.MissingRecordHint (a sentence added to the refusal of a call that has no hook record). The clientconfig package gets the constant ZalkiToolMatcher (the hook matcher that limits the PreToolUse hook to the Zalki tools). The Codex adapter gets the method CallSource, which names the Codex call and thread keys. The export count goes from 693 to 697 (4 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "35a30a9e5c9c0dbf484e2e3ea7ecbb961883e6a3",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.CallSource",
+          "internal/agent.PreToolUse",
+          "internal/agent.ZalkiToolPrefix",
+          "internal/clientconfig.ZalkiToolMatcher"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/agent.PreToolUse": "const PreToolUse = \"PreToolUse\"",
+          "const:internal/agent.ZalkiToolPrefix": "const ZalkiToolPrefix = \"mcp__zalki__\"",
+          "const:internal/clientconfig.ZalkiToolMatcher": "const ZalkiToolMatcher = \"^mcp__zalki__.*$\"",
+          "function:internal/adapters/codex.Adapter.CallSource": "func(Adapter) func() agent.CallSource"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/agent.CallSource": {
+            "before": "CallSource struct {\n\tCallKey\t\tstring\n\tSessionKey\tstring\n}",
+            "after": "CallSource struct {\n\tCallKey\t\t\tstring\n\tSessionKey\t\tstring\n\tRecordTTL\t\ttime.Duration\n\tMissingRecordHint\tstring\n}"
+          },
+          "type:internal/agent.HookInput": {
+            "before": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}",
+            "after": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "before": {
+              "Methods": 20,
+              "Files": 5
+            },
+            "after": {
+              "Methods": 21,
+              "Files": 5
+            }
+          },
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 35,
+              "Files": 14
+            },
+            "after": {
+              "Methods": 36,
+              "Files": 14
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Codex tool calls to Zalki are identified by Codex. The agent package gets the constants PreToolUse (the common event of a hook that runs before a tool call) and ZalkiToolPrefix (the start of every tool name of the Zalki server, for which core records a call), the fields HookInput.ToolUseID and HookInput.ToolName (the id and the name the client gave to the call), and the fields CallSource.RecordTTL (how long the record of a call stays valid) and CallSource.MissingRecordHint (a sentence added to the refusal of a call that has no hook record). The clientconfig package gets the constant ZalkiToolMatcher (the hook matcher that limits the PreToolUse hook to the Zalki tools). The Codex adapter gets the method CallSource, which names the Codex call and thread keys. The export count goes from 693 to 697 (4 added, 0 removed). No import or OS call changes."
   }
 ]

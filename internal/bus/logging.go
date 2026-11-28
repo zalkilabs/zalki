@@ -89,7 +89,7 @@ func (s Store) appendAgentAndHookAttrs(attrs []slog.Attr, data eventData) []slog
 		attrs = append(attrs, slog.String("foreign", names))
 	}
 	switch data.HookStage {
-	case "adapter", "decode", "capture", "event", "normalize", "identity", "owner", "handler", "watch", "approval", "register", "name", "startup", "output", "state":
+	case "adapter", "decode", "capture", "event", "normalize", "identity", "owner", "handler", "watch", "approval", "register", "name", "startup", "output", "state", "call":
 		attrs = append(attrs, slog.String("hook_stage", data.HookStage))
 	}
 	switch data.HookPayloadClass {

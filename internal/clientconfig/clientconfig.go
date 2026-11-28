@@ -25,7 +25,13 @@ func ListenCommand(binary string, args []string, words ...string) string {
 	return strings.Join(parts, " ")
 }
 
-// HookConfig builds a hooks patch that runs command for each native event.
+// ZalkiToolMatcher selects the tools of the zalki MCP server in a hook matcher:
+// the client names an MCP tool mcp__<server>__<tool>. It must match
+// agent.ZalkiToolPrefix, which core checks again when the hook runs.
+const ZalkiToolMatcher = "^mcp__zalki__.*$"
+
+// HookConfig builds a hooks patch that runs command for each native event. A
+// PreToolUse event runs only for the zalki tools.
 func HookConfig(events map[string]string, command string, flat bool) map[string]any {
 	hooks := map[string]any{}
 	for native, common := range events {
@@ -38,7 +44,11 @@ func HookConfig(events map[string]string, command string, flat bool) map[string]
 			entry = handler
 		} else {
 			handler["type"] = "command"
-			entry = map[string]any{"hooks": []any{handler}}
+			nested := map[string]any{"hooks": []any{handler}}
+			if common == "PreToolUse" {
+				nested["matcher"] = ZalkiToolMatcher
+			}
+			entry = nested
 		}
 		hooks[native] = []any{entry}
 	}
