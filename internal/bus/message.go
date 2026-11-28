@@ -221,7 +221,8 @@ func (s Store) outgoingMessage(sender, target model.Session, id, body, replyTo s
 	if err != nil {
 		return model.Message{}, err
 	}
-	return model.Message{Schema: recordSchema, ID: id, From: sender.ID, FromName: senders[0].Name, FromLabel: adapter.Descriptor().Label, To: target.ID, Body: body, ReplyTo: replyTo, TargetGeneration: target.Generation, CreatedAt: model.Timestamp(), Status: model.StatusAttempting}, nil
+	at := model.Timestamp()
+	return model.Message{Schema: recordSchema, ID: id, From: sender.ID, FromName: senders[0].Name, FromLabel: adapter.Descriptor().Label, To: target.ID, Body: body, ReplyTo: replyTo, TargetGeneration: target.Generation, CreatedAt: at, Status: model.StatusAttempting, History: model.OpenHistory(at)}, nil
 }
 
 func (s Store) Finish(id string, receipt model.Receipt) (model.Message, error) {
@@ -282,11 +283,8 @@ func (s Store) Ack(actor, key, id string) (result model.Message, resultErr error
 		if !msg.Status.CanAcknowledge() {
 			return model.NewError(model.CodeInvalidTransition, "cannot acknowledge a message that was not sent")
 		}
-		first := msg.AcknowledgedAt == ""
 		candidate := msg
-		if first {
-			candidate.AcknowledgedAt = model.Timestamp()
-		}
+		first := candidate.Acknowledge(model.Timestamp())
 		if err := s.saveMessage(candidate); err != nil {
 			return err
 		}

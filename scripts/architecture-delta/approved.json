@@ -5260,5 +5260,113 @@
       }
     },
     "reason": "The doctor lets each client add its own checks. The agent package gets the type Check (name, status ok, note or problem, and the fix) and the interface CheckAdapter, which an adapter implements to list its checks. The Codex and Antigravity adapters each get a Checks method: Codex reports hook trust, Antigravity reports a missing allow rule for the Zalki tools. The export count goes from 526 to 530 (4 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "3b70b25781355dfef45fdcbe384532618ad947b8",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/model.HistoryEntry",
+          "internal/model.Message.Acknowledge",
+          "internal/model.OpenHistory"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/model.Message.Acknowledge": "func(*Message) func(at string) bool",
+          "function:internal/model.OpenHistory": "func(at string) []HistoryEntry",
+          "type:internal/model.HistoryEntry": "HistoryEntry struct {\n\tAt\t\tstring\t\t`json:\"at\"`\n\tStatus\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\tbool\t\t`json:\"held,omitempty\"`\n\tAcknowledged\tbool\t\t`json:\"acknowledged,omitempty\"`\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/model.Message": {
+            "before": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n}",
+            "after": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/model.Message": {
+            "before": {
+              "Methods": 7,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 9,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A stored message keeps a short history of what happened to it. The model package gets the type HistoryEntry (time, delivery status, held mark, acknowledged mark), the function OpenHistory that makes the first entry of a new message, and the method Message.Acknowledge that sets the acknowledgement time and adds its entry. The message record gets the optional field History (at most 16 entries). Message now has two more methods in a second file. Records written before have no history and are read and written as before."
+  },
+  {
+    "base_commit": "3b70b25781355dfef45fdcbe384532618ad947b8",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/model.HistoryEntry",
+          "internal/model.Message.Acknowledge",
+          "internal/model.OpenHistory"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/model.Message.Acknowledge": "func(*Message) func(at string) bool",
+          "function:internal/model.OpenHistory": "func(at string) []HistoryEntry",
+          "type:internal/model.HistoryEntry": "HistoryEntry struct {\n\tAt\t\tstring\t\t`json:\"at\"`\n\tStatus\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\tbool\t\t`json:\"held,omitempty\"`\n\tAcknowledged\tbool\t\t`json:\"acknowledged,omitempty\"`\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/model.Message": {
+            "before": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n}",
+            "after": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/model.Message": {
+            "before": {
+              "Methods": 7,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 9,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A stored message keeps a short history of what happened to it. The model package gets the type HistoryEntry (time, delivery status, held mark, acknowledged mark), the function OpenHistory that makes the first entry of a new message, and the method Message.Acknowledge that sets the acknowledgement time and adds its entry. The message record gets the optional field History (at most 16 entries). Message now has two more methods in a second file. Records written before have no history and are read and written as before."
   }
 ]
