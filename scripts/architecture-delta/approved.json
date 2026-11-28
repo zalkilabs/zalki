@@ -5368,5 +5368,83 @@
       }
     },
     "reason": "A stored message keeps a short history of what happened to it. The model package gets the type HistoryEntry (time, delivery status, held mark, acknowledged mark), the function OpenHistory that makes the first entry of a new message, and the method Message.Acknowledge that sets the acknowledgement time and adds its entry. The message record gets the optional field History (at most 16 entries). Message now has two more methods in a second file. Records written before have no history and are read and written as before."
+  },
+  {
+    "base_commit": "3b6e9711c882563d19409f131e2cc3abce71e076",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/install.SkippedClient"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "type:internal/install.SkippedClient": "SkippedClient struct {\n\tName\tstring\n\tReason\tstring\n\tNotes\t[]string\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/install.Report": {
+            "before": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tUnusable\t\t[]string\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}",
+            "after": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tSkipped\t\t\t[]SkippedClient\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The installer report carries each skipped client as data. The install package gets the type SkippedClient (display name, the reason the file cannot be used, and the two lines the report shows about it). The Report field Unusable (a list of names) is replaced by the field Skipped (a list of SkippedClient). Doctor reads the reason from this data instead of from the text of the notes."
+  },
+  {
+    "base_commit": "3b6e9711c882563d19409f131e2cc3abce71e076",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/install.SkippedClient"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "type:internal/install.SkippedClient": "SkippedClient struct {\n\tName\tstring\n\tReason\tstring\n\tNotes\t[]string\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/install.Report": {
+            "before": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tUnusable\t\t[]string\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}",
+            "after": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tSkipped\t\t\t[]SkippedClient\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The installer report carries each skipped client as data. The install package gets the type SkippedClient (display name, the reason the file cannot be used, and the two lines the report shows about it). The Report field Unusable (a list of names) is replaced by the field Skipped (a list of SkippedClient). Doctor reads the reason from this data instead of from the text of the notes."
   }
 ]

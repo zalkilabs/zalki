@@ -131,8 +131,8 @@ func TestOnlyTheClientsOnThisMachineAreConfigured(t *testing.T) {
 	c := newClientHome(t)
 	c.mkdir(".red")
 	report := c.run("install", goldenBinary)
-	if !reflect.DeepEqual(report.Configured, []string{"red"}) || len(report.Unusable) != 0 {
-		t.Fatalf("configured %v, unusable %v", report.Configured, report.Unusable)
+	if !reflect.DeepEqual(report.Configured, []string{"red"}) || len(report.Skipped) != 0 {
+		t.Fatalf("configured %v, skipped %v", report.Configured, report.Skipped)
 	}
 	if want := []string{"Not found: Blue, Green. Install one, then run zalki install."}; !reflect.DeepEqual(report.Notes, want) {
 		t.Fatalf("notes = %q, want %q", report.Notes, want)
@@ -212,8 +212,8 @@ func TestAnUnusableFileSkipsOnlyItsClient(t *testing.T) {
 	c.mkdir(".blue")
 	c.write(".red/hooks.json", `{"a": 1 "b": 2}`)
 	report := c.run("install", goldenBinary)
-	if !reflect.DeepEqual(report.Unusable, []string{"Red"}) || !reflect.DeepEqual(report.Configured, []string{"blue"}) {
-		t.Fatalf("unusable %v, configured %v", report.Unusable, report.Configured)
+	if !reflect.DeepEqual(skippedNames(report), []string{"Red"}) || !reflect.DeepEqual(report.Configured, []string{"blue"}) {
+		t.Fatalf("skipped %v, configured %v", skippedNames(report), report.Configured)
 	}
 	wantNotes := []string{
 		"Skipped Red: " + filepath.Join(c.home, ".red", "hooks.json") + ": invalid character '\"' after object key:value pair.",
@@ -231,7 +231,7 @@ func TestAnUnusableFileSkipsOnlyItsClient(t *testing.T) {
 	}
 	// After the user repairs the file, the next upgrade configures the client.
 	c.write(".red/hooks.json", `{}`)
-	if report := c.run("upgrade", goldenBinary); len(report.Unusable) != 0 || !strings.Contains(c.read(".red/hooks.json"), "red") {
+	if report := c.run("upgrade", goldenBinary); len(report.Skipped) != 0 || !strings.Contains(c.read(".red/hooks.json"), "red") {
 		t.Fatalf("the repaired file was not configured: %+v", report)
 	}
 }
@@ -244,11 +244,11 @@ func TestASkippedClientKeepsItsEntriesOnRecord(t *testing.T) {
 	redBefore := c.read(".red/hooks.json")
 	c.write(".red/hooks.json", `{"broken": `)
 	report := c.run("upgrade", goldenNewBinary)
-	if !reflect.DeepEqual(report.Unusable, []string{"Red"}) || !strings.Contains(c.read(".blue/hooks.json"), goldenNewBinary) {
-		t.Fatalf("unusable %v; blue was not upgraded", report.Unusable)
+	if !reflect.DeepEqual(skippedNames(report), []string{"Red"}) || !strings.Contains(c.read(".blue/hooks.json"), goldenNewBinary) {
+		t.Fatalf("skipped %v; blue was not upgraded", skippedNames(report))
 	}
-	if !slices.Contains(report.Notes, "Next: fix that file, then run zalki upgrade.") {
-		t.Fatalf("notes = %q; the hint of an upgrade names upgrade", report.Notes)
+	if !slices.Contains(report.Notes, "Next: fix that file, then run zalki upgrade --config-only.") {
+		t.Fatalf("notes = %q; the hint of an upgrade names upgrade --config-only", report.Notes)
 	}
 	if got := c.recorded(); !reflect.DeepEqual(got, []string{".blue/hooks.json", ".red/hooks.json"}) {
 		t.Fatalf("the record lists %v, want both files", got)
@@ -289,8 +289,8 @@ func TestUninstallSkipsOnlyTheClientWithAnUnusableFile(t *testing.T) {
 	c.run("install", goldenBinary)
 	c.write(".red/hooks.json", `{"broken": `)
 	report := c.run("uninstall", goldenBinary)
-	if !reflect.DeepEqual(report.Unusable, []string{"Red"}) || strings.Contains(c.read(".blue/hooks.json"), "zalki") {
-		t.Fatalf("unusable %v; blue still holds the zalki entry", report.Unusable)
+	if !reflect.DeepEqual(skippedNames(report), []string{"Red"}) || strings.Contains(c.read(".blue/hooks.json"), "zalki") {
+		t.Fatalf("unusable %v; blue still holds the zalki entry", skippedNames(report))
 	}
 	if want := "Next: fix that file, then run zalki uninstall."; report.Notes[len(report.Notes)-1] != want {
 		t.Fatalf("notes = %q", report.Notes)
@@ -318,8 +318,8 @@ func TestUninstallDoesNotSkipAClientThatIsNotHere(t *testing.T) {
 	t.Setenv("BLUE_HOME", "")
 	report := c.run("uninstall", goldenBinary)
 	raw, err := os.ReadFile(filepath.Join(moved, "hooks.json"))
-	if err != nil || len(report.Unusable) != 0 || strings.Contains(string(raw), "zalki") || c.exists("state/installation.json") {
-		t.Fatalf("unusable %v, file %q (%v): the entry of a client that is not found now was not removed", report.Unusable, raw, err)
+	if err != nil || len(report.Skipped) != 0 || strings.Contains(string(raw), "zalki") || c.exists("state/installation.json") {
+		t.Fatalf("unusable %v, file %q (%v): the entry of a client that is not found now was not removed", skippedNames(report), raw, err)
 	}
 }
 
@@ -330,7 +330,7 @@ func TestAPreviewReportsTheSkippedClientsAndWritesNothing(t *testing.T) {
 	c.write(".red/hooks.json", `{"a" 1}`)
 	before := snapshotHome(t, c.home)
 	report, err := install.Manage(threeClients, c.request("install", goldenBinary, false))
-	if err != nil || !report.DryRun || !reflect.DeepEqual(report.Unusable, []string{"Red"}) || len(report.Paths) != 1 {
+	if err != nil || !report.DryRun || !reflect.DeepEqual(skippedNames(report), []string{"Red"}) || len(report.Paths) != 1 {
 		t.Fatalf("report %+v, error %v", report, err)
 	}
 	if !equalFiles(before, snapshotHome(t, c.home)) {
@@ -357,8 +357,8 @@ func TestAClientWithTwoFilesIsSkippedWhenOneFileCannotBeUsed(t *testing.T) {
 	c.mkdir(".red")
 	c.write(".green/hooks.json", `{"zalki": `)
 	report := c.run("install", goldenBinary)
-	if !reflect.DeepEqual(report.Unusable, []string{"Green"}) || !reflect.DeepEqual(report.Configured, []string{"red"}) {
-		t.Fatalf("unusable %v, configured %v", report.Unusable, report.Configured)
+	if !reflect.DeepEqual(skippedNames(report), []string{"Green"}) || !reflect.DeepEqual(report.Configured, []string{"red"}) {
+		t.Fatalf("skipped %v, configured %v", skippedNames(report), report.Configured)
 	}
 	if c.exists(".green.json") {
 		t.Fatal("one file of a skipped client was written")
@@ -443,14 +443,14 @@ func TestInstallRunAgainAddsAClientThatWasSkippedOrAppeared(t *testing.T) {
 	c := newClientHome(t)
 	c.mkdir(".blue")
 	c.write(".red/hooks.json", `{"a": 1 "b": 2}`)
-	if report := c.run("install", goldenBinary); !reflect.DeepEqual(report.Unusable, []string{"Red"}) {
-		t.Fatalf("unusable %v", report.Unusable)
+	if report := c.run("install", goldenBinary); !reflect.DeepEqual(skippedNames(report), []string{"Red"}) {
+		t.Fatalf("unusable %v", skippedNames(report))
 	}
 	c.write(".red/hooks.json", `{}`)
 	c.mkdir(".green")
 	report := c.run("install", goldenBinary)
-	if !reflect.DeepEqual(report.Configured, []string{"blue", "green", "red"}) || len(report.Unusable) != 0 {
-		t.Fatalf("configured %v, unusable %v; want all three", report.Configured, report.Unusable)
+	if !reflect.DeepEqual(report.Configured, []string{"blue", "green", "red"}) || len(report.Skipped) != 0 {
+		t.Fatalf("configured %v, unusable %v; want all three", report.Configured, skippedNames(report))
 	}
 	if got := c.recorded(); !reflect.DeepEqual(got, []string{".blue/hooks.json", ".green.json", ".green/hooks.json", ".red/hooks.json"}) {
 		t.Fatalf("the record lists %v", got)
@@ -500,8 +500,8 @@ func TestAPlainFileInPlaceOfAClientFolderDoesNotStopTheRun(t *testing.T) {
 	c.write(".blue", "not a folder")
 	c.mkdir(".red")
 	report := c.run("install", goldenBinary)
-	if !reflect.DeepEqual(report.Configured, []string{"red"}) || len(report.Unusable) != 0 {
-		t.Fatalf("configured %v, unusable %v; want only red configured", report.Configured, report.Unusable)
+	if !reflect.DeepEqual(report.Configured, []string{"red"}) || len(report.Skipped) != 0 {
+		t.Fatalf("configured %v, unusable %v; want only red configured", report.Configured, skippedNames(report))
 	}
 	if want := "Not found: Blue, Green. Install one, then run zalki install."; !slices.Contains(report.Notes, want) {
 		t.Fatalf("notes %q lack %q", report.Notes, want)
@@ -519,8 +519,8 @@ func TestAPlainFileInPlaceOfAFolderOfAClientThatIsThereSkipsThatClient(t *testin
 	c.mkdir(".red")
 	c.found["blue-cmd"] = true
 	report := c.run("install", goldenBinary)
-	if !reflect.DeepEqual(report.Configured, []string{"red"}) || !reflect.DeepEqual(report.Unusable, []string{"Blue"}) {
-		t.Fatalf("configured %v, unusable %v; want red configured and Blue skipped", report.Configured, report.Unusable)
+	if !reflect.DeepEqual(report.Configured, []string{"red"}) || !reflect.DeepEqual(skippedNames(report), []string{"Blue"}) {
+		t.Fatalf("configured %v, unusable %v; want red configured and Blue skipped", report.Configured, skippedNames(report))
 	}
 	if !slices.Contains(report.Notes, "Next: fix that file, then run zalki install.") {
 		t.Fatalf("notes %q lack the next step", report.Notes)
@@ -535,8 +535,8 @@ func TestAClientWhoseFolderWasAFileIsConfiguredAfterTheFix(t *testing.T) {
 	c := newClientHome(t)
 	c.write(".blue", "not a folder")
 	c.found["blue-cmd"] = true
-	if report := c.run("install", goldenBinary); !reflect.DeepEqual(report.Unusable, []string{"Blue"}) {
-		t.Fatalf("unusable %v", report.Unusable)
+	if report := c.run("install", goldenBinary); !reflect.DeepEqual(skippedNames(report), []string{"Blue"}) {
+		t.Fatalf("unusable %v", skippedNames(report))
 	}
 	if err := os.Remove(filepath.Join(c.home, ".blue")); err != nil {
 		t.Fatal(err)
@@ -560,16 +560,16 @@ func TestARunThatSkipsEveryClientKeepsTheExistingRecordAsItWas(t *testing.T) {
 			c.write(".blue/hooks.json", `{"a": 1 "b": 2}`)
 			c.write(".red/hooks.json", `{"a": 1 "b": 2}`)
 			report := c.run(action, goldenBinary)
-			if !reflect.DeepEqual(report.Unusable, []string{"Blue", "Red"}) || len(report.Configured) != 0 {
-				t.Fatalf("configured %v, unusable %v; want both skipped", report.Configured, report.Unusable)
+			if !reflect.DeepEqual(skippedNames(report), []string{"Blue", "Red"}) || len(report.Configured) != 0 {
+				t.Fatalf("configured %v, unusable %v; want both skipped", report.Configured, skippedNames(report))
 			}
 			if got := c.read("state/installation.json"); got != record {
 				t.Fatalf("the record changed:\nwas  %s\nnow  %s", record, got)
 			}
 			c.write(".blue/hooks.json", `{}`)
 			c.write(".red/hooks.json", `{}`)
-			if report := c.run(action, goldenBinary); !reflect.DeepEqual(report.Configured, []string{"blue", "red"}) || len(report.Unusable) != 0 {
-				t.Fatalf("after the fix: configured %v, unusable %v", report.Configured, report.Unusable)
+			if report := c.run(action, goldenBinary); !reflect.DeepEqual(report.Configured, []string{"blue", "red"}) || len(report.Skipped) != 0 {
+				t.Fatalf("after the fix: configured %v, unusable %v", report.Configured, skippedNames(report))
 			}
 		})
 	}
@@ -590,5 +590,38 @@ func TestTheReportNamesTheClientOfEachChangedFile(t *testing.T) {
 	}
 	if !reflect.DeepEqual(report.Clients, want) {
 		t.Fatalf("clients %v, want %v", report.Clients, want)
+	}
+}
+
+// skippedNames are the display names of the clients the report says were skipped.
+func skippedNames(report install.Report) []string {
+	names := make([]string, 0, len(report.Skipped))
+	for _, skipped := range report.Skipped {
+		names = append(names, skipped.Name)
+	}
+	return names
+}
+
+// A skipped client is data: its name, the reason, and the two lines the report
+// carries about it. The next step of an upgrade does not run the package manager.
+func TestSkippedClientCarriesItsReasonAndNextStep(t *testing.T) {
+	c := newClientHome(t)
+	c.mkdir(".red")
+	c.mkdir(".blue")
+	c.run("install", goldenBinary)
+	c.write(".red/hooks.json", "[not an object")
+	for action, next := range map[string]string{"upgrade": "zalki upgrade --config-only", "install": "zalki install"} {
+		report := c.run(action, goldenBinary)
+		if len(report.Skipped) != 1 || report.Skipped[0].Name != "Red" || report.Skipped[0].Reason == "" || len(report.Skipped[0].Notes) != 2 {
+			t.Fatalf("%s: skipped = %+v", action, report.Skipped)
+		}
+		if got := report.Skipped[0].Notes[1]; got != "Next: fix that file, then run "+next+"." {
+			t.Fatalf("%s: next step = %q", action, got)
+		}
+		for _, note := range report.Skipped[0].Notes {
+			if !slices.Contains(report.Notes, note) {
+				t.Fatalf("%s: the note %q is not in the report", action, note)
+			}
+		}
 	}
 }

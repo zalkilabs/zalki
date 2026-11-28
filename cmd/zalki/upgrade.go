@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -115,17 +116,30 @@ func runUpgrade(cmd *cobra.Command, opts *commandOptions, f upgradeFlags) error 
 	if !configOnly {
 		return upgradeInstalledBinary(cmd, opts, where, prefix, cask)
 	}
-	if err := refreshConfiguration(cmd, opts, where.Binary); err != nil {
+	report, err := refreshConfiguration(cmd, opts, where.Binary)
+	if err != nil {
 		return err
 	}
 	message := configOnlyDone
 	if f.finish {
 		message = upgradeSuccess
 	}
-	if _, err := fmt.Fprintln(cmd.OutOrStdout(), message); err != nil || !f.finish {
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), message); err != nil {
 		return err
 	}
-	return kickstartAfterUpgrade(cmd, opts)
+	if err := skipSummary(cmd, opts, report); err != nil {
+		return err
+	}
+	if f.finish {
+		if err := kickstartAfterUpgrade(cmd, opts); err != nil {
+			return errors.Join(err, skippedClientsError(report))
+		}
+		if len(report.Skipped) > 0 {
+			return errSkippedAfterUpgrade
+		}
+		return nil
+	}
+	return skippedClientsError(report)
 }
 
 // kickstartAfterUpgrade starts the owned background job again (never
@@ -191,18 +205,51 @@ func manageConfiguration(opts *commandOptions, binary string, apply bool) (insta
 	})
 }
 
-func refreshConfiguration(cmd *cobra.Command, opts *commandOptions, binary string) error {
+// refreshConfiguration writes the configuration and prints the notes of the
+// run, except the lines about skipped clients: skipSummary sums those up once.
+func refreshConfiguration(cmd *cobra.Command, opts *commandOptions, binary string) (install.Report, error) {
 	report, err := manageConfiguration(opts, binary, true)
 	if err != nil {
-		return err
+		return report, err
+	}
+	var skippedLines []string
+	for _, skipped := range report.Skipped {
+		skippedLines = append(skippedLines, skipped.Notes...)
 	}
 	for _, note := range report.Notes {
+		if slices.Contains(skippedLines, note) {
+			continue
+		}
 		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), note); err != nil {
-			return err
+			return report, err
 		}
 	}
 	opts.logger.InfoContext(cmd.Context(), "upgrade.configuration_refreshed")
-	return skippedClientsError(report)
+	return report, nil
+}
+
+// skipSummary says in two lines which clients were configured, which were
+// skipped and why, and what to do next. It prints nothing when no client was skipped.
+func skipSummary(cmd *cobra.Command, opts *commandOptions, report install.Report) error {
+	if len(report.Skipped) == 0 {
+		return nil
+	}
+	var configured []string
+	for _, kind := range report.Configured {
+		configured = append(configured, kindLabel(opts, kind))
+	}
+	skipped := make([]string, 0, len(report.Skipped))
+	for _, client := range report.Skipped {
+		skipped = append(skipped, client.Name+" ("+strings.TrimSuffix(plainText(client.Reason), ".")+")")
+	}
+	line := ""
+	if len(configured) > 0 {
+		line = "Configured: " + strings.Join(configured, ", ") + ". "
+	}
+	line += "Skipped: " + strings.Join(skipped, ", ") + "."
+	next := report.Skipped[0].Notes[len(report.Skipped[0].Notes)-1]
+	_, err := fmt.Fprintln(cmd.ErrOrStderr(), line+"\n"+next)
+	return err
 }
 
 // Brew output is hidden on success; on failure its tail explains why. A
@@ -234,7 +281,27 @@ func finishWithNewBinary(cmd *cobra.Command, opts *commandOptions, binary string
 	c := exec.CommandContext(cmd.Context(), binary, args...) //nolint:gosec // G204: installationBinary checked this absolute installed path against os.Executable before the upgrade.
 	c.Stdin, c.Stdout, c.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	if err := c.Run(); err != nil {
-		return fmt.Errorf("the binary was upgraded but refreshing configuration failed (%w); run `zalki upgrade --config-only` to retry", err)
+		return finishError(err)
 	}
 	return nil
 }
+
+// finishError explains a failed finish step. Exit status exitSkippedClients means
+// the new build configured what it could and has said which client it skipped;
+// the old build adds nothing, so the user sees one account of it.
+func finishError(err error) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == exitSkippedClients {
+		return fmt.Errorf("a client was skipped: %w", errReported)
+	}
+	return fmt.Errorf("the binary was upgraded but refreshing configuration failed (%w); run `zalki upgrade --config-only` to retry", err)
+}
+
+// exitSkippedClients is the exit status of the new build when it upgraded and
+// configured what it could and skipped a client. It is for the old build that
+// started it; the user sees exit status 1.
+const exitSkippedClients = 4
+
+// errSkippedAfterUpgrade is returned by the internal finish step. Its output is
+// complete, so nothing more is printed.
+var errSkippedAfterUpgrade = fmt.Errorf("a client was skipped: %w", errReported)

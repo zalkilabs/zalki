@@ -24,20 +24,28 @@ func TestSettingsFindingsListEveryMatchingClientAsInPlace(t *testing.T) {
 
 func TestSettingsFindingsNameTheClientWhoseFileCannotBeUsed(t *testing.T) {
 	bad := settingsFindings(install.Report{
-		Configured: []string{"claude"}, Unusable: []string{"Codex"},
-		Notes: []string{"Skipped Codex: settings must be a JSON object.", "Next: fix that file, then run zalki upgrade."},
+		Configured: []string{"claude"},
+		Skipped:    []install.SkippedClient{{Name: "Codex", Reason: "settings must be a JSON object."}},
+		// Notes of other kinds stay out of the finding: the reason is data.
+		Notes: []string{"Skipped Other: not the reason.", "Next: fix that file, then run zalki upgrade --config-only."},
 	}, nil, labelOfKind)
 	if len(bad) != 2 {
 		t.Fatalf("one unusable client: %+v", bad)
 	}
-	if c := findCheck(t, bad, "Codex:"); c.Status != checkProblem || c.Name != "Codex: its settings file cannot be used (settings must be a JSON object)" || c.Fix != "fix that file, then run zalki upgrade" {
+	if c := findCheck(t, bad, "Codex:"); c.Status != checkProblem || c.Name != "Codex: its settings file cannot be used (settings must be a JSON object)" || c.Fix != "fix that file, then run zalki upgrade --config-only" {
 		t.Fatalf("unusable = %+v", c)
 	}
 	if c := findCheck(t, bad, "Claude"); c.Status != checkOK {
 		t.Fatalf("the other client = %+v", c)
 	}
-	if got := skipReason([]string{"Skipped Other: x."}, "Codex"); got != "" {
-		t.Fatalf("a reason for another client: %q", got)
+	if got := skipReason(""); got != "" {
+		t.Fatalf("no reason gave %q", got)
+	}
+	if got := skipReason("file is bad."); got != " (file is bad)" {
+		t.Fatalf("reason = %q", got)
+	}
+	if got := skipReason("bad\nfile"); strings.Contains(got, "\n") {
+		t.Fatalf("a line break in the reason reached the output: %q", got)
 	}
 }
 

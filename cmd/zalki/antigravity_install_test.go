@@ -62,8 +62,8 @@ func TestUpgradeSkipsAnAntigravityFileThatIsNotValidThenConfiguresIt(t *testing.
 		t.Fatalf("exit code %d, want 1\n%s%s", code, out, diagnostic)
 	}
 	for _, want := range []string{
-		"Skipped Antigravity: " + mcp + ": invalid character '\"' after object key:value pair.\n",
-		"Next: fix that file, then run zalki upgrade.\n",
+		"Configured: Claude, Codex, Cursor. Skipped: Antigravity (" + mcp + ": invalid character '\"' after object key:value pair).\n",
+		"Next: fix that file, then run zalki upgrade --config-only.\n",
 	} {
 		if !strings.Contains(diagnostic, want) {
 			t.Errorf("the messages lack %q:\n%s", want, diagnostic)

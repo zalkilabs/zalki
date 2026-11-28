@@ -406,8 +406,9 @@ func clientNotes(action string, groups []clientGroup, absent map[string]bool, fa
 	for _, group := range groups {
 		switch reason, bad := failed[group.id]; {
 		case bad:
-			notes = append(notes, skippedNotes(group, reason, action)...)
-			report.Unusable = append(report.Unusable, labelOf(group))
+			lines := skippedNotes(group, reason, action)
+			notes = append(notes, lines...)
+			report.Skipped = append(report.Skipped, SkippedClient{Name: labelOf(group), Reason: reason, Notes: lines})
 		case absent[group.id]:
 			missing = append(missing, group)
 		default:
