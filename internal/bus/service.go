@@ -235,3 +235,8 @@ func (s *Service) ReadMessages(query MessageQuery) (MessageBatch, error) {
 func (s *Service) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error) {
 	return s.Store.DiscoverWithWarnings(actor, key)
 }
+
+// AttestCall finds the session that makes a tool call; see Store.AttestCall.
+func (s *Service) AttestCall(meta map[string]any) (CallGrant, bool, error) {
+	return s.Store.AttestCall(meta)
+}

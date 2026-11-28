@@ -2,7 +2,6 @@ package bus
 
 import (
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -221,8 +220,10 @@ func (s Store) authenticate(id, key string) (model.Session, error) {
 	if s.sessionLiveness(current) == model.LivenessExited {
 		return current, model.NewError(model.CodeUnavailable, "registered owner process has exited; resume or register the session again")
 	}
-	hash := sha256.Sum256([]byte(key))
-	if subtle.ConstantTimeCompare([]byte(current.KeyHash), []byte(hex.EncodeToString(hash[:]))) != 1 {
+	if !s.proves(current, key) {
+		if strings.HasPrefix(key, CallProofPrefix) {
+			return current, model.NewError(model.CodeUnauthorized, "this call is no longer valid: the chat changed or the call ended; call the tool again")
+		}
 		return current, model.NewError(model.CodeUnauthorized, "wrong session capability; "+sessionStartHint)
 	}
 	return current, nil

@@ -169,3 +169,7 @@ func TestToolErrorReachesObserveToolAndOutput(t *testing.T) {
 		t.Fatalf("observed %+v", fake.observed)
 	}
 }
+
+func (f *fakeBus) AttestCall(map[string]any) (bus.CallGrant, bool, error) {
+	return bus.CallGrant{}, false, nil
+}

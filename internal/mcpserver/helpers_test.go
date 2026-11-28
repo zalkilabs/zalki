@@ -36,7 +36,7 @@ func registerPair(t *testing.T, store bus.Store, senderKind, senderID, targetKin
 	return sender, senderKey, target, targetKey
 }
 
-func testClient(t *testing.T, service *bus.Service) (*mcp.ClientSession, context.Context) {
+func testClient(t *testing.T, service Bus) (*mcp.ClientSession, context.Context) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
