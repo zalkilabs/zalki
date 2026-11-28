@@ -143,9 +143,7 @@ func (r replyFlow) chargeRefusedReply(msg *model.Message) error {
 // commitReplyIntent writes the durable intent (the commit point) and applies
 // it: reservation, acknowledgement of the parent, removal of the intent.
 func (r replyFlow) commitReplyIntent(parent, msg model.Message, fresh bool) error {
-	if parent.AcknowledgedAt == "" {
-		parent.AcknowledgedAt = model.Timestamp()
-	}
+	parent.Acknowledge(model.Timestamp())
 	tx := replyTransaction{Schema: 1, ParentID: parent.ID, AcknowledgedAt: parent.AcknowledgedAt, Reply: msg}
 	dir := filepath.Join(r.store.dir, "transactions")
 	if err := privateDir(dir); err != nil {
@@ -280,8 +278,7 @@ func (r replyFlow) restoreReplyReservation(tx replyTransaction) error {
 // finishReplyTransaction acknowledges the parent if it is not yet, then removes
 // the intent: the last step, after which the reply is fully applied.
 func (r replyFlow) finishReplyTransaction(path string, tx replyTransaction, parent model.Message) error {
-	if parent.AcknowledgedAt == "" {
-		parent.AcknowledgedAt = tx.AcknowledgedAt
+	if parent.Acknowledge(tx.AcknowledgedAt) {
 		if err := r.store.saveMessage(parent); err != nil {
 			return err
 		}

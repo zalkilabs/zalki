@@ -39,4 +39,7 @@ type Message struct {
 	Held           bool     `json:"held,omitempty"`
 	Receipt        *Receipt `json:"receipt,omitempty"`
 	AcknowledgedAt string   `json:"acknowledged_at,omitempty"`
+	// History lists what happened to the message, oldest first, with at most
+	// 16 entries. Records written before it existed have none.
+	History []HistoryEntry `json:"history,omitempty"`
 }

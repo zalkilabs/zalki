@@ -30,22 +30,28 @@ func (msg Message) IsQueuedForApproval() bool {
 	return msg.Held && msg.Status == StatusApprovalBlocked
 }
 
-func (msg *Message) move(to DeliveryStatus, held bool) error {
-	next, err := Transition(msg.Status, to, held)
+// move changes the delivery status and the held mark in one step and adds one
+// history entry when the status changed. wasHeld says the message is released
+// from a held approval; nowHeld is the held mark after the move.
+func (msg *Message) move(to DeliveryStatus, wasHeld, nowHeld bool) error {
+	next, err := Transition(msg.Status, to, wasHeld)
 	if err != nil {
 		return err
 	}
-	msg.Status = next
+	changed := next != msg.Status
+	msg.Status, msg.Held = next, nowHeld
+	if changed {
+		msg.addHistory(HistoryEntry{At: Timestamp(), Status: next, Held: nowHeld})
+	}
 	return nil
 }
 
 // Hold applies the approval-held transition to this in-memory message.
 // A refused transition leaves the message unchanged.
 func (msg *Message) Hold() error {
-	if err := msg.move(StatusApprovalBlocked, false); err != nil {
+	if err := msg.move(StatusApprovalBlocked, false, true); err != nil {
 		return err
 	}
-	msg.Held = true
 	msg.Receipt = &Receipt{At: Timestamp(), Status: StatusApprovalBlocked, Error: ApprovalQueuedNote}
 	return nil
 }
@@ -53,10 +59,9 @@ func (msg *Message) Hold() error {
 // SettleNotSent applies a final refusal and replaces its in-memory receipt.
 // It clears a hold only after the transition succeeds; it does not persist.
 func (msg *Message) SettleNotSent(code ErrorCode, reason string) error {
-	if err := msg.move(StatusNotSent, msg.IsQueuedForApproval()); err != nil {
+	if err := msg.move(StatusNotSent, msg.IsQueuedForApproval(), false); err != nil {
 		return err
 	}
-	msg.Held = false
 	msg.Receipt = &Receipt{At: Timestamp(), Status: StatusNotSent, Code: code, Error: reason}
 	return nil
 }
@@ -67,10 +72,9 @@ func (msg *Message) ReleaseHeld(to DeliveryStatus) error {
 	if !msg.IsQueuedForApproval() || (to != StatusAttempting && to != StatusPendingActivity) {
 		return NewError(CodeInvalidTransition, "only a held message may return to attempting or pending delivery")
 	}
-	if err := msg.move(to, true); err != nil {
+	if err := msg.move(to, true, false); err != nil {
 		return err
 	}
-	msg.Held = false
 	msg.Receipt = nil
 	if to == StatusPendingActivity {
 		msg.Receipt = &Receipt{At: Timestamp(), Status: to}
@@ -81,7 +85,7 @@ func (msg *Message) ReleaseHeld(to DeliveryStatus) error {
 // EmitContext records emitted hook context in this in-memory message.
 // It replaces the receipt only after the transition succeeds.
 func (msg *Message) EmitContext() error {
-	if err := msg.move(StatusContextEmitted, false); err != nil {
+	if err := msg.move(StatusContextEmitted, false, msg.Held); err != nil {
 		return err
 	}
 	msg.Receipt = &Receipt{At: Timestamp(), Status: StatusContextEmitted}
@@ -92,7 +96,7 @@ func (msg *Message) EmitContext() error {
 // It validates the transition before filling a missing diagnostic code and
 // replacing the receipt; it does not write storage or acknowledge the message.
 func (msg *Message) ApplyReceipt(receipt Receipt) error {
-	if err := msg.move(receipt.Status, false); err != nil {
+	if err := msg.move(receipt.Status, false, msg.Held); err != nil {
 		return err
 	}
 	if receipt.Error != "" && receipt.Code == "" {

@@ -109,7 +109,8 @@ func reservePluginMessage(s Store, request PluginSendRequest, revision string) (
 	if err := validateReservationTarget(s, target, from, ""); err != nil {
 		return message, target, false, err
 	}
-	message = model.Message{PluginBinding: revision, Schema: recordSchema, ID: id, From: from, FromName: request.Name, FromLabel: model.PluginLabel, To: target.ID, Body: request.Body, ReplyTo: request.ReplyTo, TargetGeneration: target.Generation, CreatedAt: model.Timestamp(), Status: model.StatusAttempting}
+	at := model.Timestamp()
+	message = model.Message{PluginBinding: revision, Schema: recordSchema, ID: id, From: from, FromName: request.Name, FromLabel: model.PluginLabel, To: target.ID, Body: request.Body, ReplyTo: request.ReplyTo, TargetGeneration: target.Generation, CreatedAt: at, Status: model.StatusAttempting, History: model.OpenHistory(at)}
 	if err := prepareReservation(s, &message, target); err != nil {
 		return message, target, false, err
 	}

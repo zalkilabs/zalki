@@ -253,10 +253,11 @@ func (s *Service) deliverCompletion(ctx context.Context, watcherID string, subje
 			return err
 		}
 		target = current
+		at := model.Timestamp()
 		msg = model.Message{
 			Schema: recordSchema, ID: newID(), Kind: model.NoticeKind, From: subject.ID, FromName: subject.Name,
 			FromLabel: "Zalki", To: current.ID, Body: body,
-			TargetGeneration: current.Generation, CreatedAt: model.Timestamp(), Status: model.StatusAttempting,
+			TargetGeneration: current.Generation, CreatedAt: at, Status: model.StatusAttempting, History: model.OpenHistory(at),
 		}
 		if current.State == model.StateApproval {
 			if err := approvals(s.Store).holdForApproval(&msg); err != nil {
