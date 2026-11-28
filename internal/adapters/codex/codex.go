@@ -57,9 +57,30 @@ func (a Adapter) Configuration(binary string, args []string) []model.ConfigDecla
 	command, _ := json.Marshal(binary)
 	arguments, _ := json.Marshal(append(append([]string{}, args...), "mcp"))
 	return []model.ConfigDeclaration{
-		{Path: ".codex/hooks.json", ConfigRootEnv: "CODEX_HOME", Draft: "codex-hooks.json", JSON: clientconfig.HookConfig(a.Descriptor().Hooks, clientconfig.HookCommand(binary, args, "codex"), false)},
+		{Path: ".codex/hooks.json", ConfigRootEnv: "CODEX_HOME", Draft: "codex-hooks.json", JSON: withStatusMessages(clientconfig.HookConfig(a.Descriptor().Hooks, clientconfig.HookCommand(binary, args, "codex"), false))},
 		{Path: ".codex/config.toml", ConfigRootEnv: "CODEX_HOME", Draft: "codex-mcp.toml", TOML: fmt.Sprintf("\n[mcp_servers.zalki]\ncommand = %s\nargs = %s\n", command, arguments)},
 	}
+}
+
+// withStatusMessages names each hook handler "Zalki <event>". Codex shows the
+// status message of a handler as its title in /hooks, and shows "Unnamed hook"
+// when there is none. The text is part of what Codex trusts, so it is set here
+// and never by the shared builder.
+func withStatusMessages(config map[string]any) map[string]any {
+	hooks, _ := config["hooks"].(map[string]any)
+	for event, entries := range hooks {
+		list, _ := entries.([]any)
+		for _, entry := range list {
+			group, _ := entry.(map[string]any)
+			handlers, _ := group["hooks"].([]any)
+			for _, handler := range handlers {
+				if fields, ok := handler.(map[string]any); ok {
+					fields["statusMessage"] = "Zalki " + event
+				}
+			}
+		}
+	}
+	return config
 }
 
 // ExtendedHookEvent permits bounded streaming of native tool input/output.

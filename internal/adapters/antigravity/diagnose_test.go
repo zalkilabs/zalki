@@ -403,3 +403,50 @@ func TestChecksNoteAMissingToolPermissionRule(t *testing.T) {
 		t.Fatalf("the same folder as an absolute home gave %+v", got)
 	}
 }
+
+// A settings file is one complete JSON document: a second document after it is
+// invalid data, while spaces after it and keys Zalki does not know are fine.
+func TestDiagnoseRequiresOneCompleteJSONDocument(t *testing.T) {
+	t.Run("more than one document", func(t *testing.T) {
+		f := newDiagnoseFixture(t)
+		for _, path := range []string{hooksPath, mcpPath} {
+			raw, err := os.ReadFile(f.path(path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.writeRaw(t, path, string(raw)+`{"another": 1}`)
+		}
+		requireDiagnosis(t, f.diagnose(t), "attention", "hooks_file_invalid_data,mcp_file_invalid_data")
+	})
+	t.Run("text that is not JSON after the document", func(t *testing.T) {
+		f := newDiagnoseFixture(t)
+		for _, path := range []string{hooksPath, mcpPath} {
+			raw, err := os.ReadFile(f.path(path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.writeRaw(t, path, string(raw)+"garbage")
+		}
+		requireDiagnosis(t, f.diagnose(t), "attention", "hooks_file_invalid_data,mcp_file_invalid_data")
+	})
+	t.Run("a complete document with spaces after it and unknown keys", func(t *testing.T) {
+		f := newDiagnoseFixture(t)
+		raw, err := os.ReadFile(f.path(hooksPath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var top map[string]any
+		if err := json.Unmarshal(raw, &top); err != nil {
+			t.Fatal(err)
+		}
+		top["somethingNative"] = map[string]any{"unrelated": true}
+		changed, err := json.Marshal(top)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.writeRaw(t, hooksPath, string(changed)+" \n\n")
+		if got := f.diagnose(t); got.Status != "ok" {
+			t.Fatalf("status = %q, problems %+v", got.Status, got.Problems)
+		}
+	})
+}

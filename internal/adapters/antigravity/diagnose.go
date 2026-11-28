@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -97,6 +98,11 @@ func readJSONObject(path string) (map[string]any, string) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	if decoder.Decode(&top) != nil || top == nil {
+		return nil, "invalid_data"
+	}
+	// The file is one complete JSON document: nothing but space may follow it.
+	// Keys that Zalki does not know stay allowed.
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return nil, "invalid_data"
 	}
 	return top, ""

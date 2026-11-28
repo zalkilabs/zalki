@@ -13,9 +13,9 @@ import (
 )
 
 func TestCodexHashExactVersionGate(t *testing.T) {
-	for _, version := range []string{"0.167.2", "0.167.0", "0.167.1", "0.167.20", "0.167.2-beta", "0.168.0", "", "codex-cli 0.167.2", "unknown"} {
+	for _, version := range []string{"0.167.2", "0.171.0", "0.167.0", "0.167.1", "0.167.20", "0.167.2-beta", "0.168.0", "0.170.0", "0.171.1", "0.171.0-beta", "", "codex-cli 0.167.2", "codex-cli 0.171.0", "unknown"} {
 		for _, found := range []bool{false, true} {
-			want := found && version == "0.167.2"
+			want := found && (version == "0.167.2" || version == "0.171.0")
 			if got := codexHashVersionSupported(agent.DiagnosticInput{Version: version, Found: found}); got != want {
 				t.Fatalf("D01_EXACT_VERSION: %q %t got %t", version, found, got)
 			}

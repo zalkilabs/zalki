@@ -11,8 +11,10 @@ import (
 )
 
 // Pinned to openai/codex rust-v0.167.2, hooks/src/engine/discovery.rs
-// hook_hash/append_matcher_groups and config/src/fingerprint.rs. Admission of
-// another version requires native fixtures; this is not a general hash API.
+// hook_hash/append_matcher_groups and config/src/fingerprint.rs. The native
+// hashes of 0.171.0 are the same for every fixture. Admission of another
+// version requires native fixtures (codexHashVersions); this is not a general
+// hash API.
 var codexEventKeys = map[string]string{
 	"PreToolUse": "pre_tool_use", "PermissionRequest": "permission_request",
 	"PostToolUse": "post_tool_use", "PreCompact": "pre_compact", "PostCompact": "post_compact",

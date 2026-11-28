@@ -5,6 +5,7 @@
         "hooks": [
           {
             "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+            "statusMessage": "Zalki Interrupt",
             "timeout": 5,
             "type": "command"
           }
@@ -16,6 +17,7 @@
         "hooks": [
           {
             "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+            "statusMessage": "Zalki PermissionRequest",
             "timeout": 5,
             "type": "command"
           }
@@ -27,6 +29,7 @@
         "hooks": [
           {
             "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+            "statusMessage": "Zalki PostToolUse",
             "timeout": 5,
             "type": "command"
           }
@@ -38,6 +41,7 @@
         "hooks": [
           {
             "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+            "statusMessage": "Zalki SessionEnd",
             "timeout": 5,
             "type": "command"
           }
@@ -49,6 +53,7 @@
         "hooks": [
           {
             "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+            "statusMessage": "Zalki SessionStart",
             "timeout": 5,
             "type": "command"
           }
@@ -68,6 +73,7 @@
         "hooks": [
           {
             "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+            "statusMessage": "Zalki Stop",
             "timeout": 5,
             "type": "command"
           }
@@ -79,6 +85,7 @@
         "hooks": [
           {
             "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+            "statusMessage": "Zalki UserPromptSubmit",
             "timeout": 5,
             "type": "command"
           }
