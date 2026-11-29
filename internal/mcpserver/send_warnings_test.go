@@ -12,30 +12,44 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
+var testLimits = bus.SessionLimits{BusyStaleAfter: bus.DefaultBusyStaleAfter, InactiveWarningAfter: bus.DefaultInactiveWarningAfter}
+
 func TestInactiveReceiverWarningStartsAtFourHours(t *testing.T) {
 	now := time.Date(2026, 11, 28, 18, 0, 0, 0, time.UTC)
 	row := func(age time.Duration) bus.AgentInfo {
 		return bus.AgentInfo{ID: "codex:one", Name: "reviewer", UpdatedAt: now.Add(-age).Format(time.RFC3339)}
 	}
-	if got := sendWarnings([]bus.AgentInfo{row(4*time.Hour - time.Second)}, "codex:one", now); len(got) != 0 {
+	if got := sendWarnings([]bus.AgentInfo{row(4*time.Hour - time.Second)}, "codex:one", now, testLimits); len(got) != 0 {
 		t.Fatalf("just under 4 hours warned: %v", got)
 	}
-	if got := sendWarnings([]bus.AgentInfo{row(4 * time.Hour)}, "codex:one", now); len(got) != 1 {
+	if got := sendWarnings([]bus.AgentInfo{row(4 * time.Hour)}, "codex:one", now, testLimits); len(got) != 1 {
 		t.Fatalf("exactly 4 hours did not warn: %v", got)
 	}
-	got := sendWarnings([]bus.AgentInfo{row(10*time.Hour + 5*time.Minute)}, "codex:one", now)
+	got := sendWarnings([]bus.AgentInfo{row(10*time.Hour + 5*time.Minute)}, "codex:one", now, testLimits)
 	if len(got) != 1 || !strings.HasPrefix(got[0], "reviewer has had no activity since 2026-11-28T") || !strings.HasSuffix(got[0], " (10 h 5 min). It may not read this soon.") {
 		t.Fatalf("warnings = %v", got)
 	}
 	unnamed := bus.AgentInfo{ID: "codex:one", UpdatedAt: now.Add(-5 * time.Hour).Format(time.RFC3339)}
-	if got := sendWarnings([]bus.AgentInfo{unnamed}, "codex:one", now); len(got) != 1 || !strings.HasPrefix(got[0], "codex:one has had no activity") {
+	if got := sendWarnings([]bus.AgentInfo{unnamed}, "codex:one", now, testLimits); len(got) != 1 || !strings.HasPrefix(got[0], "codex:one has had no activity") {
 		t.Fatalf("a session without a name is named by its ID: %v", got)
 	}
-	if got := sendWarnings(nil, "codex:one", now); got != nil {
+	if got := sendWarnings(nil, "codex:one", now, testLimits); got != nil {
 		t.Fatalf("no discovery rows warned: %v", got)
 	}
-	if got := sendWarnings([]bus.AgentInfo{row(9 * time.Hour)}, "codex:other", now); got != nil {
+	if got := sendWarnings([]bus.AgentInfo{row(9 * time.Hour)}, "codex:other", now, testLimits); got != nil {
 		t.Fatalf("another receiver warned: %v", got)
+	}
+}
+
+// The warning time is the configured one, not a fixed four hours.
+func TestInactiveReceiverWarningUsesTheConfiguredTime(t *testing.T) {
+	now := time.Date(2026, 11, 28, 18, 0, 0, 0, time.UTC)
+	row := bus.AgentInfo{ID: "codex:one", Name: "reviewer", UpdatedAt: now.Add(-90 * time.Minute).Format(time.RFC3339)}
+	if got := sendWarnings([]bus.AgentInfo{row}, "codex:one", now, bus.SessionLimits{InactiveWarningAfter: time.Hour}); len(got) != 1 {
+		t.Fatalf("a one-hour limit did not warn after 90 minutes: %v", got)
+	}
+	if got := sendWarnings([]bus.AgentInfo{row}, "codex:one", now, bus.SessionLimits{InactiveWarningAfter: 2 * time.Hour}); len(got) != 0 {
+		t.Fatalf("a two-hour limit warned after 90 minutes: %v", got)
 	}
 }
 
@@ -43,16 +57,16 @@ func TestHeldQueueWarningNeedsTwoMessagesAndReplacesTheInactiveOne(t *testing.T)
 	now := time.Date(2026, 11, 28, 18, 0, 0, 0, time.UTC)
 	old := now.Add(-9 * time.Hour).Format(time.RFC3339)
 	row := bus.AgentInfo{ID: "codex:one", Name: "reviewer", UpdatedAt: old, State: model.StateApproval, ApprovalSince: old, ApprovalHeld: 1}
-	if got := sendWarnings([]bus.AgentInfo{row}, "codex:one", now); got != nil {
+	if got := sendWarnings([]bus.AgentInfo{row}, "codex:one", now, testLimits); got != nil {
 		t.Fatalf("one held message and a waiting session warned: %v", got)
 	}
 	row.ApprovalHeld = 5
 	unreadable := row
 	unreadable.ApprovalSince = ""
-	if got := sendWarnings([]bus.AgentInfo{unreadable}, "codex:one", now); got != nil {
+	if got := sendWarnings([]bus.AgentInfo{unreadable}, "codex:one", now, testLimits); got != nil {
 		t.Fatalf("a queue with no known start warned: %v", got)
 	}
-	got := sendWarnings([]bus.AgentInfo{row}, "codex:one", now)
+	got := sendWarnings([]bus.AgentInfo{row}, "codex:one", now, testLimits)
 	if len(got) != 1 || !strings.HasPrefix(got[0], "5 messages are held for reviewer's permission prompt, the oldest since 2026-11-28T") || !strings.HasSuffix(got[0], ". Its owner has to answer the prompt.") {
 		t.Fatalf("warnings = %v", got)
 	}
@@ -68,11 +82,11 @@ func TestSameNameWarningListsOnlyOtherLiveSessions(t *testing.T) {
 		{ID: "claude:gone", Name: "reviewer", UpdatedAt: fresh, Liveness: model.LivenessExited},
 		{ID: "claude:other", Name: "writer", UpdatedAt: fresh},
 	}
-	got := sendWarnings(rows, "codex:one", now)
+	got := sendWarnings(rows, "codex:one", now, testLimits)
 	if len(got) != 1 || got[0] != "1 other live session(s) have the name reviewer: claude:two." {
 		t.Fatalf("warnings = %v", got)
 	}
-	if got := sendWarnings(rows, "claude:other", now); got != nil {
+	if got := sendWarnings(rows, "claude:other", now, testLimits); got != nil {
 		t.Fatalf("a unique name warned: %v", got)
 	}
 }
@@ -151,5 +165,102 @@ func TestWarningsComeOnlyWithASentMessage(t *testing.T) {
 	failed, err := sentReceipt(service, toolArgs{})(model.Message{ID: "m", To: "codex:one"}, errors.New("refused"))
 	if err == nil || len(failed.Warnings) != 0 {
 		t.Fatalf("a refused send carried warnings: %+v %v", failed, err)
+	}
+}
+
+// A busy session with no hook for longer than the limit may be idle (an
+// interrupted turn, an API error). The send note says so and what then happens;
+// the stored state is not changed, and delivery does not depend on it.
+func TestStaleBusyReceiverNote(t *testing.T) {
+	now := time.Date(2026, 11, 28, 18, 0, 0, 0, time.UTC)
+	wake := true
+	row := func(age time.Duration, state model.SessionState) bus.AgentInfo {
+		return bus.AgentInfo{ID: "claude:one", Name: "worker", State: state, IdleWake: &wake, UpdatedAt: now.Add(-age).Format(time.RFC3339)}
+	}
+	message := model.Message{To: "claude:one", BusyDelivery: model.DeliveryBetweenTools}
+	const busyNote = "Target busy; delivery between tool calls."
+	limits := bus.SessionLimits{BusyStaleAfter: 30 * time.Minute, InactiveWarningAfter: 4 * time.Hour}
+	for _, test := range []struct {
+		name   string
+		rows   []bus.AgentInfo
+		limits bus.SessionLimits
+		want   string
+	}{
+		{"just under the limit", []bus.AgentInfo{row(30*time.Minute-time.Second, model.StateBusy)}, limits, busyNote},
+		{"at the limit", []bus.AgentInfo{row(30*time.Minute, model.StateBusy)}, limits, "worker shows busy, but has had no activity since "},
+		{"limit off", []bus.AgentInfo{row(9*time.Hour, model.StateBusy)}, bus.SessionLimits{InactiveWarningAfter: 4 * time.Hour}, busyNote},
+		{"a ready session", []bus.AgentInfo{row(9*time.Hour, model.StateReady)}, limits, busyNote},
+		{"no row", nil, limits, busyNote},
+	} {
+		got := staleBusyReceiptNote(test.rows, message, busyNote, now, test.limits)
+		if !strings.HasPrefix(got, test.want) {
+			t.Errorf("%s: note %q, want it to start with %q", test.name, got, test.want)
+		}
+	}
+	got := staleBusyReceiptNote([]bus.AgentInfo{row(5*time.Hour+3*time.Minute, model.StateBusy)}, message, busyNote, now, limits)
+	if !strings.HasSuffix(got, " (5 h 3 min), so it may be idle. If it is idle, its client starts a new turn with the message.") {
+		t.Fatalf("note = %q", got)
+	}
+	noWake := row(time.Hour, model.StateBusy)
+	noWake.IdleWake = nil
+	if got := staleBusyReceiptNote([]bus.AgentInfo{noWake}, message, busyNote, now, limits); !strings.HasSuffix(got, "If it is idle, it reads the message at its next prompt.") {
+		t.Fatalf("a client that cannot wake: %q", got)
+	}
+	if got := staleBusyReceiptNote([]bus.AgentInfo{row(5*time.Hour, model.StateBusy)}, model.Message{To: "claude:one"}, "", now, limits); got != "" {
+		t.Fatalf("a message that was not delivered to a busy target got the note %q", got)
+	}
+	// The stale note replaces the inactive warning: one sentence, not two.
+	if got := sendWarnings([]bus.AgentInfo{row(5*time.Hour, model.StateBusy)}, "claude:one", now, limits); len(got) != 0 {
+		t.Fatalf("a stale busy session also got the inactive warning: %v", got)
+	}
+	if got := sendWarnings([]bus.AgentInfo{row(5*time.Hour, model.StateBusy)}, "claude:one", now, bus.SessionLimits{InactiveWarningAfter: 4 * time.Hour}); len(got) != 1 {
+		t.Fatalf("with the stale limit off the inactive warning stays: %v", got)
+	}
+	if got := sendWarnings([]bus.AgentInfo{row(5*time.Hour, model.StateReady)}, "claude:one", now, bus.SessionLimits{BusyStaleAfter: limits.BusyStaleAfter}); len(got) != 0 {
+		t.Fatalf("the inactive warning is off at zero: %v", got)
+	}
+}
+
+// limitsBus is a fake bus with its own session limits.
+type limitsBus struct {
+	rowsBus
+	limits bus.SessionLimits
+}
+
+func (l limitsBus) SessionLimits() bus.SessionLimits { return l.limits }
+
+// The send result of a message to a busy session that shows no hook for hours
+// says that it may be idle, instead of "Target busy". A recent busy session
+// keeps the plain note; the message is delivered in both cases.
+func TestSendResultSaysABusyReceiverMayBeIdle(t *testing.T) {
+	wake := true
+	at := func(age time.Duration) string { return time.Now().Add(-age).UTC().Format(time.RFC3339) }
+	message := model.Message{ID: "m", To: "claude:one", Status: model.StatusTransportWritten, BusyDelivery: model.DeliveryBetweenTools}
+	for _, test := range []struct {
+		name, updated, wantStart string
+	}{
+		{"hours old", at(5 * time.Hour), "reviewer shows busy, but has had no activity since "},
+		{"recent", at(2 * time.Minute), "Target busy; delivery between tool calls."},
+	} {
+		service := rowsBus{fakeBus: &fakeBus{}, rows: []bus.AgentInfo{{ID: "claude:one", Name: "reviewer", State: model.StateBusy, IdleWake: &wake, UpdatedAt: test.updated}}}
+		sent, err := sentReceipt(service, toolArgs{})(message, nil)
+		if err != nil || !strings.HasPrefix(sent.Note, test.wantStart) || sent.State != stateDelivered {
+			t.Errorf("%s: note %q state %q err %v", test.name, sent.Note, sent.State, err)
+		}
+	}
+}
+
+// The send result uses the limits of the service, not fixed ones.
+func TestSendResultUsesTheLimitsOfTheService(t *testing.T) {
+	wake := true
+	rows := []bus.AgentInfo{{ID: "claude:one", Name: "reviewer", State: model.StateBusy, IdleWake: &wake, UpdatedAt: time.Now().Add(-5 * time.Minute).UTC().Format(time.RFC3339)}}
+	message := model.Message{ID: "m", To: "claude:one", Status: model.StatusTransportWritten, BusyDelivery: model.DeliveryBetweenTools}
+	short := limitsBus{rowsBus: rowsBus{fakeBus: &fakeBus{}, rows: rows}, limits: bus.SessionLimits{BusyStaleAfter: time.Minute}}
+	if sent, _ := sentReceipt(short, toolArgs{})(message, nil); !strings.HasPrefix(sent.Note, "reviewer shows busy, but") {
+		t.Fatalf("a one-minute limit: note %q", sent.Note)
+	}
+	off := limitsBus{rowsBus: rowsBus{fakeBus: &fakeBus{}, rows: rows}}
+	if sent, _ := sentReceipt(off, toolArgs{})(message, nil); sent.Note != "Target busy; delivery between tool calls." {
+		t.Fatalf("limits off: note %q", sent.Note)
 	}
 }

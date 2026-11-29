@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/config"
@@ -99,6 +100,10 @@ type configShowOutput struct {
 		Prune struct {
 			RetiredOlderThan config.Value[string] `json:"retired_older_than"`
 		} `json:"prune"`
+		Sessions struct {
+			BusyStaleAfter       config.Value[string] `json:"busy_stale_after"`
+			InactiveWarningAfter config.Value[string] `json:"inactive_warning_after"`
+		} `json:"sessions"`
 	} `json:"settings"`
 }
 
@@ -112,9 +117,13 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Settings.Messages.MaxBodyBytes = snapshot.Settings.MaxBodyBytes
 	output.Settings.Logging.Level = snapshot.Settings.LogLevel
 	output.Settings.Logging.File = snapshot.Settings.LogFile
-	retention := snapshot.Settings.RetiredOlderThan
-	output.Settings.Prune.RetiredOlderThan = config.Value[string]{
-		Value: retention.Value.String(), Source: retention.Source, Origin: retention.Origin,
-	}
+	output.Settings.Prune.RetiredOlderThan = durationValue(snapshot.Settings.RetiredOlderThan)
+	output.Settings.Sessions.BusyStaleAfter = durationValue(snapshot.Settings.BusyStaleAfter)
+	output.Settings.Sessions.InactiveWarningAfter = durationValue(snapshot.Settings.InactiveWarningAfter)
 	return output
+}
+
+// durationValue shows a duration setting as text.
+func durationValue(value config.Value[time.Duration]) config.Value[string] {
+	return config.Value[string]{Value: value.Value.String(), Source: value.Source, Origin: value.Origin}
 }

@@ -28,6 +28,8 @@ type Store struct {
 	maxBodyBytes int
 	// configFile pins the selected settings file in trusted child guidance.
 	configFile string
+	// sessionLimits are the times after which a session is said to show no activity.
+	sessionLimits SessionLimits
 }
 
 // StoreOption sets one optional part of a Store.
@@ -55,7 +57,7 @@ func WithPluginDelivery(check pluginDeliveryCheck) StoreOption {
 // StoreAt returns a Store for the state directory dir. It does not check the
 // registry: use NewStore when the Store must resolve agent kinds.
 func StoreAt(dir string, opts ...StoreOption) Store {
-	return Store{dir: dir}.With(opts...)
+	return Store{dir: dir, sessionLimits: defaultSessionLimits}.With(opts...)
 }
 
 // With returns a copy of the Store with the options applied.
@@ -81,7 +83,7 @@ func NewStore(dir string, registry *agent.Registry, logger *slog.Logger, opts ..
 	if len(registry.Kinds()) == 0 {
 		return Store{}, errors.New("an agent registry with at least one adapter is required")
 	}
-	return Store{dir: dir, registry: registry, logger: logger, maxBodyBytes: model.MaxMessageBodyBytes}.With(opts...), nil
+	return Store{dir: dir, registry: registry, logger: logger, maxBodyBytes: model.MaxMessageBodyBytes, sessionLimits: defaultSessionLimits}.With(opts...), nil
 }
 
 func privateDir(path string) error {

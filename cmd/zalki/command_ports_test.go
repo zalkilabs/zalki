@@ -169,6 +169,10 @@ func TestRunCursorListenStopsWhenTheRuntimeCannotBeTracked(t *testing.T) {
 	}
 }
 
+func (f *fakeDiagnostics) SessionLimits() bus.SessionLimits {
+	return bus.SessionLimits{BusyStaleAfter: bus.DefaultBusyStaleAfter}
+}
+
 type fakeDiagnostics struct {
 	sessions   []model.Session
 	skipped    int

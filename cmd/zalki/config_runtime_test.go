@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/adapters"
 	"github.com/zalkilabs/zalki/internal/bus"
@@ -200,5 +201,43 @@ func TestConfigRuntimeBodyCap(t *testing.T) {
 		if len(entries) != 0 {
 			t.Fatal("oversize CLI send changed admission state", dir)
 		}
+	}
+}
+
+// The configured "no activity" time reaches the list: with a very short limit a
+// session that was busy a moment ago shows the time; with 0 the rule is off.
+func TestConfigRuntimeBusyStaleAfter(t *testing.T) {
+	home := configTestHome(t)
+	state := filepath.Join(home, "registry")
+	store, err := bus.NewStore(state, adapters.Builtin(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, _, err := store.Register("codex", model.NewUUID(), home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(session.ID, model.StateBusy, false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	path := filepath.Join(home, ".config", "zalki", "config.json")
+	list := func(limit string) string {
+		t.Helper()
+		writeConfigFixture(t, path, `{"sessions":{"busy_stale_after":"`+limit+`"},"logging":{"level":"off"}}`)
+		out, diagnostic, err := execute(t, home, "", "--state", state, "list")
+		if err != nil || diagnostic != "" {
+			t.Fatalf("list with limit %s: %v %q", limit, err, diagnostic)
+		}
+		return out
+	}
+	if out := list("1ms"); !strings.Contains(out, "busy (no activity for 0 min)") {
+		t.Fatalf("a short limit was ignored: %s", out)
+	}
+	if out := list("0"); strings.Contains(out, "no activity") || !strings.Contains(out, "busy") {
+		t.Fatalf("limit 0 did not turn the rule off: %s", out)
+	}
+	if out := list("30m"); strings.Contains(out, "no activity") {
+		t.Fatalf("a recent busy session was shown as stale: %s", out)
 	}
 }

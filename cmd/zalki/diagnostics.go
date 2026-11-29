@@ -40,7 +40,7 @@ func runList(cmd *cobra.Command, port diagnosticsPort, asJSON bool) error {
 	if asJSON {
 		return encodeOutput(cmd, sessions)
 	}
-	return printSessions(cmd, sessions)
+	return printSessions(cmd, sessions, port.SessionLimits(), time.Now())
 }
 
 // sessionRecordsNext is the one next step when the session records cannot be

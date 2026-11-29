@@ -24,14 +24,19 @@ type fileSettings struct {
 	Prune struct {
 		RetiredOlderThan *string `json:"retired_older_than"`
 	} `json:"prune"`
+	Sessions struct {
+		BusyStaleAfter       *string `json:"busy_stale_after"`
+		InactiveWarningAfter *string `json:"inactive_warning_after"`
+	} `json:"sessions"`
 }
 
 var objectKeys = map[string][]string{
-	"":         {"codex", "logging", "messages", "prune"},
+	"":         {"codex", "logging", "messages", "prune", "sessions"},
 	"codex":    {"allow_queue_fallback"},
 	"logging":  {"file", "level"},
 	"messages": {"max_body_bytes"},
 	"prune":    {"retired_older_than"},
+	"sessions": {"busy_stale_after", "inactive_warning_after"},
 }
 
 type fileContent struct {

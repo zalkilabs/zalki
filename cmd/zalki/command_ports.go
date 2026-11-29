@@ -31,15 +31,19 @@ type diagnosticsPort interface {
 	Diagnostics(ctx context.Context) (bus.DiagnosticReport, error)
 	PruneRetired(dryRun bool, selected []string, retiredOlderThan time.Duration) (bus.PruneReport, error)
 	NoticeExitedSessions(ctx context.Context) error
+	SessionLimits() bus.SessionLimits
 	Dir() string
 }
 
-// serviceView meets the ports without declaring a method: the store calls
-// come from the embedded store, Send, Hook and the notices from the service.
+// serviceView meets the ports with one declared method: the store calls come
+// from the embedded store, Send, Hook and the notices from the service. Both
+// have SessionLimits, so the view says which one it means.
 type serviceView struct {
 	bus.Store
 	*bus.Service
 }
+
+func (v serviceView) SessionLimits() bus.SessionLimits { return v.Store.SessionLimits() }
 
 func viewOf(service *bus.Service) serviceView {
 	return serviceView{Store: service.Store, Service: service}

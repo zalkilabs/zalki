@@ -63,7 +63,9 @@ func fileValues(file fileSettings) map[string]string {
 	}
 	for key, value := range map[string]*string{
 		"logging.level": file.Logging.Level, "logging.file": file.Logging.File,
-		"prune.retired_older_than": file.Prune.RetiredOlderThan,
+		"prune.retired_older_than":        file.Prune.RetiredOlderThan,
+		"sessions.busy_stale_after":       file.Sessions.BusyStaleAfter,
+		"sessions.inactive_warning_after": file.Sessions.InactiveWarningAfter,
 	} {
 		if value != nil {
 			values[key] = *value
@@ -117,7 +119,22 @@ func resolveSettings(input Inputs, paths Paths, content fileContent, file map[st
 		return result, settingError(content, "prune.retired_older_than", retention, "invalid retired-session retention", "Use a nonnegative Go duration no greater than 2562047h47m16.854775807s")
 	}
 	result.RetiredOlderThan = Value[time.Duration]{Value: duration, Source: retention.Source, Origin: retention.Origin}
-	return result, nil
+	result.BusyStaleAfter, err = sessionLimit(content, file, "sessions.busy_stale_after", "30m")
+	if err != nil {
+		return result, err
+	}
+	result.InactiveWarningAfter, err = sessionLimit(content, file, "sessions.inactive_warning_after", "4h")
+	return result, err
+}
+
+// sessionLimit reads one of the "no activity" times. Zero turns it off.
+func sessionLimit(content fileContent, file map[string]string, key, fallback string) (Value[time.Duration], error) {
+	raw := fileValue(content, file, key, fallback)
+	duration, err := time.ParseDuration(raw.Value)
+	if err != nil || duration < 0 {
+		return Value[time.Duration]{}, settingError(content, key, raw, "invalid time", "Use a nonnegative Go duration such as 30m or 4h; 0 turns it off")
+	}
+	return Value[time.Duration]{Value: duration, Source: raw.Source, Origin: raw.Origin}, nil
 }
 
 func resolveLogFile(input Inputs, paths Paths, content fileContent, file map[string]string) (Value[string], bool, error) {
