@@ -41,7 +41,17 @@ func configTargets(home string) []string {
 	}
 }
 
-const installAppliedNote = "Existing settings were preserved and backed up. Review/trust integrations in each configured client, then launch normally. Check doctor for adapter and listener requirements.\n" + antigravityNoticeForTest + codexNoticeForTest
+// installNextNote is the general last line of an install that changed files.
+const installNextNote = "Next: restart your clients (or start new sessions), do the steps below, then run zalki doctor.\n"
+
+// installNextNoStepsNote is the same line when no client has a step to do.
+const installNextNoStepsNote = "Next: restart your clients, then run zalki doctor.\n"
+
+// installAppliedNote adds the notices of the four clients to it.
+const installAppliedNote = installNextNote + antigravityNoticeForTest + codexNoticeForTest + cursorNoticeForTest
+
+// installNothingNote is the last line of an install that changed no file.
+const installNothingNote = "Nothing to change. Run zalki doctor to check the setup.\n"
 
 // cliSnapshot reads every file under dir except the command logs, which change
 // on every command.
@@ -134,7 +144,7 @@ func TestInstallCommandDraftsFirstThenApplies(t *testing.T) {
 	// The same command again has nothing to update, and changes no file.
 	before := cliSnapshot(t, home)
 	out, _, err = execute(t, home, "", "install", "--state", state, "--yes")
-	if err != nil || out != defaultConfigLine(home)+installAppliedNote || !reflect.DeepEqual(before, cliSnapshot(t, home)) {
+	if err != nil || out != defaultConfigLine(home)+installNothingNote || !reflect.DeepEqual(before, cliSnapshot(t, home)) {
 		t.Fatalf("repeat apply: out %q err %v, files changed: %v", out, err, !reflect.DeepEqual(before, cliSnapshot(t, home)))
 	}
 }
