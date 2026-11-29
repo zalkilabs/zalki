@@ -56,7 +56,7 @@ func TestDoctorSupportLinePerClient(t *testing.T) {
 		"Claude":      "Claude: reply: yes; while busy: between tool calls; when idle: wakes the chat",
 		"Codex":       "Codex: reply: yes; while busy: at the next turn; when idle: cannot wake the chat now",
 		"Cursor":      "Cursor: reply: yes; while busy: at the chat's next step; when idle: wakes the chat only while its listener runs",
-		"Antigravity": "Antigravity: reply: yes; while busy: at the chat's next step; when idle: waits for the chat's next step",
+		"Antigravity": "Antigravity: reply: yes; while busy: at the chat's next step; when idle: wakes the chat only while its listener runs",
 	} {
 		if lines[label] != want {
 			t.Errorf("%s: %q, want %q", label, lines[label], want)
@@ -93,7 +93,7 @@ func TestDoctorSupportLineWhenAntigravityNeedsAPermissionRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := supportLines(t, adapters.Builtin(), home)
-	want := "Antigravity: reply: needs a permission rule; while busy: at the chat's next step; when idle: waits for the chat's next step"
+	want := "Antigravity: reply: needs a permission rule; while busy: at the chat's next step; when idle: wakes the chat only while its listener runs"
 	if lines["Antigravity"] != want {
 		t.Errorf("Antigravity: %q, want %q", lines["Antigravity"], want)
 	}
@@ -126,7 +126,7 @@ func TestDoctorSupportLineNeedsAReplyRuleNotOnlyASendRule(t *testing.T) {
 			if err := os.WriteFile(rules, []byte(`{"permissions":{"allow":`+test.allow+`}}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			want := "Antigravity: reply: " + test.reply + "; while busy: at the chat's next step; when idle: waits for the chat's next step"
+			want := "Antigravity: reply: " + test.reply + "; while busy: at the chat's next step; when idle: wakes the chat only while its listener runs"
 			if got := supportLines(t, adapters.Builtin(), home)["Antigravity"]; got != want {
 				t.Errorf("Antigravity: %q, want %q", got, want)
 			}
@@ -157,7 +157,7 @@ func TestDoctorJSONHasTheWakeValueOfEachClient(t *testing.T) {
 		}
 		got[agent["kind"].(string)] = wake
 	}
-	for kind, want := range map[string]string{"claude": "ready", "codex": "unavailable", "cursor": "no listener", "antigravity": "next hook"} {
+	for kind, want := range map[string]string{"claude": "ready", "codex": "unavailable", "cursor": "no listener", "antigravity": "no listener"} {
 		if got[kind] != want {
 			t.Errorf("%s wake = %v, want %q (all: %v)", kind, got[kind], want, got)
 		}

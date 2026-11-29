@@ -26,7 +26,7 @@ func antigravityConfigFile(home string) string { return filepath.Join(home, "con
 // antigravityDeclare converts the adapter's declarations the way cmd/zalki does.
 func antigravityDeclare(home string) install.Declare {
 	return func(binary, state string) ([]install.ConfigFile, error) {
-		declarations := antigravity.New().Configuration(binary, []string{"--config", antigravityConfigFile(home), "--state", state})
+		declarations := antigravity.New(true).Configuration(binary, []string{"--config", antigravityConfigFile(home), "--state", state})
 		files := make([]install.ConfigFile, 0, len(declarations))
 		for _, declaration := range declarations {
 			files = append(files, install.ConfigFile{Path: declaration.Path, Draft: declaration.Draft, JSON: declaration.JSON, TOML: declaration.TOML, ConfigRootEnv: declaration.ConfigRootEnv, OwnedEntry: declaration.OwnedEntry})
@@ -64,7 +64,7 @@ func antigravityDiagnose(t *testing.T, home string) map[string]any {
 		raw, reason = nil, "missing_file"
 	}
 	targets, recordReason := install.RecordedTargets(raw, reason, home, state)
-	_, section := antigravity.New().Diagnose(agent.DiagnosticInput{
+	_, section := antigravity.New(true).Diagnose(agent.DiagnosticInput{
 		Home: home, StateDir: state, ConfigFile: antigravityConfigFile(home), Binary: antigravityBinary, Found: true, Version: "1.5.18",
 		RecordReason: recordReason, RecordedTargets: targets,
 	})
@@ -178,7 +178,7 @@ func TestAntigravityUninstallLeavesOtherToolsAndTheDoctorSaysNotInstalled(t *tes
 
 // The declaration is accepted by the registry and by the installer without any change to core.
 func TestAntigravityDeclarationFitsTheRegistryAndTheInstallerTypes(t *testing.T) {
-	registry, err := agent.NewRegistry(antigravity.New())
+	registry, err := agent.NewRegistry(antigravity.New(true))
 	if err != nil {
 		t.Fatal(err)
 	}

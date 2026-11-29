@@ -17,19 +17,38 @@ import (
 // tested through agent.NewRegistry directly.
 const offerGrok = false
 
-// Builtin returns a registry of every compiled-in adapter. It carries no Codex
-// settings and no client version, so it is for listing and configuration; the
-// CLI builds its delivery registry with BuiltinWithCodex.
+// Settings are the invocation-local values that change how an adapter behaves.
+type Settings struct {
+	// CodexAllowQueueFallback is the codex.allow_queue_fallback setting.
+	CodexAllowQueueFallback bool
+	// AntigravityIdleWake is the antigravity.idle_wake setting.
+	AntigravityIdleWake bool
+	// ConfigFile is the resolved Zalki settings path used in refusal guidance.
+	ConfigFile string
+	// ClientVersion is the Zalki build version that Codex receives when its
+	// app-server is initialized.
+	ClientVersion string
+}
+
+// Builtin returns a registry of every compiled-in adapter with the default
+// settings. It carries no Codex settings and no client version, so it is for
+// listing and configuration; the CLI builds its delivery registry with
+// BuiltinWithCodex or BuiltinWith.
 func Builtin() *agent.Registry {
-	return BuiltinWithCodex(false, "", "")
+	return BuiltinWith(Settings{AntigravityIdleWake: true})
 }
 
 // BuiltinWithCodex copies invocation-local queue policy into the Codex adapter.
-// configFile is the resolved Zalki settings path used in refusal guidance.
-// clientVersion is the Zalki build version that Codex receives when its
-// app-server is initialized.
+// Every other setting has its default.
 func BuiltinWithCodex(allow bool, configFile, clientVersion string) *agent.Registry {
-	list := []agent.Adapter{codex.New(allow, configFile).WithClientVersion(clientVersion), claude.New(), cursor.New(), antigravity.New()}
+	return BuiltinWith(Settings{CodexAllowQueueFallback: allow, AntigravityIdleWake: true, ConfigFile: configFile, ClientVersion: clientVersion})
+}
+
+// BuiltinWith returns a registry of every compiled-in adapter, with the
+// invocation-local settings copied into the adapters that use them. Grok is
+// held back while offerGrok is false.
+func BuiltinWith(settings Settings) *agent.Registry {
+	list := []agent.Adapter{codex.New(settings.CodexAllowQueueFallback, settings.ConfigFile).WithClientVersion(settings.ClientVersion), claude.New(), cursor.New(), antigravity.New(settings.AntigravityIdleWake)}
 	if offerGrok {
 		list = append(list, grok.New())
 	}

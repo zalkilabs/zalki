@@ -107,7 +107,7 @@ func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, ru
 			return err
 		}
 		compact := keepsRegistration(s, rule, exists, current, session)
-		if err := checkCompactConfigRoot(current, session, rule.keepsAlways() && exists); err != nil {
+		if err := checkRegistrationAllowed(s, current, session, exists, rule.keepsAlways() && exists, len(initialization) > 0); err != nil {
 			return err
 		}
 		if err := retainSessionPluginPolicy(s, current, &session, compact, exists); err != nil {

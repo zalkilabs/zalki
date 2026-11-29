@@ -16,7 +16,7 @@ import (
 )
 
 func TestDeliveryRegistryCarriesTheBuildVersionToCodex(t *testing.T) {
-	registry := newCommandOptions(t.TempDir()).registryFactory(false, "")
+	registry := newCommandOptions(t.TempDir()).registryFactory(config.Settings{}, "")
 	adapter, err := registry.Lookup("codex")
 	if err != nil {
 		t.Fatal(err)

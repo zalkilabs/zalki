@@ -7846,5 +7846,153 @@
       }
     },
     "reason": "A Grok Build chat gets its key once, and a second claim is counted; the start of a registered chat changes nothing of it. The adapter gets DecodeState (its own chat state: unclaimed, issued, count of refused claims) and Checks (a doctor line for chats that had a claim refused), so its method count goes from eight to ten. Core: a recovery policy decision (agent.RecoveryDecision) can say Refused and Quiet, so core keeps the key, stores the state and writes a limited warning; the doctor input (agent.DiagnosticInput) carries the adapter states of live chats, which the report (bus.DiagnosticReport) collects; a hook registration (agent.HookRegistration) can ask to keep the credential of a chat it keeps (new field KeepCredential, with a small rule type in bus); the claim code in bus moves into helper methods (hookRuntime 6 to 9 methods). Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "a5ff531f07579899a28e7e0aced1f1be87b469db",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters.BuiltinWith",
+          "internal/adapters.Settings",
+          "internal/bus.Store.AcquireListenerLeaseByConversation",
+          "internal/bus.Store.IsActiveChat",
+          "internal/bus.Store.RecordListenOffer"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters.BuiltinWith": "func(settings Settings) *agent.Registry",
+          "function:internal/bus.Store.AcquireListenerLeaseByConversation": "func(Store) func(kind, conversationID string) (lease *Lease, err error)",
+          "function:internal/bus.Store.IsActiveChat": "func(Store) func(actor string) bool",
+          "function:internal/bus.Store.RecordListenOffer": "func(Store) func(actor string) error",
+          "type:internal/adapters.Settings": "Settings struct {\n\tCodexAllowQueueFallback\tbool\n\tAntigravityIdleWake\tbool\n\tConfigFile\t\tstring\n\tClientVersion\t\tstring\n}"
+        },
+        "removed": {},
+        "changed": {
+          "function:internal/adapters/antigravity.New": {
+            "before": "func() Adapter",
+            "after": "func(wake bool) Adapter"
+          },
+          "type:internal/adapters/antigravity.Adapter": {
+            "before": "Adapter struct{ agent.StandardHooks }",
+            "after": "Adapter struct {\n\tagent.StandardHooks\n\twake\tbool\n}"
+          },
+          "type:internal/agent.Lifecycle": {
+            "before": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tPromptReply\t\tstring\n}",
+            "after": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tTracksActiveChat\tbool\n\tKeepsLiveOwner\t\tbool\n\tPromptReply\t\tstring\n}"
+          },
+          "type:internal/bus.Lease": {
+            "before": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n}",
+            "after": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n\trelease\t\t\t\tfunc()\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 84,
+              "Files": 25
+            },
+            "after": {
+              "Methods": 87,
+              "Files": 27
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity idle wake, first part. adapters.Settings and adapters.BuiltinWith carry the invocation-local settings (Codex queue fallback, Antigravity idle wake) into the adapters; the old Builtin and BuiltinWithCodex stay. antigravity.New takes the wake setting, and the adapter says a chat may take a listener when it is on. agent.Lifecycle gets TracksActiveChat. The bus package gets Store.RecordListenOffer (the client's own hook leaves a one-use offer for a chat), Store.AcquireListenerLeaseByConversation (the listener takes the offer once and gets a lease that proves itself with an in-memory call proof) and Store.IsActiveChat (is this chat on screen in its owner process). Store gains three methods because the listener helper and the hooks call them from other packages, like RecordCall and AttestCall. agent.Lifecycle also gets KeepsLiveOwner: a client that sets it never has a running owner process replaced by a hook."
+  },
+  {
+    "base_commit": "a5ff531f07579899a28e7e0aced1f1be87b469db",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters.BuiltinWith",
+          "internal/adapters.Settings",
+          "internal/bus.Store.AcquireListenerLeaseByConversation",
+          "internal/bus.Store.IsActiveChat",
+          "internal/bus.Store.RecordListenOffer"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters.BuiltinWith": "func(settings Settings) *agent.Registry",
+          "function:internal/bus.Store.AcquireListenerLeaseByConversation": "func(Store) func(kind, conversationID string) (lease *Lease, err error)",
+          "function:internal/bus.Store.IsActiveChat": "func(Store) func(actor string) bool",
+          "function:internal/bus.Store.RecordListenOffer": "func(Store) func(actor string) error",
+          "type:internal/adapters.Settings": "Settings struct {\n\tCodexAllowQueueFallback\tbool\n\tAntigravityIdleWake\tbool\n\tConfigFile\t\tstring\n\tClientVersion\t\tstring\n}"
+        },
+        "removed": {},
+        "changed": {
+          "function:internal/adapters/antigravity.New": {
+            "before": "func() Adapter",
+            "after": "func(wake bool) Adapter"
+          },
+          "type:internal/adapters/antigravity.Adapter": {
+            "before": "Adapter struct{ agent.StandardHooks }",
+            "after": "Adapter struct {\n\tagent.StandardHooks\n\twake\tbool\n}"
+          },
+          "type:internal/agent.Lifecycle": {
+            "before": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tPromptReply\t\tstring\n}",
+            "after": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tTracksActiveChat\tbool\n\tKeepsLiveOwner\t\tbool\n\tPromptReply\t\tstring\n}"
+          },
+          "type:internal/bus.Lease": {
+            "before": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n}",
+            "after": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n\trelease\t\t\t\tfunc()\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 84,
+              "Files": 25
+            },
+            "after": {
+              "Methods": 87,
+              "Files": 27
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity idle wake, first part. adapters.Settings and adapters.BuiltinWith carry the invocation-local settings (Codex queue fallback, Antigravity idle wake) into the adapters; the old Builtin and BuiltinWithCodex stay. antigravity.New takes the wake setting, and the adapter says a chat may take a listener when it is on. agent.Lifecycle gets TracksActiveChat. The bus package gets Store.RecordListenOffer (the client's own hook leaves a one-use offer for a chat), Store.AcquireListenerLeaseByConversation (the listener takes the offer once and gets a lease that proves itself with an in-memory call proof) and Store.IsActiveChat (is this chat on screen in its owner process). Store gains three methods because the listener helper and the hooks call them from other packages, like RecordCall and AttestCall. agent.Lifecycle also gets KeepsLiveOwner: a client that sets it never has a running owner process replaced by a hook."
   }
 ]

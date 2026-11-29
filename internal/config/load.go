@@ -55,6 +55,9 @@ func captureInputs(input Inputs) Inputs {
 
 func fileValues(file fileSettings) map[string]string {
 	values := map[string]string{}
+	if file.Antigravity.IdleWake != nil {
+		values["antigravity.idle_wake"] = strconv.FormatBool(*file.Antigravity.IdleWake)
+	}
 	if file.Codex.AllowQueueFallback != nil {
 		values["codex.allow_queue_fallback"] = strconv.FormatBool(*file.Codex.AllowQueueFallback)
 	}
@@ -103,6 +106,8 @@ func resolveSettings(input Inputs, paths Paths, content fileContent, file map[st
 	var result Settings
 	queueFallback := fileValue(content, file, "codex.allow_queue_fallback", "false")
 	result.CodexAllowQueueFallback = Value[bool]{Value: queueFallback.Value == "true", Source: queueFallback.Source, Origin: queueFallback.Origin}
+	idleWake := fileValue(content, file, "antigravity.idle_wake", "true")
+	result.AntigravityIdleWake = Value[bool]{Value: idleWake.Value == "true", Source: idleWake.Source, Origin: idleWake.Origin}
 	body := fileValue(content, file, "messages.max_body_bytes", strconv.Itoa(model.MaxMessageBodyBytes))
 	bytes, err := strconv.Atoi(body.Value)
 	if err != nil || bytes < 1 || bytes > model.MaxMessageBodyBytes {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zalkilabs/zalki/internal/adapters"
 	"github.com/zalkilabs/zalki/internal/adapters/antigravity"
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/bus"
@@ -22,7 +23,7 @@ import (
 
 func antigravityStore(t *testing.T) bus.Store {
 	t.Helper()
-	registry, err := agent.NewRegistry(antigravity.New())
+	registry, err := agent.NewRegistry(antigravity.New(true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,5 +378,28 @@ func TestAntigravityRefusesAPayloadWithoutAConversationOrWithAWrongType(t *testi
 	}
 	if after, _ := chat.store.List(); len(after) != len(before) {
 		t.Fatalf("%d sessions after refused payloads, was %d", len(after), len(before))
+	}
+}
+
+// The idle wake setting decides whether an Antigravity chat may take a listener;
+// the registry without settings has the default, which is on.
+func TestBuiltinRegistriesCarryTheIdleWakeSetting(t *testing.T) {
+	for name, test := range map[string]struct {
+		registry *agent.Registry
+		want     bool
+	}{
+		"default":   {adapters.Builtin(), true},
+		"codex":     {adapters.BuiltinWithCodex(false, "", ""), true},
+		"on":        {adapters.BuiltinWith(adapters.Settings{AntigravityIdleWake: true}), true},
+		"off":       {adapters.BuiltinWith(adapters.Settings{}), false},
+		"off+codex": {adapters.BuiltinWith(adapters.Settings{CodexAllowQueueFallback: true}), false},
+	} {
+		adapter, err := test.registry.Lookup("antigravity")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := adapter.ReceiveCapabilities(model.Session{}).RequiresListener; got != test.want {
+			t.Fatalf("%s: RequiresListener %t, want %t", name, got, test.want)
+		}
 	}
 }

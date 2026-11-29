@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -529,5 +530,30 @@ func TestOnlyOneOfManyCallsTakesARecord(t *testing.T) {
 		if err != nil || len(entries) != 0 {
 			t.Fatalf("round %d: %d files are left, err %v", round, len(entries), err)
 		}
+	}
+}
+
+// A record that ran out is told apart from a call that left no record: the
+// first asks for the same call again, the second says the hook left nothing.
+func TestAnExpiredCallRecordSaysSo(t *testing.T) {
+	store := callStore(t)
+	session := codexSession(t, store)
+	dir := filepath.Join(store.dir, callsDir)
+	if err := privateDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	record := callRecord{Actor: session.ID, Generation: session.Generation, ExpiresAt: time.Now().Add(-time.Second).UTC().Format(time.RFC3339Nano)}
+	raw, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(callPath(store.dir, "call-old"), append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.takeCall("call-old"); model.ErrorCodeOf(err) != model.CodeUnauthorized || !strings.Contains(err.Error(), "expired") {
+		t.Fatalf("an expired record: %v", err)
+	}
+	if _, err := store.takeCall("call-never"); model.ErrorCodeOf(err) != model.CodeUnauthorized || strings.Contains(err.Error(), "expired") || !strings.Contains(err.Error(), "left no record") {
+		t.Fatalf("a call with no record: %v", err)
 	}
 }

@@ -10,6 +10,9 @@ import (
 )
 
 type fileSettings struct {
+	Antigravity struct {
+		IdleWake *bool `json:"idle_wake"`
+	} `json:"antigravity"`
 	Codex struct {
 		AllowQueueFallback *bool `json:"allow_queue_fallback"`
 	} `json:"codex"`
@@ -37,14 +40,15 @@ type fileSettings struct {
 }
 
 var objectKeys = map[string][]string{
-	"":         {"codex", "list", "logging", "messages", "prune", "sessions", "wakes"},
-	"codex":    {"allow_queue_fallback"},
-	"list":     {"hide_idle_after"},
-	"logging":  {"file", "level"},
-	"messages": {"max_body_bytes"},
-	"prune":    {"retired_older_than"},
-	"sessions": {"busy_stale_after", "inactive_warning_after"},
-	"wakes":    {"per_pair_per_hour", "per_receiver_per_hour"},
+	"":            {"antigravity", "codex", "list", "logging", "messages", "prune", "sessions", "wakes"},
+	"antigravity": {"idle_wake"},
+	"codex":       {"allow_queue_fallback"},
+	"list":        {"hide_idle_after"},
+	"logging":     {"file", "level"},
+	"messages":    {"max_body_bytes"},
+	"prune":       {"retired_older_than"},
+	"sessions":    {"busy_stale_after", "inactive_warning_after"},
+	"wakes":       {"per_pair_per_hour", "per_receiver_per_hour"},
 }
 
 type fileContent struct {
@@ -143,8 +147,13 @@ func (content fileContent) scanValue(decoder *json.Decoder, path string) error {
 	return nil
 }
 
+// boolKey says whether a setting takes true or false.
+func boolKey(key string) bool {
+	return key == "codex.allow_queue_fallback" || key == "antigravity.idle_wake"
+}
+
 func typeFix(key string) string {
-	if key == "codex.allow_queue_fallback" {
+	if boolKey(key) {
 		return "Use true or false for this key, or remove the optional key to inherit its default"
 	}
 	if key == "messages.max_body_bytes" || strings.HasPrefix(key, "wakes.") {

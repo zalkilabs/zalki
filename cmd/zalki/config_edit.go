@@ -74,6 +74,8 @@ func configEditOutput(snapshot config.Snapshot, key string) configEditResult {
 	output := configOutput(snapshot)
 	result := configEditResult{Key: key}
 	switch key {
+	case "antigravity.idle_wake":
+		result = editResult(key, output.Settings.Antigravity.IdleWake)
 	case "codex.allow_queue_fallback":
 		result = editResult(key, output.Settings.Codex.AllowQueueFallback)
 		result.Exposure = codexQueueFallbackExposure
