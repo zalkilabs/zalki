@@ -41,7 +41,7 @@ func renderPluginReview(p pluginReviewPlan) ([]string, error) {
 	}
 	lines := []string{
 		fmt.Sprintf("Install %q (%s %s, author's claim) from %s", p.name, reviewText(p.id), reviewText(p.version), reviewSource(p.source, p.home)),
-		"It runs as you, with no sandbox. It can do anything your user can do.",
+		"It runs as you, with no sandbox. It can do anything your user can do; the access below limits only what it can do through Zalki.",
 		reviewBuildLine(p),
 		"In Zalki it will:",
 	}

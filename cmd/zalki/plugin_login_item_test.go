@@ -121,7 +121,6 @@ func TestPluginLoginItemOwnerLines(t *testing.T) {
 		{"refusal after build", fmt.Sprintf(loginItemChangedRefusal, "NAME", "REASON"), "Nothing was installed: the zalki login item changed while NAME was being built (REASON). Run the install again."},
 		{"not changed", fmt.Sprintf(loginItemNotChangedLine, "REASON"), "Background setup was not changed (REASON); you can run zalki plugins supervise."},
 		{"disabled", loginItemDisabledLine, "Background plugins are disabled for dev.zalki.plugins. Check System Settings > General > Login Items & Extensions > Allow in the Background."},
-		{"idle", loginItemIdleLine, "The zalki login item stays installed and idle. Remove it with zalki uninstall."},
 		{"start requested", fmt.Sprintf(loginItemStartedLine, "NAME", "NAME"), "Installed and enabled NAME. Start requested. Status: zalki plugins status NAME"},
 		{"partial", fmt.Sprintf(loginItemPartialLine, "NAME", "REASON", "DIR"), "Installed and enabled NAME. Background setup failed: REASON. Run zalki install in your own terminal to review the login item, or run zalki plugins supervise --state DIR."},
 		{"yes not set up", loginItemNotSetUpLine, "Installed and enabled. Background plugins are not set up yet; run zalki plugins install once in your own terminal."},
@@ -146,7 +145,7 @@ func TestPluginLoginItemOwnerLines(t *testing.T) {
 // line before the owner agrees.
 func TestPluginLoginItemTruthRule(t *testing.T) {
 	lines := []string{loginItemConsentLine, loginItemFirstLine, loginItemChangedRefusal, loginItemNotChangedLine,
-		loginItemDisabledLine, loginItemIdleLine, loginItemStartedLine, loginItemPartialLine, loginItemNotSetUpLine,
+		loginItemDisabledLine, loginItemStartedLine, loginItemPartialLine, loginItemNotSetUpLine,
 		loginItemRootNotSetUp, loginItemRootStarted, loginItemRelaunchedLine, loginItemRootFailed, loginItemRemovedNote, loginItemWouldRemoveNote}
 	for _, line := range lines {
 		for _, promise := range []string{"is running", "will run", "will not run", "never runs", "won't run", "stopped", "is safe"} {
@@ -685,21 +684,71 @@ func TestPluginLoginItemUpgradeKickstartsWhenAClientIsSkipped(t *testing.T) {
 	}
 }
 
-// The last plugin removed while our item stays gives one extra line.
-func TestPluginLoginItemLastPluginLine(t *testing.T) {
-	_, target, store, _, _ := rootFixture(t, reportOwned("/x/zalki"))
-	if line := target.idleLine(t.Context(), store); line != "" {
-		t.Fatalf("idle line with a plugin installed: %q", line)
+// retiredFixture installs the plugin "demo" (enabled) in a default home whose
+// login item is ours, and returns what a test needs to run owner commands.
+func retiredFixture(t *testing.T, report install.Report) (string, *fakeLoginItems) {
+	t.Helper()
+	report.LoginItemLauncher = thisBinary(t)
+	home, fake := defaultHome(t, report)
+	t.Setenv("HOME", home)
+	if output, err := pluginInstallLocal(t, defaultState(home), installRawKeys, "y", nativeInstallFolder(t)); err != nil {
+		t.Fatal(output, err)
 	}
-	if output, err := pluginOwnerLocal(t, store.Dir(), "remove", "demo"); err != nil {
-		t.Fatal(string(output), err)
+	return home, fake
+}
+
+// The login item is removed when the last plugin is removed, and when the last
+// enabled plugin is disabled; it stays while an enabled plugin needs it.
+func TestPluginLoginItemIsRemovedWhenNoPluginNeedsIt(t *testing.T) {
+	for _, tc := range []struct{ name, command, line string }{
+		{"last plugin removed", "remove", "Disabled and removed demo.\n"},
+		{"last enabled plugin disabled", "disable", "Disabled demo.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, fake := retiredFixture(t, reportOwned(""))
+			before := len(fake.changes)
+			output, err := runDefault(t, home, installNoTerminal, "", "plugins", tc.command, "demo")
+			if err != nil || output != tc.line+loginItemRemovedNote+"\n" || !slices.Equal(fake.changes[before:], []string{"uninstall"}) {
+				t.Fatalf("output %q, error %v, changes %v", output, err, fake.changes[before:])
+			}
+		})
 	}
-	if line := target.idleLine(t.Context(), store); line != loginItemIdleLine {
-		t.Fatalf("no idle line after the last plugin: %q", line)
+}
+
+func TestPluginLoginItemStaysWhileAnEnabledPluginNeedsIt(t *testing.T) {
+	home, fake := retiredFixture(t, reportOwned(""))
+	other := filepath.Join(t.TempDir(), "other-plugin")
+	if err := os.WriteFile(other, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	loginItems = (&fakeLoginItems{reports: []install.Report{reportNone}}).call
-	if line := target.idleLine(t.Context(), store); line != "" {
-		t.Fatalf("idle line without an item: %q", line)
+	if output, err := runDefault(t, home, installNoTerminal, "", "plugins", "add", "other", "--exec", other); err != nil {
+		t.Fatal(output, err)
+	}
+	before := len(fake.changes)
+	output, err := runDefault(t, home, installNoTerminal, "", "plugins", "remove", "other")
+	if err != nil || strings.Contains(output, loginItemRemovedNote) || len(fake.changes) != before {
+		t.Fatalf("the item was touched while demo is enabled: %q %v %v", output, err, fake.changes[before:])
+	}
+}
+
+// An item that is not ours, or whose state is unclear, is never removed.
+func TestPluginLoginItemThatIsNotOursIsLeftAlone(t *testing.T) {
+	home, fake := retiredFixture(t, install.Report{ManagedState: "foreign", ServiceState: "not_loaded"})
+	fake.reports[0].LoginItemLauncher = ""
+	before := len(fake.changes)
+	output, err := runDefault(t, home, installNoTerminal, "", "plugins", "remove", "demo")
+	if err != nil || strings.Contains(output, loginItemRemovedNote) || len(fake.changes) != before {
+		t.Fatalf("a foreign item was touched: %q %v %v", output, err, fake.changes[before:])
+	}
+}
+
+// A removal that fails is reported, with the way to finish it, and exits non-zero.
+func TestPluginLoginItemRemovalFailureIsReported(t *testing.T) {
+	home, fake := retiredFixture(t, reportOwned(""))
+	fake.failWith = errors.New("launchctl refused")
+	output, err := runDefault(t, home, installNoTerminal, "", "plugins", "remove", "demo")
+	if err == nil || !strings.Contains(err.Error(), "the zalki login item was not removed: launchctl refused. Remove it with zalki uninstall") || !strings.Contains(output, "Disabled and removed demo.") {
+		t.Fatalf("output %q, error %v", output, err)
 	}
 }
 

@@ -95,7 +95,7 @@ func checkPluginsFolderNamed(t *testing.T) {
 	if err == nil || !pluginDiagnosticOutputMatches(t, err.Error(), dir, "the plugins folder ", " is not a safe folder (it is a link or a file)") || strings.Contains(err.Error(), "doctor") {
 		t.Fatalf("list did not name an unsafe plugins folder: %q %v", out, err)
 	}
-	if _, _, err := installedPlugins(store); err == nil || !strings.Contains(err.Error(), "plugins") || strings.Contains(err.Error(), "doctor") {
+	if _, err := enabledPlugins(store); err == nil || !strings.Contains(err.Error(), "plugins") || strings.Contains(err.Error(), "doctor") {
 		t.Fatal("login-item setup did not name its plugin-folder read failure", err)
 	}
 }

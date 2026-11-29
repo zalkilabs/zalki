@@ -19,7 +19,6 @@ const (
 	loginItemPendingReason  = "an earlier login-item change did not finish; run zalki install in your own terminal to finish it"
 	loginItemNotChangedLine = "Background setup was not changed (%s); you can run zalki plugins supervise."
 	loginItemDisabledLine   = "Background plugins are disabled for dev.zalki.plugins. Check System Settings > General > Login Items & Extensions > Allow in the Background."
-	loginItemIdleLine       = "The zalki login item stays installed and idle. Remove it with zalki uninstall."
 	loginItemStartedLine    = "Installed and enabled %s. Start requested. Status: zalki plugins status %s"
 	loginItemPartialLine    = "Installed and enabled %s. Background setup failed: %s. Run zalki install in your own terminal to review the login item, or run zalki plugins supervise --state %s."
 	loginItemNotSetUpLine   = "Installed and enabled. Background plugins are not set up yet; run zalki plugins install once in your own terminal."
