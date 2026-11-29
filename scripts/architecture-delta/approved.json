@@ -7586,5 +7586,107 @@
       }
     },
     "reason": "A tool call can be identified by its client. The agent package gets the type CallSource (the metadata key that holds the call id, and an optional key for the client's own session id), the interface CallSourceAdapter that an adapter implements to declare it, the type KindCallSource and the method Registry.CallSources. The bus package gets Store.RecordCall (the client's hook records a call for a session), Store.AttestCall and Service.AttestCall (the server reads that record once and finds the session), the type CallGrant (the proof of one running call) and the constant CallProofPrefix (every proof starts with it, so the server can refuse such a value as an argument). The MCP server's Bus interface gets AttestCall, and the Store holds a small table of the proofs of running calls. The export count goes from 596 to 605 (9 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "aa35b3b784a18cd8880f030870e27fe042a8d58b",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/internal/wakelisten.Consume",
+          "internal/adapters/internal/wakelisten.Hint",
+          "internal/adapters/internal/wakelisten.Lease",
+          "internal/adapters/internal/wakelisten.Open",
+          "internal/adapters/internal/wakelisten.Serve",
+          "internal/adapters/internal/wakelisten.Signal"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/internal/wakelisten.Consume": "func(conn net.Conn, lease Lease, label string, wake func(messageID string) error) error",
+          "function:internal/adapters/internal/wakelisten.Open": "func(prefix string) (listener *net.UnixListener, cleanup func(), err error)",
+          "function:internal/adapters/internal/wakelisten.Serve": "func(ctx context.Context, listener *net.UnixListener, lease Lease, label string, wake func(messageID string) error, fatal func(error) bool, reject func(error)) error",
+          "function:internal/adapters/internal/wakelisten.Signal": "func(ctx context.Context, hint Hint, target model.Session, label string) model.Receipt",
+          "type:internal/adapters/internal/wakelisten.Hint": "Hint struct {\n\tMessageID\tstring\t`json:\"message_id\"`\n\tGeneration\tstring\t`json:\"generation\"`\n}",
+          "type:internal/adapters/internal/wakelisten.Lease": "Lease interface {\n\tGeneration() string\n\tValidateDelivery(messageID string) (acknowledged bool, err error)\n\tWakeEmitted(messageID string)\n}"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/cursor -> internal/adapters/internal/wakelisten",
+          "internal/adapters/internal/wakelisten -> internal/adapters/internal/socketio",
+          "internal/adapters/internal/wakelisten -> internal/agent",
+          "internal/adapters/internal/wakelisten -> internal/model"
+        ],
+        "removed": [
+          "internal/adapters/cursor -> internal/adapters/internal/socketio"
+        ]
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The wake hint code of the Cursor listener moves to the new package internal/adapters/internal/wakelisten, which other client adapters can use. It exports the type Hint (message ID and registration generation), the interface Lease (the part of a core listener lease that hint handling uses), and the functions Open (a private Unix socket), Serve (the accept loop), Consume (check one hint) and Signal (send one hint and read the echo). The Cursor adapter imports wakelisten instead of socketio. Nothing changes for Cursor: the same wire format, error texts and output."
+  },
+  {
+    "base_commit": "aa35b3b784a18cd8880f030870e27fe042a8d58b",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/internal/wakelisten.Consume",
+          "internal/adapters/internal/wakelisten.Hint",
+          "internal/adapters/internal/wakelisten.Lease",
+          "internal/adapters/internal/wakelisten.Open",
+          "internal/adapters/internal/wakelisten.Serve",
+          "internal/adapters/internal/wakelisten.Signal"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/internal/wakelisten.Consume": "func(conn net.Conn, lease Lease, label string, wake func(messageID string) error) error",
+          "function:internal/adapters/internal/wakelisten.Open": "func(prefix string) (listener *net.UnixListener, cleanup func(), err error)",
+          "function:internal/adapters/internal/wakelisten.Serve": "func(ctx context.Context, listener *net.UnixListener, lease Lease, label string, wake func(messageID string) error, fatal func(error) bool, reject func(error)) error",
+          "function:internal/adapters/internal/wakelisten.Signal": "func(ctx context.Context, hint Hint, target model.Session, label string) model.Receipt",
+          "type:internal/adapters/internal/wakelisten.Hint": "Hint struct {\n\tMessageID\tstring\t`json:\"message_id\"`\n\tGeneration\tstring\t`json:\"generation\"`\n}",
+          "type:internal/adapters/internal/wakelisten.Lease": "Lease interface {\n\tGeneration() string\n\tValidateDelivery(messageID string) (acknowledged bool, err error)\n\tWakeEmitted(messageID string)\n}"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/cursor -> internal/adapters/internal/wakelisten",
+          "internal/adapters/internal/wakelisten -> internal/adapters/internal/socketio",
+          "internal/adapters/internal/wakelisten -> internal/agent",
+          "internal/adapters/internal/wakelisten -> internal/model"
+        ],
+        "removed": [
+          "internal/adapters/cursor -> internal/adapters/internal/socketio"
+        ]
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The wake hint code of the Cursor listener moves to the new package internal/adapters/internal/wakelisten, which other client adapters can use. It exports the type Hint (message ID and registration generation), the interface Lease (the part of a core listener lease that hint handling uses), and the functions Open (a private Unix socket), Serve (the accept loop), Consume (check one hint) and Signal (send one hint and read the echo). The Cursor adapter imports wakelisten instead of socketio. Nothing changes for Cursor: the same wire format, error texts and output."
   }
 ]
