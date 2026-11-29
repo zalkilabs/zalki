@@ -47,6 +47,12 @@ type Settings struct {
 	InactiveWarningAfter Value[time.Duration]
 	// HideIdleAfter is the idle time after which the lists leave out a session of unknown liveness.
 	HideIdleAfter Value[time.Duration]
+	// WakesPerPair and WakesPerReceiver are the most messages in one hour that may
+	// wake an idle chat: from one sender (on by default), and from all senders
+	// together (off by default, for a user who wants to protect one busy chat).
+	// Zero means no limit.
+	WakesPerPair     Value[int]
+	WakesPerReceiver Value[int]
 }
 
 // Snapshot owns resolved values without retaining environment or flag maps.

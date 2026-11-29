@@ -119,6 +119,9 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 	}
 	clientChecks = append(clientChecks, adapterSections(opts, report, out, recorded, recordReason)...)
 	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, background: background, clientChecks: clientChecks})
+	if opts.snapshot != nil {
+		checks = append(checks, wakeLimitCheck(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value))
+	}
 	summary := summarize(checks)
 	out["checks"], out["summary"] = checks, summary
 	if asJSON {

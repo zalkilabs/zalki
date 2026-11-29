@@ -30,6 +30,8 @@ type Store struct {
 	configFile string
 	// sessionLimits are the times after which a session is said to show no activity.
 	sessionLimits SessionLimits
+	// wakePerPair and wakePerReceiver are the wake limits per hour; zero is off.
+	wakePerPair, wakePerReceiver int
 }
 
 // StoreOption sets one optional part of a Store.

@@ -13,15 +13,20 @@ import (
 // records retention would remove, so its deletion list matches an applied run.
 // It works in this order: a missing flood directory is fine, one that is not
 // private is refused, then each entry is judged by deleteFloodEntry.
+//
+// The wake records of the wake limits are named like the quota records and
+// follow the same rule. They are listed with the prefix "wakes/".
 func (r *pruneRun) deleteOrphanFlood() error {
-	dir := filepath.Join(r.store.dir, "flood")
-	entries, err := readPruneDirectory(dir)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if err := r.deleteFloodEntry(dir, entry); err != nil {
+	for _, family := range []string{"flood", "wakes"} {
+		dir := filepath.Join(r.store.dir, family)
+		entries, err := readPruneDirectory(dir)
+		if err != nil {
 			return err
+		}
+		for _, entry := range entries {
+			if err := r.deleteFloodEntry(dir, entry); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -47,7 +52,11 @@ func (r *pruneRun) deleteFloodEntry(dir string, entry os.DirEntry) error {
 	if err != nil || !orphan {
 		return err
 	}
-	r.report.DeletedFlood = append(r.report.DeletedFlood, base)
+	listed := base
+	if filepath.Base(dir) == "wakes" {
+		listed = "wakes/" + base
+	}
+	r.report.DeletedFlood = append(r.report.DeletedFlood, listed)
 	if r.dryRun {
 		return nil
 	}

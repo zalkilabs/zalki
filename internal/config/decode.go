@@ -30,16 +30,21 @@ type fileSettings struct {
 		BusyStaleAfter       *string `json:"busy_stale_after"`
 		InactiveWarningAfter *string `json:"inactive_warning_after"`
 	} `json:"sessions"`
+	Wakes struct {
+		PerPairPerHour     *int `json:"per_pair_per_hour"`
+		PerReceiverPerHour *int `json:"per_receiver_per_hour"`
+	} `json:"wakes"`
 }
 
 var objectKeys = map[string][]string{
-	"":         {"codex", "list", "logging", "messages", "prune", "sessions"},
+	"":         {"codex", "list", "logging", "messages", "prune", "sessions", "wakes"},
 	"codex":    {"allow_queue_fallback"},
 	"list":     {"hide_idle_after"},
 	"logging":  {"file", "level"},
 	"messages": {"max_body_bytes"},
 	"prune":    {"retired_older_than"},
 	"sessions": {"busy_stale_after", "inactive_warning_after"},
+	"wakes":    {"per_pair_per_hour", "per_receiver_per_hour"},
 }
 
 type fileContent struct {
@@ -142,7 +147,7 @@ func typeFix(key string) string {
 	if key == "codex.allow_queue_fallback" {
 		return "Use true or false for this key, or remove the optional key to inherit its default"
 	}
-	if key == "messages.max_body_bytes" {
+	if key == "messages.max_body_bytes" || strings.HasPrefix(key, "wakes.") {
 		return "Use an integer for this key, or remove the optional key to inherit its default"
 	}
 	return "Use a string for this key, or remove the optional key to inherit its default"

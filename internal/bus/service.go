@@ -82,7 +82,13 @@ func (s *Service) deliverReserved(ctx context.Context, msg model.Message, target
 	if s.Deliver != nil && target.Receive.Inbox == model.InboxNative {
 		deliver = s.Deliver
 	}
-	receipt := s.runTransport(ctx, deliver, msg, target)
+	note, deferred := checkWakeLimits(s.Store, msg, target)
+	receipt := model.NewReceipt(model.StatusPendingActivity)
+	if deferred {
+		receipt.Output = wakeHeldOutput
+	} else {
+		receipt = s.runTransport(ctx, deliver, msg, target)
+	}
 	if receipt.Status == model.StatusApprovalBlocked {
 		return s.holdTransportApproval(msg)
 	}
@@ -96,7 +102,25 @@ func (s *Service) deliverReserved(ctx context.Context, msg model.Message, target
 	if result.Status == model.StatusPendingActivity {
 		result.Wake = wakeState(target.Receive)
 	}
+	result.WakeNote = note
 	return result, nil
+}
+
+// checkWakeLimits counts the wake that this delivery would be. It applies to an
+// idle chat that a message can wake. A chat that reads its messages from hooks
+// gets a message over a limit later, without a wake (deferred); any other chat
+// has no later delivery, so the message goes on and the sender is warned.
+func checkWakeLimits(store Store, msg model.Message, target model.Session) (note string, deferred bool) {
+	if target.State != model.StateReady || !target.Receive.IdleWake {
+		return "", false
+	}
+	verdict := spendWake(store, msg, time.Now())
+	if !verdict.Over {
+		return "", false
+	}
+	deferred = target.Receive.HookDelivery
+	store.logEvent(slog.LevelInfo, "wake.limit_reached", messageEvent(msg))
+	return wakeNote(verdict, deferred), deferred
 }
 
 // revalidateTarget rechecks the destination under the journal lock, since the

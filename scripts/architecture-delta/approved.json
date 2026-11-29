@@ -6674,5 +6674,99 @@
       }
     },
     "reason": "The internal helpers plainText, plainLines and shellQuote of the command package move to the new standard-library-only package internal/termtext, which exports Plain, Lines and ShellQuote. The command package keeps its three names as one-line wrappers. The command package now imports internal/termtext. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "a4a58ca847b61d58bc8c5b6d7ebbf94ad343bd00",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.WithWakeLimits"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.WithWakeLimits": "func(perPair, perReceiver int) StoreOption"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\tpluginDeliveryCheck\n\tdir\t\tstring\n\tregistry\t*agent.Registry\n\tlogger\t\t*slog.Logger\n\tmaxBodyBytes\tint\n\tconfigFile\tstring\n\tsessionLimits\tSessionLimits\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n}",
+            "after": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          },
+          "type:internal/model.Message": {
+            "before": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}",
+            "after": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tWakeNote\t\tstring\t\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A message can be limited in how often it wakes an idle chat. The bus option WithWakeLimits sets the two hourly limits (one sender, all senders). The bus type Store gets two private limit fields, the config type Settings gets WakesPerPair and WakesPerReceiver, and the model type Message gets WakeNote, a note for the sender that is never stored. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "a4a58ca847b61d58bc8c5b6d7ebbf94ad343bd00",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.WithWakeLimits"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.WithWakeLimits": "func(perPair, perReceiver int) StoreOption"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\tpluginDeliveryCheck\n\tdir\t\tstring\n\tregistry\t*agent.Registry\n\tlogger\t\t*slog.Logger\n\tmaxBodyBytes\tint\n\tconfigFile\tstring\n\tsessionLimits\tSessionLimits\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n}",
+            "after": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          },
+          "type:internal/model.Message": {
+            "before": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}",
+            "after": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tWakeNote\t\tstring\t\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A message can be limited in how often it wakes an idle chat. The bus option WithWakeLimits sets the two hourly limits (one sender, all senders). The bus type Store gets two private limit fields, the config type Settings gets WakesPerPair and WakesPerReceiver, and the model type Message gets WakeNote, a note for the sender that is never stored. Nothing else in the exported surface changes."
   }
 ]

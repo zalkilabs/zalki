@@ -133,6 +133,7 @@ func sentReceipt(service Bus, args toolArgs) func(model.Message, error) (Deliver
 					!message.IsQueuedForApproval() && !strings.HasPrefix(message.To, "plugin:") {
 					receipt.Note = staleBusyReceiptNote(rows, message, receipt.Note, clock(), limits)
 				}
+				receipt = withWakeNote(receipt, message)
 			}
 		}
 		return receipt, err
@@ -209,4 +210,23 @@ func staleBusyReceiptNote(rows []bus.AgentInfo, message model.Message, note stri
 		return staleBusyNote(row, age)
 	}
 	return note
+}
+
+// withWakeNote tells the sender that the message was over a wake limit, without
+// hiding what the receipt already says. A message that waits for the receiver's
+// next hook gets the wake sentence after its state note; a message that was
+// delivered anyway gets it as a warning, after any other warning.
+func withWakeNote(receipt DeliveryReceipt, message model.Message) DeliveryReceipt {
+	switch {
+	case message.WakeNote == "":
+	case message.Status == model.StatusPendingActivity:
+		if receipt.Note == "" {
+			receipt.Note = message.WakeNote
+		} else {
+			receipt.Note += " " + message.WakeNote
+		}
+	default:
+		receipt.Warnings = append(receipt.Warnings, message.WakeNote)
+	}
+	return receipt
 }

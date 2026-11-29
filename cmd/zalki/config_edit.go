@@ -18,7 +18,9 @@ func newConfigEditCommand(opts *commandOptions, unset bool) *cobra.Command {
 		Long: "Edit one supported JSON setting atomically. String values are literal shell arguments. " +
 			"Boolean and integer values use JSON syntax. Existing client commands keep their pinned --config path. " +
 			"Value changes need no reinstall; restart or reconnect running clients to load a new snapshot. " +
-			"After selecting another config path, refresh client commands with upgrade --config-only.",
+			"After selecting another config path, refresh client commands with upgrade --config-only. " +
+			"wakes.per_pair_per_hour (default 20) is on by default; wakes.per_receiver_per_hour (default 0) is off by default " +
+			"and is meant for a user who wants to protect one busy chat. 0 turns a limit off.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != arity {
 				return failure(fmt.Sprintf("config %s needs %s.", verb, editNeeds(unset)), fmt.Sprintf("zalki config %s (zalki config show lists the keys).", usage), nil)
@@ -89,6 +91,10 @@ func configEditOutput(snapshot config.Snapshot, key string) configEditResult {
 		result = editResult(key, output.Settings.Sessions.BusyStaleAfter)
 	case "sessions.inactive_warning_after":
 		result = editResult(key, output.Settings.Sessions.InactiveWarningAfter)
+	case "wakes.per_pair_per_hour":
+		result = editResult(key, output.Settings.Wakes.PerPairPerHour)
+	case "wakes.per_receiver_per_hour":
+		result = editResult(key, output.Settings.Wakes.PerReceiverPerHour)
 	}
 	return result
 }

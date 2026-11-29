@@ -22,7 +22,7 @@ func editValue(t *testing.T, input Inputs, key, value string) Snapshot {
 }
 
 func TestConfigEditKeys(t *testing.T) {
-	want := []string{"codex.allow_queue_fallback", "list.hide_idle_after", "logging.file", "logging.level", "messages.max_body_bytes", "prune.retired_older_than", "sessions.busy_stale_after", "sessions.inactive_warning_after"}
+	want := []string{"codex.allow_queue_fallback", "list.hide_idle_after", "logging.file", "logging.level", "messages.max_body_bytes", "prune.retired_older_than", "sessions.busy_stale_after", "sessions.inactive_warning_after", "wakes.per_pair_per_hour", "wakes.per_receiver_per_hour"}
 	if !reflect.DeepEqual(editableKeys(), want) {
 		t.Fatal("schema leaves differ", editableKeys())
 	}
