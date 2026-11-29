@@ -90,3 +90,18 @@ func TestPluginGrantReadHelpNamesAnySender(t *testing.T) {
 		t.Fatal("install still takes --read")
 	}
 }
+
+// shellQuote keeps the rules of termtext.ShellQuote: a safe path is printed as it
+// is, anything else is one single-quoted word.
+func TestShellQuoteWrapperKeepsTheShellRules(t *testing.T) {
+	for _, test := range []struct{ in, want string }{
+		{"/usr/local/bin/zalki", "/usr/local/bin/zalki"},
+		{"", "''"},
+		{"my dir/zalki", "'my dir/zalki'"},
+		{"it's", `'it'"'"'s'`},
+	} {
+		if got := shellQuote(test.in); got != test.want {
+			t.Errorf("shellQuote(%q) = %q, want %q", test.in, got, test.want)
+		}
+	}
+}
