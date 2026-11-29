@@ -1,8 +1,11 @@
 package bus
 
 import (
+	"fmt"
 	"os"
 	"strings"
+	"time"
+	"unicode"
 
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
@@ -47,17 +50,16 @@ func (s Store) resolve(destination string) (model.Session, error) {
 		return model.Session{}, err
 	}
 	var matches []model.Session
-	var ids []string
 	for _, session := range sessions {
 		if session.Name == name && (kind == "" || session.Kind == kind) {
-			matches, ids = append(matches, session), append(ids, session.ID)
+			matches = append(matches, session)
 		}
 	}
 	if len(matches) == 1 {
 		return matches[0], nil
 	}
 	if len(matches) > 1 {
-		return model.Session{}, model.NewError(model.CodeConflict, "ambiguous session name %q; use an exact ID: %s", destination, strings.Join(ids, ", "))
+		return model.Session{}, model.NewError(model.CodeConflict, "ambiguous session name %q; use an exact ID: %s", destination, ambiguousList(matches, time.Now()))
 	}
 	if _, err := model.UUID(destination); err == nil {
 		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; to needs a complete kind:UUID from list_agents or a session name, and a message ID is not an address: to answer a message use reply_message with its message_id", destination)
@@ -124,4 +126,57 @@ func (s Store) hookName(id, name string, fences ...sessionFence) error {
 		}
 		return s.saveSession(v)
 	})
+}
+
+// maxAmbiguousListed is the most matching sessions the refusal lists.
+const maxAmbiguousListed = 8
+
+// ambiguousList describes each session that has the ambiguous name: its ID, its
+// folder and how long ago it was active, so the sender can choose one. The
+// list is capped; a longer one ends with the number that was left out.
+func ambiguousList(matches []model.Session, now time.Time) string {
+	listed := matches[:min(len(matches), maxAmbiguousListed)]
+	parts := make([]string, 0, len(listed)+1)
+	for _, session := range listed {
+		parts = append(parts, session.ID+" ("+folderText(session.CWD)+", "+activeText(session.UpdatedAt, now)+")")
+	}
+	if left := len(matches) - len(listed); left > 0 {
+		parts = append(parts, fmt.Sprintf("and %d more", left))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// folderText is the folder of a session as one short plain line.
+func folderText(cwd string) string {
+	if cwd == "" {
+		return "folder unknown"
+	}
+	text := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, cwd)
+	if runes := []rune(text); len(runes) > 100 {
+		text = "…" + string(runes[len(runes)-99:])
+	}
+	return "folder " + text
+}
+
+// activeText says how long ago a session was last active.
+func activeText(updatedAt string, now time.Time) string {
+	updated, err := time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil {
+		return "last activity unknown"
+	}
+	age := max(now.Sub(updated), 0)
+	switch {
+	case age < time.Minute:
+		return "active now"
+	case age < time.Hour:
+		return fmt.Sprintf("active %d min ago", int(age/time.Minute))
+	case age < 48*time.Hour:
+		return fmt.Sprintf("active %d h ago", int(age/time.Hour))
+	}
+	return fmt.Sprintf("active %d days ago", int(age/(24*time.Hour)))
 }
