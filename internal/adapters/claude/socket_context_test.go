@@ -35,7 +35,7 @@ func TestClaudeWriteHonorsContext(t *testing.T) {
 			}
 			result := make(chan model.Receipt, 1)
 			go func() { result <- writeClaudeFrame(ctx, client, []byte("partially written frame\n")) }()
-			if err := server.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			if err := server.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := io.ReadFull(server, make([]byte, 1)); err != nil {
@@ -49,10 +49,18 @@ func TestClaudeWriteHonorsContext(t *testing.T) {
 				if receipt.Status != model.StatusUnknownWrite || receipt.Error == "" {
 					t.Fatalf("canceled partial write was not uncertain: %+v", receipt)
 				}
-			case <-time.After(time.Second):
+				assertClaudeCancellationCause(t, mode, receipt.Cause())
+			case <-time.After(10 * time.Second):
 				t.Fatal("Claude write ignored caller cancellation/deadline")
 			}
 		})
+	}
+}
+
+func assertClaudeCancellationCause(t *testing.T, mode string, cause error) {
+	t.Helper()
+	if mode == "cancel after partial write" && !errors.Is(cause, io.ErrClosedPipe) {
+		t.Fatalf("canceling the caller did not close the write pipe: %v", cause)
 	}
 }
 

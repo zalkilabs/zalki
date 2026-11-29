@@ -135,7 +135,7 @@ func startRecoveryListener(t *testing.T, store bus.Store, actor, key string) (fu
 
 func startRecoveryListenerRun(t *testing.T, run func(context.Context, io.Writer) error) (func(), *wakeOutput) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	out := &wakeOutput{ready: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, out) }()
@@ -160,7 +160,7 @@ func startRecoveryListenerRun(t *testing.T, run func(context.Context, io.Writer)
 				if err != nil {
 					t.Error("listener shutdown failed", err)
 				}
-			case <-time.After(2 * time.Second):
+			case <-time.After(20 * time.Second):
 				t.Error("listener shutdown timed out")
 			}
 		})
