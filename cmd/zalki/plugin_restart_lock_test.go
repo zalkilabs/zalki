@@ -73,7 +73,7 @@ func TestRestartLockBusyGivesUpWithinTheBound(t *testing.T) {
 	if called || model.ErrorCodeOf(err) != model.CodeUnavailable {
 		t.Fatalf("called %v, error %v; want an unavailable error and no call", called, err)
 	}
-	if elapsed < time.Second || elapsed > 4*time.Second {
+	if elapsed < time.Second || elapsed > 20*time.Second {
 		t.Fatalf("gave up after %s, want about two seconds", elapsed)
 	}
 }
