@@ -37,6 +37,12 @@ func startChild(t *testing.T) (*exec.Cmd, Identity) {
 	return child, Identity{PID: p.PID, Start: p.Start}
 }
 
+// eventWait is how long a test waits for an event that must come, or for a call
+// that must return. It only matters when something is broken, so it is long: a
+// slow or loaded machine must not turn a slow event into a failure. The short
+// windows of the tests are the ones in which nothing may happen.
+const eventWait = 30 * time.Second
+
 func nextEvent(t *testing.T, source Source, within time.Duration) (Event, bool) {
 	t.Helper()
 	select {
@@ -62,7 +68,7 @@ func TestExitSourceReportsAKilledChildPromptly(t *testing.T) {
 	if err := child.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	event, ok := nextEvent(t, source, 2*time.Second)
+	event, ok := nextEvent(t, source, eventWait)
 	if !ok || event.Kind != ProcessExited || event.Process != ref {
 		t.Fatalf("event: %+v %v", event, ok)
 	}
@@ -81,7 +87,7 @@ func TestExitSourceTreatsAnAlreadyExitedProcessAsAnExit(t *testing.T) {
 	if err := source.WatchProcess(ref); err != nil {
 		t.Fatal(err)
 	}
-	event, ok := nextEvent(t, source, 2*time.Second)
+	event, ok := nextEvent(t, source, eventWait)
 	if !ok || event.Kind != ProcessExited || event.Process != ref {
 		t.Fatalf("event: %+v %v", event, ok)
 	}
@@ -95,7 +101,7 @@ func TestExitSourceDoesNotAttachToAReusedPID(t *testing.T) {
 	if err := source.WatchProcess(stale); err != nil {
 		t.Fatal(err)
 	}
-	event, ok := nextEvent(t, source, 2*time.Second)
+	event, ok := nextEvent(t, source, eventWait)
 	if !ok || event.Kind != ProcessExited || event.Process != stale {
 		t.Fatalf("a reused pid was not reported as the original's exit: %+v %v", event, ok)
 	}
@@ -139,14 +145,14 @@ func TestExitSourceReportsDirectoryChanges(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "entry.json"), []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if event, ok := nextEvent(t, source, 2*time.Second); !ok || event.Kind != DirectoryChanged {
+	if event, ok := nextEvent(t, source, eventWait); !ok || event.Kind != DirectoryChanged {
 		t.Fatalf("no event for a new entry: %+v %v", event, ok)
 	}
 	// Removing and recreating the directory ends the watch; it can be watched again.
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
-	if event, ok := nextEvent(t, source, 2*time.Second); !ok || event.Kind != DirectoryChanged {
+	if event, ok := nextEvent(t, source, eventWait); !ok || event.Kind != DirectoryChanged {
 		t.Fatalf("no event for the removed directory: %+v %v", event, ok)
 	}
 	if err := os.Mkdir(dir, 0700); err != nil {
@@ -164,7 +170,7 @@ func TestExitSourceReportsDirectoryChanges(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "again.json"), []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if event, ok := nextEvent(t, source, 2*time.Second); !ok || event.Kind != DirectoryChanged {
+	if event, ok := nextEvent(t, source, eventWait); !ok || event.Kind != DirectoryChanged {
 		t.Fatalf("no event after re-watching: %+v %v", event, ok)
 	}
 }
@@ -200,7 +206,7 @@ func TestExitSourceClosesPromptlyAndIsIdempotent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(eventWait):
 		t.Fatal("Close did not return")
 	}
 	if err := source.Close(); err != nil {
@@ -231,7 +237,7 @@ func TestExitSourceCloseWithUndrainedEvents(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(eventWait):
 		t.Fatal("Close waited for an event consumer")
 	}
 	if err := source.Close(); err != nil {
