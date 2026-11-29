@@ -24,6 +24,16 @@ def read_json(path):
     return json.loads(Path(path).read_text(), object_pairs_hook=unique, parse_constant=nonfinite)
 
 
+def require_prefix(base, head):
+    """The base's approvals must stay an exact, unchanged prefix of the head's: a change only appends."""
+    require(type(base) is list and type(head) is list, 'approved.json must be a JSON array')
+    require(len(head) >= len(base), 'approved.json lost %d of the base\'s %d entries; a change may only append entries to the end'
+            % (len(base) - len(head), len(base)))
+    for index, entry in enumerate(base):
+        require(head[index] == entry, 'approved.json entry %d of the base was changed, moved or replaced; '
+                'the base\'s %d entries must stay an exact, unchanged prefix and a change may only append at the end' % (index + 1, len(base)))
+
+
 def string_set(values, name):
     require(type(values) is list and all(type(x) is str and x for x in values), name + ' must be a string array')
     require(len(values) == len(set(values)), name + ' contains duplicate identities')

@@ -13,7 +13,7 @@ sys.path.insert(0,str(STRICT))
 spec = importlib.util.spec_from_file_location('strict_source_runner',STRICT/'run.py')
 source = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(source)
-from budget import compare, read_json
+from budget import compare, read_json, require_prefix
 
 
 def execute(options):
@@ -31,6 +31,9 @@ def execute(options):
     output = options.output.resolve()
     output.mkdir(mode=0o700)
     options.owns_output = True
+    base_approvals = strict_file.parent/'trees'/'base'/'scripts'/'architecture-delta'/'approved.json'
+    if base_approvals.is_file():
+        require_prefix(read_json(base_approvals), read_json(options.approvals))
     go = source.shutil.which('go')
     if go is None:
         raise ValueError('Go tool is not available')

@@ -133,5 +133,38 @@ else:print((tree/'snapshot.json').read_text())
         result=self.invoke();self.assertEqual(result.returncode,2,result.stderr)
         self.assertEqual(sentinel.read_text(),'historical');self.assertFalse((self.output/'failure.json').exists())
 
+    def entry(self,mark):
+        return dict(base_commit='c'*40,os='linux',delta={},reason='Reviewed '+mark)
+
+    def put_base_approvals(self,entries):
+        folder=self.strict/'trees/base/scripts/architecture-delta';folder.mkdir(parents=True)
+        (folder/'approved.json').write_text(json.dumps(entries));self.refresh('base')
+
+    def test_the_bases_approvals_must_stay_an_exact_prefix_of_the_heads(self):
+        one,two,three=self.entry('one'),self.entry('two'),self.entry('three')
+        changed=dict(one,reason='Reviewed one, edited')
+        cases=[('appended',[one,two],[one,two,three],0,''),('unchanged',[one,two],[one,two],0,''),
+               ('empty base',[],[one],0,''),
+               ('entry lost',[one,two],[one],2,'lost 1 of the base'),
+               ('all lost',[one,two],[],2,'lost 2 of the base'),
+               ('entry changed',[one,two],[one,changed,three],2,'entry 2 of the base was changed'),
+               ('entry moved',[one,two],[two,one],2,'entry 1 of the base was changed'),
+               ('entry inserted before',[one,two],[three,one,two],2,'entry 1 of the base was changed')]
+        for name,base,head,code,message in cases:
+            with self.subTest(case=name):
+                item=ArchitectureOrchestration();item.setUp()
+                try:
+                    item.put_base_approvals(base);item.approvals.write_text(json.dumps(head))
+                    result=item.invoke();self.assertEqual(result.returncode,code,result.stderr)
+                    if message:
+                        self.assertIn(message,result.stderr)
+                        self.assertFalse((item.output/'result.json').exists())
+                        self.assertFalse(json.loads((item.output/'failure.json').read_text())['passed'])
+                finally:item.doCleanups()
+
+    def test_a_base_without_the_approvals_file_is_not_checked(self):
+        self.approvals.write_text(json.dumps([self.entry('one')]))
+        result=self.invoke();self.assertEqual(result.returncode,0,result.stderr)
+
 
 if __name__=='__main__':unittest.main()
