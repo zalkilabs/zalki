@@ -37,7 +37,7 @@ func TestHookPayloadReturnsWithStdinOpen(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-			case <-time.After(2 * time.Second):
+			case <-time.After(testWait):
 				_ = input.Close()
 				<-done
 				t.Fatal("hook waited for EOF after a complete first value")

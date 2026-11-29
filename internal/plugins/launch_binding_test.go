@@ -124,7 +124,7 @@ func TestHostRealChildGetsNoNewFeedGrant(t *testing.T) {
 		if err != nil && !strings.Contains(err.Error(), "plugin v2 failed") {
 			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("the old launch kept running after the grant change")
 	}
 	seen, err := filepath.Glob(filepath.Join(hostData(store), ".seen-*"))

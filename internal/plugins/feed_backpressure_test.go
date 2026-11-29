@@ -53,7 +53,7 @@ func TestPlainFeedPipeBackpressureReleasesStoreAndCancels(t *testing.T) {
 		if !errors.Is(err, errChildCanceled) {
 			t.Fatal("F_HOST_BATCH_CANCEL_RETAINS_PIPE_CAUSE", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("F_HOST_BATCH_CANCEL_UNBLOCKS_ACTUAL_PIPE")
 	}
 	if host.offer != nil || !host.offerAt.IsZero() {

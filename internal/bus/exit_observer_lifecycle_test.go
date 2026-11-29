@@ -56,13 +56,13 @@ func startSignalObserver(t *testing.T, source *neverClosingExitSource) (context.
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(testWait):
 			t.Error("observer did not stop in cleanup")
 		}
 	})
 	select {
 	case <-source.ready:
-	case <-time.After(3 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("observer never opened source")
 	}
 	return cancel, done
@@ -71,12 +71,12 @@ func requireObserverClosed(t *testing.T, source *neverClosingExitSource, done <-
 	t.Helper()
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("observer did not complete after cancel")
 	}
 	select {
 	case <-source.closed:
-	case <-time.After(time.Second):
+	case <-time.After(testWait):
 		t.Fatal("observer lost source Close ownership")
 	}
 	if got := source.closeCount(); got != 1 {
@@ -111,7 +111,7 @@ func TestObserverSourceFailureThenCancelClosesNeverClosingSource(t *testing.T) {
 	cancel, done := startSignalObserver(t, source)
 	select {
 	case source.events <- procwatch.Event{Kind: procwatch.SourceFailed}:
-	case <-time.After(3 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("observer never consumed source failure")
 	}
 	cancel()
@@ -123,12 +123,12 @@ func TestObserverUnknownRawEventKeepsSourceActive(t *testing.T) {
 	cancel, done := startSignalObserver(t, source)
 	select {
 	case source.events <- procwatch.Event{Kind: procwatch.EventKind(99)}:
-	case <-time.After(time.Second):
+	case <-time.After(testWait):
 		t.Fatal("observer did not receive unknown event")
 	}
 	select {
 	case source.events <- procwatch.Event{Kind: procwatch.DirectoryChanged}:
-	case <-time.After(time.Second):
+	case <-time.After(testWait):
 		t.Fatal("unknown event disabled raw notifications")
 	}
 	cancel()

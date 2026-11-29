@@ -48,9 +48,15 @@ func (c *noticeCounter) first() string {
 	return c.bodies[0]
 }
 
+// testWait is how long these tests wait for a step that must happen: a notice, a
+// stop, a channel send. It only matters when something is broken, so it is long;
+// a slow or loaded machine must not turn a slow step into a failure. Windows in
+// which nothing may happen stay short and have their own values.
+const testWait = 30 * time.Second
+
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		if ok() {
 			return
@@ -191,7 +197,7 @@ func runObserver(t *testing.T, service Service, sweep time.Duration, open func()
 			cancel()
 			select {
 			case <-done:
-			case <-time.After(3 * time.Second):
+			case <-time.After(testWait):
 				t.Error("observer did not stop after cancellation")
 			}
 		})

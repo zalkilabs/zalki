@@ -120,7 +120,7 @@ func assertHostPostCutFloor(t *testing.T, store bus.Store, expected hostFeedPosi
 }
 
 func hostConditionBeforeDeadline(condition func() bool) bool {
-	until := time.Now().Add(3 * time.Second)
+	until := time.Now().Add(childWait)
 	for time.Now().Before(until) {
 		if condition() {
 			return true
