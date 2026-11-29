@@ -102,9 +102,14 @@ func initializeSignalMCP(t *testing.T, encoder *json.Encoder, output io.Reader) 
 	}
 }
 
+// processWait is how long these tests wait for a real child to exit, become a
+// zombie or write a marker. It only matters when something is broken, so it is
+// long: a loaded machine must not turn a slow child into a failure.
+const processWait = 30 * time.Second
+
 func waitSignalWrite(t *testing.T, marker string) {
 	t.Helper()
-	limit := time.Now().Add(3 * time.Second)
+	limit := time.Now().Add(processWait)
 	for time.Now().Before(limit) {
 		if _, err := os.Stat(marker); err == nil {
 			return

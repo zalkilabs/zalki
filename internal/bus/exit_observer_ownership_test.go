@@ -83,7 +83,7 @@ func newOwnershipObserver(t *testing.T) ownershipObserverFixture {
 	stop := runObserver(t, service, testSweep, func() (procwatch.Source, error) { return source, nil })
 	select {
 	case <-source.ready:
-	case <-time.After(3 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("observer did not register the live owner")
 	}
 	return ownershipObserverFixture{service: service, source: source, owner: owner, target: target, counter: counter, records: records, stop: stop}
@@ -91,7 +91,7 @@ func newOwnershipObserver(t *testing.T) ownershipObserverFixture {
 
 func waitOwnershipRecord(t *testing.T, records <-chan string, want string) {
 	t.Helper()
-	deadline := time.NewTimer(3 * time.Second)
+	deadline := time.NewTimer(testWait)
 	defer deadline.Stop()
 	for {
 		select {

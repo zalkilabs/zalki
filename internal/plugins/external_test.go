@@ -130,7 +130,7 @@ func runExternalUntilObserved(t *testing.T, store bus.Store, evidence string) {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(childWait):
 			t.Error("external child was not reaped")
 		}
 	})
@@ -149,7 +149,7 @@ func runExternalUntilObserved(t *testing.T, store bus.Store, evidence string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("external child did not exit on EOF/cancellation")
 	}
 }

@@ -26,6 +26,12 @@ import (
 	"github.com/zalkilabs/zalki/internal/statefile"
 )
 
+// childWait is how long these tests wait for a plugin child or host to reach a
+// state it must reach: exit on EOF, be reaped, send a frame. It only matters
+// when something is broken, so it is long: the child's own grace is about two
+// seconds and a loaded machine must not turn a slow exit into a failure.
+const childWait = 30 * time.Second
+
 func TestMain(m *testing.M) {
 	v2ChildTestMain()
 	if len(os.Args) == 4 && os.Args[1] == "check-test-child" {
@@ -356,7 +362,7 @@ func startHost(t *testing.T, store bus.Store) (context.CancelFunc, <-chan error)
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(childWait):
 			t.Error("host did not reap its child")
 		}
 	})
@@ -629,7 +635,7 @@ func checkOneOfferAndDisable(t *testing.T, mode string) {
 		if err != nil {
 			t.Fatalf("a disable must end the host quietly (child mode %q): %v", mode, err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("disabled host stayed alive")
 	}
 }
@@ -754,7 +760,7 @@ func TestHostPreservesProtocolFailureDuringCancellation(t *testing.T) {
 		if err == nil || errors.Is(err, context.Canceled) {
 			t.Fatal("shutdown hid the observed child protocol failure", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("host did not reap after the observed protocol failure")
 	}
 }
@@ -772,7 +778,7 @@ func TestHostCancellationReapsCleanly(t *testing.T) {
 		if err != nil {
 			t.Fatal("ordinary cancellation was not clean", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("cancelled host did not reap")
 	}
 	lease, err := pluginfeed.OpenPluginLease(filepath.Join(store.Dir(), "plugins", "fake-notifier.lock"))
@@ -796,7 +802,7 @@ func TestHostPreservesObservedEOFDuringCancellation(t *testing.T) {
 		if err == nil || errors.Is(err, context.Canceled) {
 			t.Fatal("shutdown hid the previously observed stream EOF", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("host did not reap after unsolicited EOF")
 	}
 }
@@ -828,7 +834,7 @@ func TestNamedPluginRemoveWaitsForReapedChild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("child did not reap")
 	}
 	if err := feed.RemovePlugin(); err != nil {

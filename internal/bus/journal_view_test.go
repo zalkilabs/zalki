@@ -128,10 +128,10 @@ func TestJournalViewWaitsForBorrowedWriteBeforeUnlock(t *testing.T) {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(3 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("guarded operation did not start")
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for {
 		if _, err := retained.EventWindow(); errors.Is(err, errJournalViewInactive) {
 			break

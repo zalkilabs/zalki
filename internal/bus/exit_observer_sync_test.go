@@ -235,7 +235,7 @@ func TestSyncStopsSendingNoticesOnceTheContextIsDone(t *testing.T) {
 	go func() { defer close(done); o.sync(ctx) }()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("sync did not return after the context was cancelled")
 	}
 	if delivered != 1 {

@@ -271,7 +271,7 @@ func captureSecurityV2Sent(t *testing.T, x *v2Fixture, peer *securityNativePeer)
 	var captured string
 	select {
 	case captured = <-peer.frames:
-	case <-time.After(time.Second):
+	case <-time.After(childWait):
 		t.Fatal("real native adapter did not submit a captured envelope")
 	}
 	select {

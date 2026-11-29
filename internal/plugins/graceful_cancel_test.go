@@ -51,7 +51,7 @@ func TestPluginCancellationAllowsEOFCleanupAndZeroExit(t *testing.T) {
 	cancel()
 	select {
 	case <-c.done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("cancel did not deliver EOF")
 	}
 	if err := c.stop(nil); err != nil {
@@ -106,7 +106,7 @@ func TestPluginCancellationPreservesGenuineNonzeroExit(t *testing.T) {
 	cancel()
 	select {
 	case <-c.done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("EOF error child did not exit")
 	}
 	err := c.stop(nil)
@@ -273,7 +273,7 @@ func TestPluginCancellationUnblocksActualPipeWrite(t *testing.T) {
 		if !errors.Is(err, errChildCanceled) {
 			t.Fatal("blocked write did not retain cancellation cause", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("cancel did not unblock actual pipe write")
 	}
 	if err := c.stop(nil); err == nil || !c.canceledStop(c.parent, errChildCanceled) {

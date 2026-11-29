@@ -84,7 +84,7 @@ func startSignalFixtureHost(t *testing.T) *signalFixtureHost {
 			_ = h.cmd.Process.Kill()
 			select {
 			case <-h.done:
-			case <-time.After(5 * time.Second):
+			case <-time.After(childWait):
 				t.Error("fixture host did not exit")
 			}
 		}
@@ -108,7 +108,7 @@ func (h *signalFixtureHost) wait(t *testing.T) error {
 	select {
 	case <-h.done:
 		return h.waitErr
-	case <-time.After(5 * time.Second):
+	case <-time.After(childWait):
 		t.Fatal("signal fixture host did not reap")
 	}
 	return nil

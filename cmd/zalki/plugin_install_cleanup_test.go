@@ -93,7 +93,7 @@ func TestPTYInstallCleanupStopsUnreapedExitedLeaderGroup(t *testing.T) {
 	leader, in := ownedInstallCleanupChild(t, 0)
 	member, _ := ownedInstallCleanupChild(t, leader.Process.Pid)
 	_ = in.Close()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(processWait)
 	for {
 		info, err := procwatch.Read(leader.Process.Pid)
 		if err != nil {
@@ -112,7 +112,7 @@ func TestPTYInstallCleanupStopsUnreapedExitedLeaderGroup(t *testing.T) {
 	stopPTYInstallWith(t, leader.Cmd, leader.wait)
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(processWait):
 		t.Fatal("unreaped exited PTY leader left its live group member")
 	}
 }
