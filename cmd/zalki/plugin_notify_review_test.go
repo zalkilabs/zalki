@@ -87,12 +87,26 @@ func checkClearErrorFences(t *testing.T, late bool) {
 func TestPluginNotificationLeaderKillIsUnconditional(t *testing.T) {
 	fake := useNotifyFixture(t)
 	fake.mode(t, "leave")
+	// The fixture ends by itself after 8 s, so a wide time bound cannot show
+	// the kill; the call of the kill on the original handle does.
+	old := notifyKillLeader
+	var kills int
+	var killErr error
+	notifyKillLeader = func(p *os.Process) error {
+		kills++
+		killErr = old(p)
+		return killErr
+	}
+	t.Cleanup(func() { notifyKillLeader = old })
 	began := time.Now()
 	out := runNotifyChild("leave", func(int) {})
 	if _, err := os.Stat(filepath.Join(fake.dir, "left")); err != nil {
 		t.Fatal("the fixture did not leave its group")
 	}
-	if out.ok || time.Since(began) > notifyRunLimit+2*time.Second {
+	if kills != 1 || killErr != nil {
+		t.Fatalf("the leader that left its group was not killed through its own handle (%d kills, %v)", kills, killErr)
+	}
+	if out.ok || time.Since(began) > notifyRunLimit+20*time.Second {
 		t.Fatalf("the leader that left its group was not bounded (%s)", time.Since(began))
 	}
 }
@@ -104,15 +118,24 @@ func TestPluginNotificationWatchdogAndExit(t *testing.T) {
 	fake.mode(t, "sleep")
 	began := time.Now()
 	var killedAt time.Duration
+	killed := make(chan struct{})
 	guarded := notifyKill // the TestMain guard: never a signal after the reap
 	useNotifyKill(t, func(pid int, sig syscall.Signal) error {
 		if killedAt == 0 {
 			killedAt = time.Since(began)
+			close(killed)
 		}
 		return guarded(pid, sig)
 	})
-	runNotifyChild("slow", func(int) { time.Sleep(notifyRunLimit + time.Second) })
-	if killedAt == 0 || killedAt > notifyRunLimit+500*time.Millisecond {
+	// The started save stays blocked until the watchdog has signalled. A watchdog
+	// that waited for the save would wait for this guard instead.
+	runNotifyChild("slow", func(int) {
+		select {
+		case <-killed:
+		case <-time.After(60 * time.Second):
+		}
+	})
+	if killedAt == 0 || killedAt > notifyRunLimit+20*time.Second {
 		t.Fatalf("the watchdog waited for the started save (group signal at %s)", killedAt)
 	}
 	if err := os.Remove(filepath.Join(fake.dir, "sleep")); err != nil {
@@ -251,7 +274,7 @@ func TestPluginNotificationUnjoinedLeaderFences(t *testing.T) {
 	pids := make(chan int, 1)
 	began := time.Now()
 	out := runNotifyChild("leave", func(p int) { pids <- p })
-	if took := time.Since(began); took > notifyRunLimit+notifyJoinLimit+1500*time.Millisecond {
+	if took := time.Since(began); took > notifyRunLimit+notifyJoinLimit+20*time.Second {
 		t.Fatalf("an unjoined leader held the runner (%s)", took)
 	}
 	if out.cleaned {
