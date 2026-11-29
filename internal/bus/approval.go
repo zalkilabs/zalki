@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"sort"
 
@@ -78,9 +79,26 @@ func (q approvalQueue) approvalCapacity(targetID string) error {
 		return err
 	}
 	if target.ApprovalHeld >= approvalQueueCap {
-		return model.NewError(model.CodeUnavailable, "too many messages are waiting for this session's permission prompt")
+		return model.NewError(model.CodeUnavailable, "%s", fullQueueText(q.store, target))
 	}
 	return nil
+}
+
+// fullQueueText tells the sender why the target takes no more messages: how
+// many wait, for whom, and since when. The time is UTC, in the form the MCP
+// layer shows as local time. The caller holds the journal lock.
+func fullQueueText(s Store, target model.Session) string {
+	named := []model.Session{target}
+	s.nativeNames(named)
+	who := named[0].Name
+	if who == "" {
+		who = target.ID
+	}
+	since := ""
+	if oldest := oldestHold(s, target.ID); oldest != "" {
+		since = " (since " + oldest + ")"
+	}
+	return fmt.Sprintf("too many messages (%d) are waiting for %s's permission prompt%s. Ask its owner to answer the prompt, or send to another session.", target.ApprovalHeld, who, since)
 }
 
 // ApprovalHeld writers, all under the journal lock:
