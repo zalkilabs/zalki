@@ -374,3 +374,31 @@ func TestHookDoesNotBackfillNativeConfig(t *testing.T) {
 		t.Fatal("ROOTLESS_CAPABILITY_WAS_ACCEPTED", err)
 	}
 }
+
+// A name that several sessions have is refused with each session's ID, folder and
+// last activity, so the sender can choose one.
+func TestAmbiguousNameRefusalShowsFolderAndActivityOfEachMatch(t *testing.T) {
+	root := nameFixture(t)
+	store := adapterTestStore(t)
+	sender, key := registerAdapterSession(t, store, "cursor")
+	matches := make([]model.Session, 0, 2)
+	for _, folder := range []string{"/work/api", "/work/web"} {
+		session, _, err := store.Register("codex", model.NewUUID(), folder, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nativeNameFixture(t, root, session, "reviewer")
+		matches = append(matches, session)
+	}
+	service := bus.Service{Store: store}
+	_, err := service.Send(context.Background(), bus.SendRequest{Actor: sender.ID, Capability: key, To: "reviewer", MessageID: model.NewUUID(), Body: "hello"})
+	if err == nil || model.ErrorCodeOf(err) != model.CodeConflict {
+		t.Fatalf("error = %v, want an ambiguity refusal", err)
+	}
+	for i, folder := range []string{"/work/api", "/work/web"} {
+		want := matches[i].ID + " (folder " + folder + ", active now)"
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("the refusal lacks %q: %v", want, err)
+		}
+	}
+}
