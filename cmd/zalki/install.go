@@ -240,12 +240,17 @@ func applyConfiguration(cmd *cobra.Command, opts *commandOptions, shown []string
 }
 
 // skippedClientsError makes a run that skipped a client because its file cannot
-// be used exit non-zero, after its output has said which file and what to do.
+// be used exit non-zero. The output has already said which file and what to do,
+// so the error prints nothing more.
 func skippedClientsError(report install.Report) error {
-	if len(report.Unusable) == 0 {
+	if len(report.Skipped) == 0 {
 		return nil
 	}
-	return fmt.Errorf("skipped %s: fix the file named above, then run the command again", strings.Join(report.Unusable, ", "))
+	names := make([]string, 0, len(report.Skipped))
+	for _, skipped := range report.Skipped {
+		names = append(names, skipped.Name)
+	}
+	return fmt.Errorf("skipped %s: %w", strings.Join(names, ", "), errReported)
 }
 
 func writeConfigurationDrafts(cmd *cobra.Command, opts *commandOptions, out string) error {

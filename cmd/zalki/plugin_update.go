@@ -22,6 +22,9 @@ func commandExitCode(err error) int {
 	if code, ok := supervisorExitCode(err); ok {
 		return code
 	}
+	if err == errSkippedAfterUpgrade { //nolint:errorlint // Direct identity on purpose: only the finish step returns it unwrapped.
+		return exitSkippedClients
+	}
 	if !errors.Is(err, errPluginUpdateAvailable) {
 		return 1
 	}

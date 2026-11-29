@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -209,5 +211,63 @@ func TestInstallWithAPlainFileInPlaceOfAClientFolderSucceeds(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(filepath.Join(home, ".cursor")); string(raw) != "not a folder" {
 		t.Fatalf("the plain file was changed: %q", raw)
+	}
+}
+
+// A client that is skipped is said once: one summary of what was configured and
+// what was skipped (with the reason), and one next step. The upgrade does not
+// say "the file named above", and the error adds no line of its own.
+func TestUpgradeSaysOnceWhichClientWasSkipped(t *testing.T) {
+	home := presenceHome(t, ".claude", ".cursor")
+	state := filepath.Join(home, "state")
+	if _, _, err := executeBare(t, home, "", "install", "--state", state, "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(home, ".cursor", "mcp.json")
+	if err := os.WriteFile(broken, []byte(`{"mcpServers": `), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, diagnostic, err := executeBare(t, home, "", "upgrade", "--config-only", "--state", state)
+	if err == nil || !errors.Is(err, errReported) || !strings.HasPrefix(err.Error(), "skipped Cursor:") {
+		t.Fatalf("error %v; want a non-zero exit that names the skipped client and prints nothing more", err)
+	}
+	if out != configOnlyDone+"\n" {
+		t.Fatalf("output %q", out)
+	}
+	want := "Not found: Antigravity, Codex. Install one, then run zalki install.\n" +
+		"Configured: Claude. Skipped: Cursor (" + broken + ": settings must be a JSON object).\n" +
+		"Next: fix that file, then run zalki upgrade --config-only.\n"
+	if diagnostic != want {
+		t.Fatalf("diagnostic:\n%s\nwant:\n%s", diagnostic, want)
+	}
+	for _, text := range []string{"Skipped Cursor:", "named above", "refreshing configuration failed"} {
+		if strings.Contains(diagnostic+out, text) {
+			t.Fatalf("the skip is said again (%q):\n%s", text, diagnostic)
+		}
+	}
+}
+
+// The internal finish step of an upgrade ends with its own exit status when a
+// client was skipped, and the old build that started it adds no failure text.
+func TestFinishStepOfAnUpgradeSkippingAClientHasItsOwnExitStatus(t *testing.T) {
+	home := presenceHome(t, ".claude", ".cursor")
+	state := filepath.Join(home, "state")
+	if _, _, err := executeBare(t, home, "", "install", "--state", state, "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".cursor", "mcp.json"), []byte(`{"mcpServers": `), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := executeBare(t, home, "", "upgrade", "--finish-upgrade", "--state", state)
+	if out != upgradeSuccess+"\n" || err != errSkippedAfterUpgrade || commandExitCode(err) != exitSkippedClients { //nolint:errorlint // The exit status is chosen by identity.
+		t.Fatalf("output %q, error %v, exit status %d", out, err, commandExitCode(err))
+	}
+	skipped := exec.CommandContext(t.Context(), "/bin/sh", "-c", "exit 4").Run()
+	if got := finishError(skipped); !errors.Is(got, errReported) || strings.Contains(got.Error(), "refreshing configuration failed") {
+		t.Fatalf("a skipped client was reported as a failure: %v", got)
+	}
+	failed := exec.CommandContext(t.Context(), "/bin/sh", "-c", "exit 1").Run()
+	if got := finishError(failed); errors.Is(got, errReported) || !strings.Contains(got.Error(), "refreshing configuration failed") {
+		t.Fatalf("a real failure lost its message: %v", got)
 	}
 }

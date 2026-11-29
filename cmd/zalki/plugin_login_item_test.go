@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -649,6 +650,38 @@ func TestPluginLoginItemUpgradeKickstart(t *testing.T) {
 				t.Fatalf("upgrade: %v %v %q", err, fake.changes, output)
 			}
 		})
+	}
+}
+
+// A client that is skipped does not keep the background job on the old build: the
+// restart is still requested, and the step ends with its own exit status.
+func TestPluginLoginItemUpgradeKickstartsWhenAClientIsSkipped(t *testing.T) {
+	report := reportOwned("")
+	report.LoginItemLauncher = thisBinary(t)
+	home, fake := defaultHome(t, report)
+	t.Setenv("HOME", home)
+	for _, variable := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "CURSOR_CONFIG_DIR"} {
+		t.Setenv(variable, "")
+	}
+	if output, err := runDefault(t, home, installNoTerminal, "", "install", "--yes"); err != nil {
+		t.Fatal(output, err)
+	}
+	broken := false
+	for _, name := range []string{".claude.json", filepath.Join(".cursor", "mcp.json"), filepath.Join(".codex", "hooks.json")} {
+		if _, err := os.Stat(filepath.Join(home, name)); err == nil {
+			if err := os.WriteFile(filepath.Join(home, name), []byte("{broken"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			broken = true
+			break
+		}
+	}
+	if !broken {
+		t.Fatal("the install wrote no settings file to break")
+	}
+	output, err := runDefault(t, home, installNoTerminal, "", "upgrade", "--finish-upgrade")
+	if err != errSkippedAfterUpgrade || !strings.Contains(output, upgradeSuccess+"\n") || !slices.Equal(fake.changes, []string{"upgrade"}) { //nolint:errorlint // The exit status is chosen by identity.
+		t.Fatalf("upgrade: %v %v %q", err, fake.changes, output)
 	}
 }
 

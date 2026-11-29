@@ -42,16 +42,25 @@ type Request struct {
 	FindExecutable func(string) bool
 }
 
+// SkippedClient is a client the run left alone because one of its files cannot
+// be used. Notes are the lines the report carries about it (the skip and what to
+// do next), so a caller that sums up the skips can leave them out.
+type SkippedClient struct {
+	Name   string
+	Reason string
+	Notes  []string
+}
+
 type Report struct {
 	Action string   `json:"action"`
 	DryRun bool     `json:"dry_run"`
 	Paths  []string `json:"paths"`
 	Notes  []string `json:"notes,omitempty"`
-	// Configured lists the clients (by kind) the run configured or kept; Unusable
-	// lists the display names of the clients it skipped because a file could not
-	// be used. Both are empty when no declared file has a client.
-	Configured []string `json:"-"`
-	Unusable   []string `json:"-"`
+	// Configured lists the clients (by kind) the run configured or kept; Skipped
+	// lists the clients it left alone because a file could not be used. Both are
+	// empty when no declared file has a client.
+	Configured []string        `json:"-"`
+	Skipped    []SkippedClient `json:"-"`
 	// Clients names the client (its display name) of each path in Paths that
 	// belongs to a client. A path with no client is not in the map.
 	Clients map[string]string `json:"-"`

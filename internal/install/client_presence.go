@@ -97,10 +97,16 @@ func noClientError(action string, all []clientGroup) error {
 	return fmt.Errorf("No supported client found: %s. Install one, then run zalki %s.", labels(all), action) //nolint:revive // error-strings: the exact CLI diagnostic contract includes a final period.
 }
 
-// skippedNotes are the two lines for a client whose file cannot be used.
+// skippedNotes are the two lines for a client whose file cannot be used. After
+// a fix, a failed upgrade is refreshed by zalki upgrade --config-only, which
+// does not run the package manager again.
 func skippedNotes(group clientGroup, reason, action string) []string {
+	command := action
+	if action == "upgrade" {
+		command = "upgrade --config-only"
+	}
 	return []string{
 		fmt.Sprintf("Skipped %s: %s.", labelOf(group), reason),
-		fmt.Sprintf("Next: fix that file, then run zalki %s.", action),
+		fmt.Sprintf("Next: fix that file, then run zalki %s.", command),
 	}
 }

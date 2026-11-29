@@ -27,8 +27,8 @@ func settingsFindings(report install.Report, err error, label func(kind string) 
 	if err != nil {
 		return []doctorCheck{{Name: "Zalki cannot check the client settings: " + plainText(err.Error()), Status: checkProblem, Fix: "fix what the message names, then run zalki doctor again"}}
 	}
-	for _, name := range report.Unusable {
-		checks = append(checks, doctorCheck{Name: name + ": its settings file cannot be used" + skipReason(report.Notes, name), Status: checkProblem, Fix: "fix that file, then run zalki upgrade"})
+	for _, skipped := range report.Skipped {
+		checks = append(checks, doctorCheck{Name: skipped.Name + ": its settings file cannot be used" + skipReason(skipped.Reason), Status: checkProblem, Fix: "fix that file, then run zalki upgrade --config-only"})
 	}
 	outdated, unnamed := map[string]bool{}, 0
 	for _, path := range report.Paths {
@@ -79,15 +79,13 @@ func outOfDateChecks(report install.Report) []doctorCheck {
 	return checks
 }
 
-// skipReason is " (reason)" from the installer's "Skipped NAME: reason." line.
-func skipReason(notes []string, name string) string {
-	prefix := "Skipped " + name + ": "
-	for _, note := range notes {
-		if reason, ok := strings.CutPrefix(note, prefix); ok {
-			return " (" + plainText(strings.TrimSuffix(reason, ".")) + ")"
-		}
+// skipReason is " (reason)", or nothing when the installer gave no reason.
+func skipReason(reason string) string {
+	reason = strings.TrimSuffix(plainText(reason), ".")
+	if reason == "" {
+		return ""
 	}
-	return ""
+	return " (" + reason + ")"
 }
 
 // kindLabel is the display name of a client kind.
