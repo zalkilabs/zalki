@@ -20,6 +20,15 @@ import (
 // The binary path and state directory contain a space and a quote on purpose,
 // to pin how each client quotes them: shell quoting in hook commands, JSON in
 // MCP entries and a TOML basic string in the Codex fragment.
+// handlerTitle is the status message of a hook handler: Codex shows it as the
+// title of the hook in /hooks. The other clients have none.
+func handlerTitle(kind, event string) string {
+	if kind != "codex" {
+		return ""
+	}
+	return fmt.Sprintf(`"statusMessage":"Zalki %s",`, event)
+}
+
 func TestBuiltinConfigurationDeclarations(t *testing.T) {
 	const binary, state = "/opt/my tools/it's zalki", "/var/my state"
 	hookCommand := func(kind string) string {
@@ -30,7 +39,7 @@ func TestBuiltinConfigurationDeclarations(t *testing.T) {
 		command, _ := json.Marshal(hookCommand(kind))
 		entries := make([]string, len(events))
 		for i, event := range events {
-			entries[i] = fmt.Sprintf(`%q:[{"hooks":[{"command":%s,"timeout":5,"type":"command"}]}]`, event, command)
+			entries[i] = fmt.Sprintf(`%q:[{"hooks":[{"command":%s,%s"timeout":5,"type":"command"}]}]`, event, command, handlerTitle(kind, event))
 		}
 		return `{"hooks":{` + strings.Join(entries, ",") + `}}`
 	}

@@ -37,6 +37,36 @@ func TestRecoveryHintPrefersCommonStepsAndBoundsAdapterHints(t *testing.T) {
 	}
 }
 
+// A listener that needs the owner has its own fix. It is shown even when the hook
+// build is outdated; retired and exited sessions, bad hints and the other
+// outdated-build cases keep their order.
+func TestListenerHintComesBeforeTheOutdatedBuildHint(t *testing.T) {
+	adapter := hintAdapter{hint: "Arm the listener."}
+	const outdated = "Restart this client session and reconnect its Zalki MCP server to load the installed build."
+	for _, health := range []string{"not_armed", "stale", "legacy_running"} {
+		degraded := model.SessionDiagnostic{HookBuildStatus: "outdated", ListenerHealth: health}
+		if got := recoveryHint(degraded, adapter); got != adapter.hint {
+			t.Fatalf("%s: hint = %q, want the listener hint", health, got)
+		}
+		if got := recoveryHint(degraded, hintAdapter{hint: "bad\nhint"}); got != outdated {
+			t.Fatalf("%s: an unsafe adapter hint gave %q, want the older-build hint", health, got)
+		}
+		if got := recoveryHint(degraded, stubCodexAdapter{}); got != outdated {
+			t.Fatalf("%s: an adapter without hints gave %q, want the older-build hint", health, got)
+		}
+		for _, gone := range []model.SessionDiagnostic{{Retired: true, ListenerHealth: health}, {Liveness: "exited", ListenerHealth: health}} {
+			if got := recoveryHint(gone, adapter); got == adapter.hint || got == "" {
+				t.Fatalf("%s: a session that ended got %q", health, got)
+			}
+		}
+	}
+	for _, health := range []string{"", "running", "unknown"} {
+		if got := recoveryHint(model.SessionDiagnostic{HookBuildStatus: "outdated", ListenerHealth: health}, adapter); got != outdated {
+			t.Fatalf("listener %q: hint = %q, want the older-build hint", health, got)
+		}
+	}
+}
+
 // slowVersionProbes gives the /bin/sh fake clients time to start under a
 // loaded full race; the production 5 s bound is unchanged.
 func slowVersionProbes(t *testing.T) {

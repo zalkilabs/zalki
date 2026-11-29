@@ -58,6 +58,7 @@ func codexGoldenCases() []codexGoldenCase {
 	return []codexGoldenCase{
 		{name: "compared_not_trusted", version: "0.167.2"},
 		{name: "compared_with_sessions", version: "0.167.2", sessions: true},
+		{name: "compared_not_trusted_0171", version: "0.171.0"},
 		{name: "unverified_version", version: "0.167.3"},
 		{name: "codex_not_found", version: "none"},
 		{name: "hooks_file_missing", version: "0.167.2", setup: func(t *testing.T, _, _, root string, _ []byte) {

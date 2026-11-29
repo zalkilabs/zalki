@@ -68,9 +68,26 @@ func recoveryHint(diagnostic model.SessionDiagnostic, adapter agent.Adapter) str
 	if diagnostic.Retired || diagnostic.Liveness == "exited" {
 		return "Start or resume the client session; do not resend messages already submitted."
 	}
+	// A listener that is missing, stale or from an older build has its own fix.
+	// It comes before the older-build advice, which would hide it.
+	if listenerNeedsAction(diagnostic.ListenerHealth) {
+		if hint := adapterRecoveryHint(diagnostic, adapter); hint != "" {
+			return hint
+		}
+	}
 	if diagnostic.HookBuildStatus == "outdated" {
 		return "Restart this client session and reconnect its Zalki MCP server to load the installed build."
 	}
+	return adapterRecoveryHint(diagnostic, adapter)
+}
+
+// listenerNeedsAction says whether the listener health asks the owner to act.
+func listenerNeedsAction(health string) bool {
+	return health == "not_armed" || health == "stale" || health == "legacy_running"
+}
+
+// adapterRecoveryHint is the adapter's own advice when it is one safe line.
+func adapterRecoveryHint(diagnostic model.SessionDiagnostic, adapter agent.Adapter) string {
 	if hinter, ok := adapter.(agent.RecoveryHintAdapter); ok {
 		if hint := hinter.RecoveryHint(diagnostic); validRecoveryHint(hint) {
 			return hint

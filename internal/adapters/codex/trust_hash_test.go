@@ -8,11 +8,19 @@ import (
 	"testing"
 )
 
-// Captured from the installed darwin-arm64 codex-cli 0.167.2 with inert,
-// untrusted hooks in a disposable profile. Pinned source tree:
-// ce21072c90d32c40af7a55b60b2fb35c84a43a6a (rust-v0.167.2).
+// Captured from the installed darwin-arm64 codex-cli with inert, untrusted hooks
+// in a disposable profile (hooks/list of its app-server). The 0.167.2 source tree
+// is ce21072c90d32c40af7a55b60b2fb35c84a43a6a (rust-v0.167.2). Every fixture of
+// 0.171.0 has the same native hash as in 0.167.2.
 func TestCodexHashNativeGoldens(t *testing.T) {
-	raw, err := os.ReadFile("testdata/codex-hook-hashes-0.167.2.json")
+	for _, version := range codexHashVersions {
+		t.Run(version, func(t *testing.T) { checkCodexCorpus(t, version) })
+	}
+}
+
+func checkCodexCorpus(t *testing.T, version string) {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/codex-hook-hashes-" + version + ".json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +40,7 @@ func TestCodexHashNativeGoldens(t *testing.T) {
 	if err := decoder.Decode(&corpus); err != nil {
 		t.Fatal(err)
 	}
-	if len(corpus.Fixtures) != 19 || corpus.Version != "0.167.2" {
+	if len(corpus.Fixtures) != 19 || corpus.Version != version {
 		t.Fatal("D02_NATIVE_CORPUS_COUNT")
 	}
 	for _, fixture := range corpus.Fixtures {

@@ -29,11 +29,12 @@ func (Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id string,
 	return false, nil
 }
 
-// beforeModelCall runs at every model call, in this order: the chat is marked busy
-// (and revived if it was retired: its credentials are kept, see core), a chat that
-// core registered with this very hook gets new credentials, and pending messages
-// are written. Credentials and messages go out in one system message. A failure
-// after the credentials were claimed still sends them, so they are never lost.
+// beforeModelCall runs at every model call, in this order: a chat that core
+// registered with this very hook gets new credentials, the chat is marked busy
+// (and revived if it was retired: its credentials are kept, see core), and
+// pending messages are written. Credentials and messages go out in one system
+// message. A failure after the credentials were claimed still sends them, so
+// they are never lost.
 func beforeModelCall(host agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error) {
 	lifecycle, ok := host.(agent.LifecycleHost)
 	if !ok {

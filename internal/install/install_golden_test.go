@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -53,6 +54,24 @@ func requireGolden(t *testing.T, scenario string, files map[string]string) {
 			t.Errorf("%s: the golden file %s was not produced", scenario, name)
 		}
 	}
+}
+
+// codexNames are the lines "statusMessage": "Zalki <event>" that give each Codex
+// hook handler its title in /hooks. rc.8 did not write them; the tests below
+// take them out to compare with what rc.8 wrote, and check that an upgrade adds them.
+var codexNames = regexp.MustCompile(`(?m)^ *"statusMessage": "Zalki [A-Za-z]+",\n`)
+
+// withoutCodexNames removes the Codex hook titles from the Codex hooks file and
+// from the installation record.
+func withoutCodexNames(files map[string]string) map[string]string {
+	plain := map[string]string{}
+	for name, content := range files {
+		if name == ".codex/hooks.json" || name == "state/installation.json" {
+			content = codexNames.ReplaceAllString(content, "")
+		}
+		plain[name] = content
+	}
+	return plain
 }
 
 func filepathWalkFiles(dir string, into map[string]string) error {
@@ -120,7 +139,7 @@ func loadRC8Home(t *testing.T) string {
 	return home
 }
 
-// The installer writes the same bytes that rc.8 wrote.
+// The installer writes the same bytes that rc.8 wrote, except that each Codex hook has a title.
 func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 	isolateConfigEnv(t)
 	home := t.TempDir()
@@ -132,7 +151,7 @@ func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 	}
 	delete(want, "README.txt")
 	delete(want, "GENERATOR.go.txt")
-	got := snapshotHome(t, home)
+	got := withoutCodexNames(snapshotHome(t, home))
 	for _, name := range sortedNames(want) {
 		if got[name] != want[name] {
 			t.Errorf("%s differs from what rc.8 wrote\ngot:\n%s\nwant:\n%s", name, got[name], want[name])
@@ -144,15 +163,19 @@ func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 }
 
 // An installation made by rc.8 is read by the current installer: an upgrade to
-// the same binary changes nothing, an upgrade to another binary and an uninstall
+// the same binary only adds the Codex hook titles, an upgrade to another binary and an uninstall
 // give the same files as for an installation made now.
 func TestUpgradeAndUninstallReadAnRC8Installation(t *testing.T) {
 	isolateConfigEnv(t)
 	home := loadRC8Home(t)
 	before := snapshotHome(t, home)
 	mustManage(t, home, "upgrade")
-	if after := snapshotHome(t, home); !equalFiles(before, after) {
-		t.Fatalf("an upgrade to the same binary changed files: before %v, after %v", sortedNames(before), sortedNames(after))
+	after := snapshotHome(t, home)
+	if !equalFiles(before, withoutCodexNames(after)) {
+		t.Fatalf("an upgrade to the same binary changed more than the Codex hook titles: before %v, after %v", sortedNames(before), sortedNames(after))
+	}
+	if !strings.Contains(after[".codex/hooks.json"], `"statusMessage": "Zalki SessionStart"`) {
+		t.Fatal("the upgrade did not give the Codex hooks their titles")
 	}
 	mustManageAll(t, home, "upgrade", goldenNewBinary)
 	requireGolden(t, "user-content-upgrade", snapshotHome(t, home))
@@ -191,14 +214,14 @@ func TestUpgradeOfAnEarlierInstallationKeepsAClientThatIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(report.Configured, []string{"claude", "codex"}) || len(report.Paths) != 0 {
-		t.Fatalf("configured %v, edits %v; want claude and codex configured and nothing to change", report.Configured, report.Paths)
+	if !reflect.DeepEqual(report.Configured, []string{"claude", "codex"}) || !reflect.DeepEqual(report.Paths, []string{filepath.Join(home, ".codex", "hooks.json")}) {
+		t.Fatalf("configured %v, edits %v; want claude and codex configured and only the Codex hook titles to add", report.Configured, report.Paths)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".cursor")); !os.IsNotExist(err) {
 		t.Fatalf("the directory of a client that is gone was made again (%v)", err)
 	}
-	if after, err := os.ReadFile(filepath.Join(home, "state", "installation.json")); err != nil || string(after) != string(record) {
-		t.Fatalf("the record changed (%v)", err)
+	if after, err := os.ReadFile(filepath.Join(home, "state", "installation.json")); err != nil || codexNames.ReplaceAllString(string(after), "") != string(record) {
+		t.Fatalf("the record changed more than the Codex hook titles (%v)", err)
 	}
 }
 
@@ -216,8 +239,9 @@ func TestUpgradeOfAnInstallationOfThreeClientsAddsAntigravity(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := snapshotHome(t, home)
+	plain := withoutCodexNames(after)
 	for name, content := range before {
-		if name != "state/installation.json" && after[name] != content {
+		if name != "state/installation.json" && plain[name] != content {
 			t.Errorf("%s changed", name)
 		}
 	}
@@ -231,6 +255,9 @@ func TestUpgradeOfAnInstallationOfThreeClientsAddsAntigravity(t *testing.T) {
 		if now.Targets[key] != target {
 			t.Errorf("target %s changed to %q", key, now.Targets[key])
 		}
+	}
+	for key, raw := range now.Patches {
+		now.Patches[key] = json.RawMessage(codexNames.ReplaceAllString(string(raw), ""))
 	}
 	requireSameRaw(t, "patch", was.Patches, now.Patches)
 	requireSameRaw(t, "fragment", was.Fragments, now.Fragments)
