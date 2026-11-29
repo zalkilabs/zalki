@@ -721,3 +721,55 @@ func checkUninstallManualSteps(t *testing.T) {
 		}
 	}
 }
+
+// failOn is an output that refuses the one write that contains needle.
+type failOn struct {
+	needle string
+	text   strings.Builder
+}
+
+func (f *failOn) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), f.needle) {
+		return 0, errors.New("the output is closed")
+	}
+	return f.text.Write(p)
+}
+
+// When the restart of the background job cannot even be reported and a client was
+// skipped, the failure is the error the user sees: it is not joined with the
+// skipped-client error, which prints nothing.
+func TestUpgradeShowsARestartFailureEvenWhenAClientWasSkipped(t *testing.T) {
+	report := reportOwned("")
+	report.LoginItemLauncher = thisBinary(t)
+	home, fake := defaultHome(t, report)
+	fake.failWith = nil
+	t.Setenv("HOME", home)
+	for _, variable := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "CURSOR_CONFIG_DIR"} {
+		t.Setenv(variable, "")
+	}
+	if output, err := runDefault(t, home, installNoTerminal, "", "install", "--yes"); err != nil {
+		t.Fatal(output, err)
+	}
+	for _, name := range []string{".claude.json", filepath.Join(".cursor", "mcp.json"), filepath.Join(".codex", "hooks.json")} {
+		if _, err := os.Stat(filepath.Join(home, name)); err == nil {
+			if err := os.WriteFile(filepath.Join(home, name), []byte("{broken"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	fake.failWith = errors.New("launchd refused")
+	previous := installTerminal
+	installTerminal = func(io.Reader) (installChoice, func()) { return installNoTerminal, func() {} }
+	defer func() { installTerminal = previous }()
+	cmd := newRootCommand(home)
+	stderr := &failOn{needle: "Background setup failed"}
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(stderr)
+	cmd.SetArgs([]string{"--log-level", "off", "upgrade", "--finish-upgrade"})
+	err := cmd.ExecuteContext(t.Context())
+	if err == nil || errors.Is(err, errReported) || err == errSkippedAfterUpgrade || !strings.Contains(err.Error(), "the output is closed") { //nolint:errorlint // The exit status is chosen by identity.
+		t.Fatalf("the restart failure was hidden by the skipped-client error: %v", err)
+	}
+}

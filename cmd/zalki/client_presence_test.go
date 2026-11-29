@@ -271,3 +271,44 @@ func TestFinishStepOfAnUpgradeSkippingAClientHasItsOwnExitStatus(t *testing.T) {
 		t.Fatalf("a real failure lost its message: %v", got)
 	}
 }
+
+// An upgrade that changes the Codex hook file prints the step that trusts the
+// hooks again, as install does. An upgrade that changes nothing prints no notice.
+func TestUpgradeTellsToTrustTheCodexHooksItChanged(t *testing.T) {
+	home := presenceHome(t, ".codex", ".cursor")
+	state := filepath.Join(home, "state")
+	if _, _, err := executeBare(t, home, "", "install", "--state", state, "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	const trust = "Codex: open /hooks and trust the zalki hooks"
+	if err := os.Remove(filepath.Join(home, ".codex", "hooks.json")); err != nil {
+		t.Fatal(err)
+	}
+	out, diagnostic, err := executeBare(t, home, "", "upgrade", "--config-only", "--state", state)
+	if err != nil || out != configOnlyDone+"\n" || strings.Count(diagnostic, trust) != 1 {
+		t.Fatalf("error %v, output %q, diagnostic:\n%s", err, out, diagnostic)
+	}
+	_, diagnostic, err = executeBare(t, home, "", "upgrade", "--config-only", "--state", state)
+	if err != nil || strings.Contains(diagnostic, trust) {
+		t.Fatalf("an upgrade that changed nothing printed the trust step (%v):\n%s", err, diagnostic)
+	}
+	// Only the client whose files changed gets its notice.
+	if err := os.WriteFile(filepath.Join(home, ".cursor", "hooks.json"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, diagnostic, err = executeBare(t, home, "", "upgrade", "--config-only", "--state", state)
+	if err != nil || strings.Contains(diagnostic, trust) {
+		t.Fatalf("a Cursor change printed the Codex notice (%v):\n%s", err, diagnostic)
+	}
+}
+
+// onlyInstallNotices says whether every line of text is the install notice of a
+// client: an upgrade that changes a client's files prints that notice.
+func onlyInstallNotices(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if line != "" && !strings.HasPrefix(line, "Antigravity: restart agy") && !strings.HasPrefix(line, "Codex: open /hooks") {
+			return false
+		}
+	}
+	return true
+}

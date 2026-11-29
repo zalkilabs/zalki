@@ -65,7 +65,7 @@ func TestUpgradeFreshConfigOnly(t *testing.T) {
 		t.Setenv(variable, "")
 	}
 	out, diagnostic, err := execute(t, home, "", "upgrade", "--config-only")
-	if err != nil || diagnostic != "" || out != configOnlyDone+"\n" {
+	if err != nil || !onlyInstallNotices(diagnostic) || out != configOnlyDone+"\n" {
 		t.Fatal("fresh config-only", out, diagnostic, err)
 	}
 	raw, err := os.ReadFile(filepath.Join(home, ".local", "state", "zalki", "installation.json"))
@@ -106,7 +106,7 @@ func TestUpgradeWithoutInstallationRecordCLI(t *testing.T) {
 	}
 	path, state := filepath.Join(home, "selected.json"), filepath.Join(home, "state")
 	out, diagnostic, err := runEditCLI(t, stable, "--config", path, "--state", state, "upgrade")
-	if err != nil || diagnostic != "" || out != upgradeSuccess+"\n" {
+	if err != nil || !onlyInstallNotices(diagnostic) || out != upgradeSuccess+"\n" {
 		t.Fatal("real fresh upgrade", out, diagnostic, err)
 	}
 	brew, _ := os.ReadFile(brewLog)

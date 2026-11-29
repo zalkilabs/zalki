@@ -127,12 +127,17 @@ func runUpgrade(cmd *cobra.Command, opts *commandOptions, f upgradeFlags) error 
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), message); err != nil {
 		return err
 	}
+	if err := upgradeNotices(cmd, opts, report); err != nil {
+		return err
+	}
 	if err := skipSummary(cmd, opts, report); err != nil {
 		return err
 	}
 	if f.finish {
+		// A failed restart is the error to show: it must not be joined with the
+		// skipped-client error, which prints nothing.
 		if err := kickstartAfterUpgrade(cmd, opts); err != nil {
-			return errors.Join(err, skippedClientsError(report))
+			return err
 		}
 		if len(report.Skipped) > 0 {
 			return errSkippedAfterUpgrade
@@ -226,6 +231,28 @@ func refreshConfiguration(cmd *cobra.Command, opts *commandOptions, binary strin
 	}
 	opts.logger.InfoContext(cmd.Context(), "upgrade.configuration_refreshed")
 	return report, nil
+}
+
+// upgradeNotices prints the install notice of each client whose settings this
+// upgrade changed: for Codex, the step that trusts the changed hooks again.
+// A client whose files were not touched gets no notice.
+func upgradeNotices(cmd *cobra.Command, opts *commandOptions, report install.Report) error {
+	changed := map[string]bool{}
+	for _, path := range report.Paths {
+		if name, ok := report.Clients[path]; ok {
+			changed[name] = true
+		}
+	}
+	var kinds []string
+	for _, kind := range report.Configured {
+		if changed[kindLabel(opts, kind)] {
+			kinds = append(kinds, kind)
+		}
+	}
+	return printInstallNotices(opts.registry, kinds, func(line string) error {
+		_, err := fmt.Fprintln(cmd.ErrOrStderr(), line)
+		return err
+	})
 }
 
 // skipSummary says in two lines which clients were configured, which were

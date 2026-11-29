@@ -177,7 +177,7 @@ func TestUpgradeConfigOnlyMovesHooksToTheNewBinaryAndKeepsUserSettings(t *testin
 	}
 
 	out, diagnostic, err = execute(t, home, "", "upgrade", "--config-only", "--state", state)
-	if err != nil || diagnostic != "" || out != configOnlyDone+"\n" {
+	if err != nil || !onlyInstallNotices(diagnostic) || out != configOnlyDone+"\n" {
 		t.Fatalf("config-only: out %q diagnostic %q err %v", out, diagnostic, err)
 	}
 	if record := readRecord(t, state); record.Binary != newBinary {
