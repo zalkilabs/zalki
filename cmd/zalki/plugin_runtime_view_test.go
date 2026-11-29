@@ -159,7 +159,7 @@ func TestPluginRuntimeObservedRunningCLI(t *testing.T) {
 	if info, err := procwatch.Read(run.PID); err != nil || info.Start != run.HostStart || !validHostStart(run.HostStart, run.PID) {
 		t.Fatalf("the saved host_start does not match the host: %q %v", run.HostStart, err)
 	}
-	raw, err := pluginOwnerLocal(t, state, "status", "alpha")
+	raw, err := pluginOwnerLocal(t, state, "status", "alpha", "--json")
 	var status struct {
 		Run map[string]json.RawMessage `json:"run"`
 	}
@@ -212,7 +212,7 @@ func TestPluginRuntimeStatusPrivacy(t *testing.T) {
 
 func statusRun(t *testing.T, state, name string) map[string]json.RawMessage {
 	t.Helper()
-	raw, err := pluginOwnerLocal(t, state, "status", name)
+	raw, err := pluginOwnerLocal(t, state, "status", name, "--json")
 	var status struct {
 		Run map[string]json.RawMessage `json:"run"`
 	}
@@ -375,7 +375,7 @@ func TestPluginSupervisorLockSurvivesStatusProbe(t *testing.T) {
 func checkReadOnlyPrivate(t *testing.T, state, name string) {
 	t.Helper()
 	before := listPlugins(t, state)
-	for _, args := range [][]string{{"status", name}, {"list"}} {
+	for _, args := range [][]string{{"status", name}, {"status", name, "--json"}, {"list"}, {"list", "--json"}} {
 		raw, _ := pluginOwnerLocal(t, state, args...)
 		if strings.Contains(string(raw), "SECRET") || strings.Contains(string(raw), "c0ffee") || strings.Contains(string(raw), "hello") {
 			t.Fatalf("%v printed private text: %s", args, raw)

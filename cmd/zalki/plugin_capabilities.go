@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
 )
@@ -12,26 +11,7 @@ func newPluginCapabilityCommand(opts *commandOptions, action string) *cobra.Comm
 		Use: action + " NAME", Short: "Manage a plugin's access", Args: cobra.ExactArgs(1),
 		Long: "Grant replaces all access; an enabled plugin gets a new launch binding; what is not named is denied. --status and --receive are standard access: they apply to every live session when the scope is all (zalki plugins configure NAME --scope all). With --receive, sessions may message the plugin at plugin:UUID, and it may answer each message (at most 8 answers, within 24 hours). --send and --read are extended access for exact sessions only. Revoke removes all access and disables the plugin.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if action == "grant" && !pluginAccessTerminal(cmd.InOrStdin()) {
-				return errors.New("change plugin access in your own terminal: zalki plugins grant NAME")
-			}
-			service, err := opts.service()
-			if err != nil {
-				return err
-			}
-			feed, name := pluginfeed.NewPluginFeed(service.Store, args[0]), plainText(args[0])
-			if action == "revoke" {
-				return pluginDone(cmd, feed.RevokePluginAccess(), "Revoked all access of %s; it is disabled.", name)
-			}
-			before, err := feed.PluginStatus()
-			if err != nil {
-				return err
-			}
-			err = feed.GrantPluginAccess(access)
-			if before.Enabled {
-				return pluginAccessRecorded(cmd, err, name)
-			}
-			return pluginDone(cmd, err, "Recorded access for %s.", name)
+			return pluginFailure(runPluginCapability(cmd, opts, action, args[0], access), args[0])
 		},
 	}
 	if action == "grant" {
@@ -41,4 +21,27 @@ func newPluginCapabilityCommand(opts *commandOptions, action string) *cobra.Comm
 		cmd.Flags().StringArrayVar(&access.Send, "send", nil, "exact native session it may send messages to unasked, as this plugin (repeat)")
 	}
 	return cmd
+}
+
+func runPluginCapability(cmd *cobra.Command, opts *commandOptions, action, raw string, access pluginfeed.PluginAccess) error {
+	if action == "grant" && !pluginAccessTerminal(cmd.InOrStdin()) {
+		return failure("access can only be changed in your own terminal.", "run zalki plugins grant "+plainText(raw)+" there.", nil)
+	}
+	service, err := opts.service()
+	if err != nil {
+		return err
+	}
+	feed, name := pluginfeed.NewPluginFeed(service.Store, raw), plainText(raw)
+	if action == "revoke" {
+		return pluginDone(cmd, feed.RevokePluginAccess(), "Done: removed all access of %s. It is disabled now.", name)
+	}
+	before, err := feed.PluginStatus()
+	if err != nil {
+		return err
+	}
+	err = feed.GrantPluginAccess(access)
+	if before.Enabled {
+		return pluginAccessRecorded(cmd, err, name)
+	}
+	return pluginDone(cmd, err, "Done: recorded the access of %s.", name)
 }

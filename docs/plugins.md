@@ -28,9 +28,9 @@ access and enables the plugin.
 
 | Command | What it does |
 | --- | --- |
-| `zalki plugins list` | List plugins with version, state, scope and access |
-| `zalki plugins show NAME` | Show install facts and access (`--details` for hashes) |
-| `zalki plugins status NAME` | Print state, access and run status as JSON |
+| `zalki plugins list` | List plugins with version, state, scope and access (`--json` for JSON) |
+| `zalki plugins show NAME` | Show install facts and access (`--details` for hashes, `--json` for JSON) |
+| `zalki plugins status NAME` | Print state, access and run status (`--json` for JSON) |
 | `zalki plugins enable NAME`, `disable NAME` | Turn a plugin on or off |
 | `zalki plugins configure NAME --scope all` | Apply standard access to every live session (`none`: to no session) |
 | `zalki plugins update NAME [FOLDER]` | Review and replace a plugin; keeps its identity, data, scope and enabled state |

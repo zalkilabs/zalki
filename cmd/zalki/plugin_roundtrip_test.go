@@ -163,7 +163,7 @@ func pluginOwnerCLI(t *testing.T, binary, state string, args ...string) ([]byte,
 
 func assertPluginOwnerStatus(t *testing.T, binary, state string, enabled, gap bool, reason string) {
 	t.Helper()
-	raw, err := pluginOwnerCLI(t, binary, state, "status", "fake-notifier")
+	raw, err := pluginOwnerCLI(t, binary, state, "status", "fake-notifier", "--json")
 	var status struct {
 		pluginfeed.PluginFeedStatus
 	}
@@ -398,7 +398,7 @@ func TestPluginOwnerStatusDoesNotClaimAHostIsRunning(t *testing.T) {
 			t.Fatal(string(raw), err)
 		}
 	}
-	raw, err := pluginOwnerLocal(t, store.Dir(), "status", "fake-notifier")
+	raw, err := pluginOwnerLocal(t, store.Dir(), "status", "fake-notifier", "--json")
 	var status map[string]json.RawMessage
 	if err != nil || json.Unmarshal(raw, &status) != nil {
 		t.Fatal("status failed", string(raw), err)

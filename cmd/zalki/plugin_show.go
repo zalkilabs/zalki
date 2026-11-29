@@ -12,7 +12,7 @@ import (
 )
 
 func newPluginShowCommand(opts *commandOptions) *cobra.Command {
-	var details bool
+	var details, asJSON bool
 	cmd := &cobra.Command{
 		Use: "show NAME", Short: "Show retained installation facts and current access", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -22,12 +22,16 @@ func newPluginShowCommand(opts *commandOptions) *cobra.Command {
 			}
 			status, err := pluginStatusForDisplay(service.Store, args[0])
 			if err != nil {
-				return err
+				return pluginFailure(err, args[0])
+			}
+			if asJSON {
+				return encodeOutput(cmd, pluginStatusFor(cmd, service.Store.Dir(), args[0], status, newLoginItemTarget(opts, service.Store.Dir())))
 			}
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), strings.Join(pluginShowLines(service.Store, status, details), "\n"))
 			return err
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonFlagHelp+"; the same object as plugins status --json, --details is ignored")
 	cmd.Flags().BoolVar(&details, "details", false, "show retained hashes, exact argv and installer evidence; source and purpose are not retained")
 	return cmd
 }

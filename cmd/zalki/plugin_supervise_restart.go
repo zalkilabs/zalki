@@ -175,13 +175,14 @@ func newPluginRestartCommand(opts *commandOptions) *cobra.Command {
 			name, state := args[0], service.Store.Dir()
 			status, err := pluginfeed.NewPluginFeed(service.Store, name).PluginStatus()
 			if err != nil {
-				return err
+				return pluginFailure(err, name)
 			}
 			if status.ID == "" || !status.Enabled {
-				return model.NewError(model.CodeInvalidTransition, "%s is disabled; enable it before requesting a restart", name)
+				return failure(plainText(name)+" is disabled, so it cannot be restarted.", "zalki plugins enable "+plainText(name)+".",
+					model.NewError(model.CodeInvalidTransition, "%s is disabled; enable it before requesting a restart", name))
 			}
 			if err := requestRestart(state, name, status, time.Now()); err != nil {
-				return err
+				return pluginFailure(err, name)
 			}
 			kicked := false
 			if target := newLoginItemTarget(opts, state); target != nil && !supervisorRunning(state) {
@@ -190,10 +191,10 @@ func newPluginRestartCommand(opts *commandOptions) *cobra.Command {
 				}
 			}
 			if kicked || supervisorRunning(state) {
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Restart requested for %s.\n", name)
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Done: asked the supervisor to start %s again.\n", plainText(name))
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Restart requested for %s. Run zalki plugins supervise --state %s to start it.\n", name, shellQuote(state))
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Done: recorded a restart for %s.\nNext: start the supervisor: zalki plugins supervise --state %s.\n", plainText(name), shellQuote(state))
 			return err
 		},
 	}

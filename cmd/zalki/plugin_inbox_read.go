@@ -24,7 +24,7 @@ func newPluginInboxReadCommand(opts *commandOptions) *cobra.Command {
 			}
 			raw, err := pluginfeed.NewPluginFeed(service.Store, args[0]).ReadPluginInboxMessage(message)
 			if err != nil {
-				return err
+				return pluginFailure(err, args[0])
 			}
 			n, err := cmd.OutOrStdout().Write(raw)
 			if err == nil && n != len(raw) {
