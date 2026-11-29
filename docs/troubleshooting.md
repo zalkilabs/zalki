@@ -63,7 +63,8 @@ it is: [install](install.md#install)).
 - `--log-file PATH` or `ZALKI_LOG_FILE` moves the log. `-` writes to stderr.
 - `--log-level` or `ZALKI_LOG_LEVEL` sets `debug`, `info`, `warn`, `error` or
   `off`.
-- `zalki config show` prints the settings in use and where each one came from.
+- `zalki config show` prints the settings in use and where each one came from
+  (`--json` for JSON).
 
 Plugin output goes to private logs. Read one with `zalki plugins logs NAME`.
 The supervisor's own log is `plugins/.supervisor.log` in the state folder.

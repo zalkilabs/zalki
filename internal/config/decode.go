@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -156,10 +155,7 @@ func (content fileContent) atKey(key, problem, fix string) error {
 func (content fileContent) at(offset int, key, problem, fix string) error {
 	offset = max(0, min(offset, len(content.raw)))
 	line := 1 + bytes.Count(content.raw[:offset], []byte{'\n'})
-	if key != "" {
-		return fmt.Errorf("%s line %d, key %q: %s. %s", content.path, line, key, problem, fix)
-	}
-	return fmt.Errorf("%s line %d: %s. %s", content.path, line, problem, fix)
+	return fileProblem(content.path, line, key, problem, fix)
 }
 
 func (content fileContent) syntax(err error) error {

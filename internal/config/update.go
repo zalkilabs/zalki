@@ -79,7 +79,7 @@ func checkEditKey(key string) error {
 	}
 	keys := editableKeys()
 	if !slices.Contains(keys, key) {
-		return fmt.Errorf("unknown config key %q. Valid keys: %s", key, strings.Join(keys, ", "))
+		return &SettingError{Key: key, Problem: "unknown config key", ValidKeys: keys, text: fmt.Sprintf("unknown config key %q. Valid keys: %s", key, strings.Join(keys, ", "))}
 	}
 	return nil
 }
@@ -132,7 +132,7 @@ func encodeEditValue(key, value string) (json.RawMessage, error) {
 	switch key {
 	case "codex.allow_queue_fallback", "messages.max_body_bytes":
 		if !json.Valid([]byte(value)) {
-			return nil, fmt.Errorf("invalid value for %q. %s", key, typeFix(key))
+			return nil, &SettingError{Key: key, Problem: "invalid value", Fix: typeFix(key), text: fmt.Sprintf("invalid value for %q. %s", key, typeFix(key))}
 		}
 		return json.RawMessage(value), nil
 	default:
