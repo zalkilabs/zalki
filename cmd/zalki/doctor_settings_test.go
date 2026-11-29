@@ -2,11 +2,13 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -175,6 +177,7 @@ func TestDoctorChecksTheClientSettingsAndWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkClientRewriteIsInPlace(t, home, state, settings, raw)
 	tampered := strings.Replace(string(raw), "'--agent' 'claude'", "'--agent' 'claude' '--edited'", 1)
 	if tampered == string(raw) {
 		t.Fatalf("no hook command found in %s", raw)
@@ -303,5 +306,74 @@ func TestAClientThatIsInstalledButNeverConfiguredIsAProblem(t *testing.T) {
 	}
 	if len(before) != len(after) {
 		t.Fatalf("the doctor changed the files: %d before, %d after", len(before), len(after))
+	}
+}
+
+// checkClientRewriteIsInPlace writes the settings file the way a client may
+// write it (other key order, other indent, no new line at the end, the same
+// data) and checks that the doctor still calls it set up and leaves it alone.
+func checkClientRewriteIsInPlace(t *testing.T, home, state, settings string, raw []byte) {
+	t.Helper()
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	writeReversed(&b, value, 0)
+	rewritten := b.String()
+	if rewritten == string(raw) {
+		t.Fatal("the rewrite is the same file")
+	}
+	if err := os.WriteFile(settings, []byte(rewritten), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := doctorWords(t, home, state)
+	if err != nil || !strings.Contains(out, "[ok]      Claude: Zalki settings are in place") || strings.Contains(out, "out of date") {
+		t.Fatalf("a settings file rewritten by its client: %v\n%s", err, out)
+	}
+	if now, _ := os.ReadFile(settings); string(now) != rewritten {
+		t.Fatalf("the doctor changed the file:\n%s", now)
+	}
+	if err := os.WriteFile(settings, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeReversed writes JSON with the keys of every object in reverse order and a
+// four-space indent.
+func writeReversed(b *strings.Builder, value any, depth int) {
+	pad := strings.Repeat("    ", depth+1)
+	switch v := value.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		sort.Sort(sort.Reverse(sort.StringSlice(keys)))
+		b.WriteString("{\n")
+		for i, key := range keys {
+			quoted, _ := json.Marshal(key)
+			b.WriteString(pad + string(quoted) + ": ")
+			writeReversed(b, v[key], depth+1)
+			if i < len(keys)-1 {
+				b.WriteString(",")
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString(strings.Repeat("    ", depth) + "}")
+	case []any:
+		b.WriteString("[\n")
+		for i, elem := range v {
+			b.WriteString(pad)
+			writeReversed(b, elem, depth+1)
+			if i < len(v)-1 {
+				b.WriteString(",")
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString(strings.Repeat("    ", depth) + "]")
+	default:
+		encoded, _ := json.Marshal(v)
+		b.Write(encoded)
 	}
 }

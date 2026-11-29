@@ -68,24 +68,22 @@ func TestRemovalRefusesSettingsTheRecordCannotDescribe(t *testing.T) {
 	}
 }
 
-// Retained files/sections and exact reformatting are characterized, not
-// endorsed; changing them is a deliberate behavior change. These bytes guard
-// the complexity refactor, rather than establish a future cleanup policy.
+// A file that holds no Zalki entry is left exactly as the client wrote it: an
+// uninstall changes no byte of it (no sorted keys, no new line at the end).
 func TestRemovalToleratesSectionsThatAreGone(t *testing.T) {
 	tests := []struct {
 		name string
 		file string
 		body string
-		want string // exact file content after uninstall
 	}{
-		{"an empty object", ".cursor/mcp.json", `{}`, "{}\n"},
-		{"no mcpServers key", ".cursor/mcp.json", `{"theme":"dark"}`, "{\n  \"theme\": \"dark\"\n}\n"},
-		{"a null mcpServers", ".claude.json", `{"mcpServers":null,"a":1}`, "{\n  \"a\": 1,\n  \"mcpServers\": null\n}\n"},
-		{"other servers only", ".cursor/mcp.json", `{"mcpServers":{"other":{"command":"x"}}}`, "{\n  \"mcpServers\": {\n    \"other\": {\n      \"command\": \"x\"\n    }\n  }\n}\n"},
-		{"no hooks key", ".cursor/hooks.json", `{"version":1}`, "{\n  \"version\": 1\n}\n"},
-		{"a null hooks", ".codex/hooks.json", `{"hooks":null}`, "{\n  \"hooks\": null\n}\n"},
-		{"hooks without the managed events", ".cursor/hooks.json", `{"version":1,"hooks":{"other":[{"command":"mine"}]}}`,
-			"{\n  \"hooks\": {\n    \"other\": [\n      {\n        \"command\": \"mine\"\n      }\n    ]\n  },\n  \"version\": 1\n}\n"},
+		{"an empty object", ".cursor/mcp.json", `{}`},
+		{"no mcpServers key", ".cursor/mcp.json", `{"theme":"dark"}`},
+		{"a null mcpServers", ".claude.json", `{"mcpServers":null,"a":1}`},
+		{"other servers only", ".cursor/mcp.json", `{"mcpServers":{"other":{"command":"x"}}}`},
+		{"no hooks key", ".cursor/hooks.json", `{"version":1}`},
+		{"a null hooks", ".codex/hooks.json", `{"hooks":null}`},
+		{"hooks without the managed events", ".cursor/hooks.json", `{"version":1,"hooks":{"other":[{"command":"mine"}]}}`},
+		{"keys in the client's own order", ".claude.json", "{\n\t\"z\": 1,\n\t\"a\": {\"b\": 2, \"a\": 1}\n}"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -94,8 +92,8 @@ func TestRemovalToleratesSectionsThatAreGone(t *testing.T) {
 			if _, err := install.Manage(configDeclare, install.Request{Action: "uninstall", StateDir: state, HomeDir: home, Apply: true}); err != nil {
 				t.Fatal(err)
 			}
-			if got := readFileString(t, path); got != test.want {
-				t.Fatalf("file after uninstall = %q, want %q", got, test.want)
+			if got := readFileString(t, path); got != test.body {
+				t.Fatalf("file after uninstall = %q, want %q", got, test.body)
 			}
 			if _, err := os.Stat(filepath.Join(state, "installation.json")); !os.IsNotExist(err) {
 				t.Fatalf("the record survived uninstall: %v", err)

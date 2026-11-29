@@ -5524,5 +5524,83 @@
       }
     },
     "reason": "A send result can carry warnings. The mcpserver type DeliveryReceipt gets the optional list Warnings: plain sentences about the receiver (no activity for 4 hours or more, several messages held for its permission prompt, another live session with the same name). The bus type AgentInfo, the row of list_agents, gets the optional number ApprovalHeld next to ApprovalSince. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "053d14677b7cfac86d8429ad5773c8ed85c6896e",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/install.jsonParser": {
+            "Methods": 5,
+            "Files": 1
+          },
+          "internal/install.jsonStyle": {
+            "Methods": 14,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The installer edits a client's JSON settings file in place instead of writing the whole file again with sorted keys. Two private types with methods are added to internal/install: jsonParser (reads the file's value tree with byte positions) and jsonStyle (writes new text in the file's own style). They add receiver methods only; no export, shape, import or os call changes."
+  },
+  {
+    "base_commit": "053d14677b7cfac86d8429ad5773c8ed85c6896e",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/install.jsonParser": {
+            "Methods": 5,
+            "Files": 1
+          },
+          "internal/install.jsonStyle": {
+            "Methods": 14,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The installer edits a client's JSON settings file in place instead of writing the whole file again with sorted keys. Two private types with methods are added to internal/install: jsonParser (reads the file's value tree with byte positions) and jsonStyle (writes new text in the file's own style). They add receiver methods only; no export, shape, import or os call changes."
   }
 ]

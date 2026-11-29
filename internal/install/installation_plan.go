@@ -571,6 +571,9 @@ func planJSONFile(change settingsChange, action string, before []byte, exists bo
 			return nil, nil, fmt.Errorf("%s: %w", change.path, err)
 		}
 	}
+	if exists {
+		after = preserveFormat(before, after)
+	}
 	return after, notes, nil
 }
 

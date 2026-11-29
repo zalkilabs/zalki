@@ -211,7 +211,7 @@ func TestUpgradeConfigOnlyMovesHooksToTheNewBinaryAndKeepsUserSettings(t *testin
 			}
 		}
 	}
-	if body, _ := os.ReadFile(settings); !strings.Contains(string(body), `"theme": "mine"`) {
+	if body, _ := os.ReadFile(settings); !strings.Contains(string(body), `"theme":"mine"`) {
 		t.Errorf("upgrade lost the user's setting: %s", body)
 	}
 	if backups, _ := filepath.Glob(settings + ".zalki-backup-*"); len(backups) != 2 {

@@ -1,43 +1,13 @@
 {
-  "alpha": [
-    1,
-    "two",
-    {
-      "three": 3.0
-    }
-  ],
   "other-tool": {
-    "SessionStart": [
-      {
-        "command": "echo \"hi\" && true",
-        "timeout": 30.0,
-        "type": "command"
-      }
-    ],
-    "deep": {
-      "a": {
-        "b": [
-          {
-            "c": null,
-            "d": true,
-            "e": []
-          },
-          {}
-        ]
-      }
-    },
     "enabled": false,
+    "SessionStart": [{"type": "command", "command": "echo \"hi\" && true", "timeout": 30.0}],
     "note": "héllo ✓ <b> & done",
-    "numbers": [
-      1.50,
-      1e3,
-      12345678901234567890,
-      0.1,
-      -0,
-      1E+2,
-      7
-    ]
+    "numbers": [1.50, 1e3, 12345678901234567890, 0.1, -0, 1E+2, 7],
+    "deep": {"a": {"b": [{"c": null, "d": true, "e": []}, {}]}}
   },
+  "alpha": [1, "two", {"three": 3.0}],
+  "zeta": {},
   "zalki": {
     "PostInvocation": [
       {
@@ -67,6 +37,5 @@
         "type": "command"
       }
     ]
-  },
-  "zeta": {}
+  }
 }

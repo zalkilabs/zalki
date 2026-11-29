@@ -120,6 +120,42 @@ func TestInstallGoldenFilesOfTheClients(t *testing.T) {
 	requireGolden(t, "user-content-upgrade", snapshotHome(t, home))
 	mustManageAll(t, home, "uninstall", goldenNewBinary)
 	requireGolden(t, "user-content-uninstall", snapshotHome(t, home))
+
+	// The same user content in the form rc.8 wrote (sorted keys, two-space indent).
+	formatted := t.TempDir()
+	seedHome(t, formatted, rc8Format(t, goldenUserFiles))
+	mustManageAll(t, formatted, "install", goldenBinary)
+	mustManageAll(t, formatted, "upgrade", goldenNewBinary)
+	requireGolden(t, "rc8-format-upgrade", snapshotHome(t, formatted))
+	mustManageAll(t, formatted, "uninstall", goldenNewBinary)
+	requireGolden(t, "rc8-format-uninstall", snapshotHome(t, formatted))
+}
+
+// rc8Format writes the JSON files in the form rc.8 gave every file it wrote: keys
+// sorted, two-space indent, a final new line. Other files stay as they are.
+func rc8Format(t *testing.T, files map[string]string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for name, content := range files {
+		if strings.HasSuffix(name, ".json") {
+			var value any
+			decoder := json.NewDecoder(strings.NewReader(content))
+			decoder.UseNumber()
+			if err := decoder.Decode(&value); err != nil {
+				t.Fatal(err)
+			}
+			var b strings.Builder
+			encoder := json.NewEncoder(&b)
+			encoder.SetEscapeHTML(false)
+			encoder.SetIndent("", "  ")
+			if err := encoder.Encode(value); err != nil {
+				t.Fatal(err)
+			}
+			content = b.String()
+		}
+		out[name] = content
+	}
+	return out
 }
 
 // loadRC8Home puts the files an rc.8 installation left into a temporary home.
@@ -143,7 +179,7 @@ func loadRC8Home(t *testing.T) string {
 func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 	isolateConfigEnv(t)
 	home := t.TempDir()
-	seedHome(t, home, goldenUserFiles)
+	seedHome(t, home, rc8Format(t, goldenUserFiles))
 	mustManage(t, home, "install")
 	want := map[string]string{}
 	if err := filepathWalkFiles(filepath.Join("testdata", "rc8-install"), want); err != nil {
@@ -178,9 +214,9 @@ func TestUpgradeAndUninstallReadAnRC8Installation(t *testing.T) {
 		t.Fatal("the upgrade did not give the Codex hooks their titles")
 	}
 	mustManageAll(t, home, "upgrade", goldenNewBinary)
-	requireGolden(t, "user-content-upgrade", snapshotHome(t, home))
+	requireGolden(t, "rc8-format-upgrade", snapshotHome(t, home))
 	mustManageAll(t, home, "uninstall", goldenNewBinary)
-	requireGolden(t, "user-content-uninstall", snapshotHome(t, home))
+	requireGolden(t, "rc8-format-uninstall", snapshotHome(t, home))
 }
 
 func equalFiles(a, b map[string]string) bool {
