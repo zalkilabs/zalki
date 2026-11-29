@@ -2,10 +2,12 @@ package install_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -50,7 +52,7 @@ func checkManaged(t *testing.T, home string, want, gone []string) {
 			}
 		}
 	}
-	if data, err := os.ReadFile(filepath.Join(home, ".claude/settings.json")); err != nil || !bytes.Contains(data, []byte(`"theme": "user-choice"`)) {
+	if data, err := os.ReadFile(filepath.Join(home, ".claude/settings.json")); err != nil || !userChoiceKept(data) {
 		t.Error("user setting lost", string(data), err)
 	}
 	if _, err := os.Stat(filepath.Join(home, "state", "installation.pending.json")); !os.IsNotExist(err) {
@@ -228,7 +230,7 @@ func TestSettingsRewriteKeepsNumbersAndText(t *testing.T) {
 	check := func(stage string) {
 		t.Helper()
 		data, err := os.ReadFile(settings)
-		for _, want := range []string{`"big": 9007199254740993`, `"price": 1.50`, `"text": "a&b<c>"`} {
+		for _, want := range []string{`9007199254740993`, `1.50`, `a&b<c>`} {
 			if err != nil || !bytes.Contains(data, []byte(want)) {
 				t.Fatal(stage, "lost", want, string(data), err)
 			}
@@ -238,7 +240,7 @@ func TestSettingsRewriteKeepsNumbersAndText(t *testing.T) {
 		}
 	}
 	check("install")
-	if data, err := os.ReadFile(cursor); err != nil || !bytes.Contains(data, []byte(`"version": 1`)) {
+	if data, err := os.ReadFile(cursor); err != nil || !regexp.MustCompile(`"version":\s*1`).Match(data) {
 		t.Fatal("cursor hooks not merged", string(data), err)
 	}
 	if _, err := install.Manage(declare, install.Request{Action: "upgrade", Binary: "/new/zalki", StateDir: state, HomeDir: home, Apply: true}); err != nil {
@@ -322,7 +324,7 @@ func TestCursorHookVersionIsComparedAsANumber(t *testing.T) {
 			if ok != (err == nil) {
 				t.Fatal("version", body, err)
 			}
-			if data, _ := os.ReadFile(hooks); ok && !bytes.Contains(data, []byte(`"version": `+body)) {
+			if data, _ := os.ReadFile(hooks); ok && !regexp.MustCompile(`"version":\s*`+regexp.QuoteMeta(body)).Match(data) {
 				t.Fatal("version spelling not kept", string(data))
 			}
 		})
@@ -393,4 +395,13 @@ func reformatHookNumbers(t *testing.T, home string, files []string, spelling str
 		t.Fatal("fixture has no Cursor loop_limit")
 	}
 	return result
+}
+
+// userChoiceKept says whether the settings file still holds the user's theme,
+// whatever the spacing and key order of the file are.
+func userChoiceKept(data []byte) bool {
+	var settings struct {
+		Theme string `json:"theme"`
+	}
+	return json.Unmarshal(data, &settings) == nil && settings.Theme == "user-choice"
 }

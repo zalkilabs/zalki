@@ -56,7 +56,7 @@ func TestUpgradeFreshPreservesOwnerEntriesAndBackup(t *testing.T) {
 	}
 	settings := filepath.Join(home, ".claude/settings.json")
 	raw, _ := os.ReadFile(settings)
-	if !bytes.Contains(raw, []byte(`"crossSessionInbound": true`)) || !bytes.Contains(raw, []byte("owner-choice")) {
+	if !bytes.HasPrefix(raw, []byte(`{"crossSessionInbound":true,`)) || !bytes.HasSuffix(raw, []byte(`,"theme":"owner-choice"}`)) {
 		t.Fatal("owner entries dropped", string(raw))
 	}
 	backups, err := filepath.Glob(settings + ".zalki-backup-*")

@@ -1,10 +1,1 @@
-{
-  "mcpServers": {
-    "mine": {
-      "args": [
-        "a"
-      ],
-      "command": "x"
-    }
-  }
-}
+{"mcpServers":{"mine":{"command":"x","args":["a"]}}}

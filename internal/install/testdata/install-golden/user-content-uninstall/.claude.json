@@ -1,9 +1,1 @@
-{
-  "count": 12345678901234567890,
-  "mcpServers": {
-    "mine": {
-      "command": "x"
-    }
-  },
-  "projects": {}
-}
+{"projects":{},"count":12345678901234567890,"mcpServers":{"mine":{"command":"x"}}}

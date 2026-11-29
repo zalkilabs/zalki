@@ -87,5 +87,8 @@ func planOwnedEntryFile(change settingsChange, action string, before []byte, exi
 			return nil, nil, err
 		}
 	}
+	if exists {
+		after = preserveFormat(before, after)
+	}
 	return after, notes, nil
 }
