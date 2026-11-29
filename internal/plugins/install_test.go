@@ -507,7 +507,8 @@ func TestSnapshotInstallSourceReadsWideFoldersInChunks(t *testing.T) {
 	}
 }
 
-const boundedBuildChildWait = "i=0; while [ ! -f stop-child ] && [ $i -lt 160 ]; do i=$((i+1)); sleep 0.05; done"
+// The child stays alive past the cleanup assertion's deadline unless stopped.
+const boundedBuildChildWait = "i=0; while [ ! -f stop-child ] && [ $i -lt 900 ]; do i=$((i+1)); sleep 0.05; done"
 
 // A build whose leader exits at once must not leave a child behind, and the
 // child cannot write past the cap after the leader is gone.
@@ -540,10 +541,7 @@ func TestRunInstallBuildStopsChildAfterLeaderExit(t *testing.T) {
 			took := time.Since(start)
 			raw, _ := os.ReadFile(filepath.Join(dir, "child.pid"))
 			pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
-			t.Cleanup(func() {
-				// A recorded PID is observation only; never recover signal authority.
-				_ = stopBuildOutputFixture(dir)
-			})
+			t.Cleanup(func() { releaseBuildOutputFixture(t, dir, pid) })
 			info, statErr := os.Stat(log)
 			if err == nil || !strings.Contains(err.Error(), c.want) || took > c.wait+10*time.Second || statErr != nil || info.Size() > c.limit {
 				t.Fatal("build with a lingering child not stopped cleanly", err, took, info, statErr)
@@ -552,6 +550,18 @@ func TestRunInstallBuildStopsChildAfterLeaderExit(t *testing.T) {
 				t.Fatal("child still running after the build returned", pid)
 			}
 		})
+	}
+}
+
+func releaseBuildOutputFixture(t *testing.T, dir string, pid int) {
+	t.Helper()
+	if err := stopBuildOutputFixture(dir); err != nil {
+		t.Error(err)
+	}
+	// Keep the stop file available until the child reads it. The PID is only
+	// used to observe exit.
+	if pid > 0 && !processGone(pid, 5*time.Second) {
+		t.Error("build child remained after the stop file was written", pid)
 	}
 }
 
