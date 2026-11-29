@@ -154,19 +154,31 @@ func (f advisoryFixture) gate(t *testing.T) advisoryGate {
 	return advisoryGate{ready: pipes[0], release: pipes[1]}
 }
 
+// gateWait is how long a test waits for the version child to reach the gate. It
+// is long on purpose: a loaded machine can start a child slowly, and a short wait
+// only turns that into a failure.
+const gateWait = 20 * time.Second
+
 func (g advisoryGate) awaitReady(t *testing.T) {
 	t.Helper()
+	if err := g.wait(gateWait); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// wait reads the ready signal of the version child. When none comes in time it
+// writes one byte itself: the reader is in a blocking read of the pipe, which
+// closing the file would not end, so without the byte the wait never returns.
+func (g advisoryGate) wait(within time.Duration) error {
 	done := make(chan error, 1)
 	go func() { var signal [1]byte; _, err := io.ReadFull(g.ready, signal[:]); done <- err }()
 	select {
 	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(3 * time.Second):
-		_ = g.ready.Close()
+		return err
+	case <-time.After(within):
+		_, _ = g.ready.Write([]byte{0})
 		<-done
-		t.Fatal("version child never reached gate")
+		return errors.New("version child never reached gate")
 	}
 }
 
@@ -321,5 +333,20 @@ func TestAdvisoryProbeCancellationKeepsCaptureValidationOrder(t *testing.T) {
 	sessions, err := f.store.List()
 	if err != nil || len(sessions) != 0 {
 		t.Fatal("failed capture created a session", err)
+	}
+}
+
+// A child that never reaches the gate fails the test; it does not hang it.
+func TestAdvisoryGateWaitFailsInsteadOfHanging(t *testing.T) {
+	gate := newAdvisoryFixture(t).gate(t)
+	result := make(chan error, 1)
+	go func() { result <- gate.wait(50 * time.Millisecond) }()
+	select {
+	case err := <-result:
+		if err == nil || err.Error() != "version child never reached gate" {
+			t.Fatalf("error = %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the wait for the gate did not return")
 	}
 }
