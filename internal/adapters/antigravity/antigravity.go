@@ -70,6 +70,14 @@ const idleWakeNote = "Antigravity CLI: with the Zalki helper running, an idle ch
 
 const reopenedChatNote = "A chat that is opened again in a new agy process has no wake helper until the chat starts one: the chat is asked to start it again once for each start of agy. If agy's permission rules or its auto mode allow the command, the helper starts without a question to you."
 
+// CallSource says where Antigravity names the chat of a tool call:
+// _meta["antigravity.google/conversation_id"] is the conversationId of its
+// hooks. Antigravity has no hook that runs before a tool call and gives the call
+// no id, so the chat id alone identifies the chat.
+func (Adapter) CallSource() agent.CallSource {
+	return agent.CallSource{Direct: true, SessionKey: "antigravity.google/conversation_id", MissingRecordHint: "Restart agy so it loads the zalki hooks, send a message in this chat, then call the tool again"}
+}
+
 func (a Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
 	c := model.ReceiveCapabilities{
 		Delivery: "next_invocation_or_stop_hook", Inbox: model.InboxJournal, BusyDelivery: model.DeliveryNextHook,

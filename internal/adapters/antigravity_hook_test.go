@@ -278,13 +278,23 @@ func TestAntigravityTreatsAStopWithoutAReasonAsANormalEnd(t *testing.T) {
 }
 
 // capabilityIn returns the private capability that a start or claim message carries.
-func capabilityIn(t *testing.T, reply string) string {
+func requireNoCapability(t *testing.T, reply string) {
 	t.Helper()
-	found := regexp.MustCompile(`your private capability is ([0-9a-f-]{72})`).FindStringSubmatch(reply)
-	if found == nil {
-		t.Fatalf("the reply holds no capability: %q", reply)
+	if strings.Contains(reply, "private capability") || regexp.MustCompile(`[0-9a-f-]{60,}`).MatchString(reply) {
+		t.Fatalf("the reply holds a capability: %q", reply)
 	}
-	return found[1]
+}
+
+// chatProof gives a conversation the proof of one running tool call, the way the
+// server does: the call's _meta names the conversation. It ends with the test.
+func chatProof(t *testing.T, store bus.Store, native string) string {
+	t.Helper()
+	grant, attested, err := store.AttestCall(map[string]any{"antigravity.google/conversation_id": native})
+	if err != nil || !attested {
+		t.Fatalf("no proof for the conversation: attested %v err %v", attested, err)
+	}
+	t.Cleanup(grant.Release)
+	return grant.Proof
 }
 
 // canSend says whether the actor and capability are accepted by the service.
@@ -305,7 +315,7 @@ func TestAntigravityIgnoresAStopOfAConversationItDoesNotKnow(t *testing.T) {
 }
 
 // A chat that was resumed with no start hook (or whose record is gone) is registered by
-// its first model call, gets its credentials in that same message, and gets them once.
+// its first model call, is told its actor in that same message (no capability), and once.
 func TestAntigravityRegistersAnUnknownConversationAtItsFirstModelCall(t *testing.T) {
 	chat := newAntigravityChat(t)
 	native := model.NewUUID()
@@ -317,8 +327,9 @@ func TestAntigravityRegistersAnUnknownConversationAtItsFirstModelCall(t *testing
 	if err != nil || len(got) != 3 {
 		t.Fatalf("%d sessions, want the two of the chat and the new one (%v)", len(got), err)
 	}
-	if !chat.canSend("antigravity:"+native, capabilityIn(t, out)) {
-		t.Fatal("the credentials in the message are not accepted")
+	requireNoCapability(t, out)
+	if !chat.canSend("antigravity:"+native, chatProof(t, chat.store, native)) {
+		t.Fatal("the registered conversation cannot send")
 	}
 	if again, err := antigravityHook(t, chat.service, antigravityPayload("PreInvocation", native, nil)); err != nil || again != "" {
 		t.Fatalf("second model call: output %q, error %v; want nothing (no new credentials)", again, err)
@@ -335,11 +346,12 @@ func TestAntigravityRevivesARetiredConversationWithItsOwnCredentials(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor, key := "antigravity:"+native, capabilityIn(t, start)
+	requireNoCapability(t, start)
+	actor := "antigravity:" + native
 	if err := chat.store.Update(actor, model.StateRetired, true); err != nil {
 		t.Fatal(err)
 	}
-	if chat.canSend(actor, key) {
+	if chat.canSend(actor, chatProof(t, chat.store, native)) {
 		t.Fatal("a retired chat could send")
 	}
 	if out, err := antigravityHook(t, chat.service, antigravityPayload("PreInvocation", native, nil)); err != nil || out != "" {
@@ -348,8 +360,8 @@ func TestAntigravityRevivesARetiredConversationWithItsOwnCredentials(t *testing.
 	if got := adapterTestSession(t, chat.store, actor); got.Retired || got.State != model.StateBusy {
 		t.Fatalf("the chat was not revived: retired %v, state %q", got.Retired, got.State)
 	}
-	if !chat.canSend(actor, key) {
-		t.Fatal("the credentials of the start hook do not work after the chat was revived")
+	if !chat.canSend(actor, chatProof(t, chat.store, native)) {
+		t.Fatal("the chat cannot send after it was revived")
 	}
 }
 

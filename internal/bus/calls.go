@@ -287,6 +287,9 @@ func (s Store) AttestCall(meta map[string]any) (grant CallGrant, attested bool, 
 	if s.grants == nil {
 		return CallGrant{}, true, model.NewError(model.CodeInternal, "this store does not issue call proofs")
 	}
+	if source.Direct {
+		return s.attestChat(source, meta)
+	}
 	record, err := s.takeCall(metaString(meta, source.CallKey), ttlOf(source.CallSource))
 	if errors.Is(err, errNoCallRecord) && source.MissingRecordHint != "" {
 		err = model.NewError(model.CodeUnauthorized, "%s. %s", noCallRecordText, source.MissingRecordHint)
@@ -314,12 +317,36 @@ func (s Store) AttestCall(meta map[string]any) (grant CallGrant, attested bool, 
 	return CallGrant{Actor: record.Actor, Proof: proof, Release: release}, true, nil
 }
 
+const noChatText = "Zalki does not know this chat: the client's hook has not registered it"
+
+// attestChat is AttestCall for a client that names the chat and not the call: the
+// chat must be registered, and the proof is bound to its current registration.
+func (s Store) attestChat(source agent.KindCallSource, meta map[string]any) (CallGrant, bool, error) {
+	actor, err := s.sessionID(source.Kind, metaString(meta, source.SessionKey))
+	if err != nil {
+		return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "the client's chat id cannot be used")
+	}
+	current, err := s.session(actor)
+	if errors.Is(err, os.ErrNotExist) {
+		text := noChatText
+		if source.MissingRecordHint != "" {
+			text += ". " + source.MissingRecordHint
+		}
+		return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "%s", text)
+	}
+	if err != nil {
+		return CallGrant{}, true, err
+	}
+	proof, release := s.grants.add(callRecord{Actor: actor, Generation: current.Generation})
+	return CallGrant{Actor: actor, Proof: proof, Release: release}, true, nil
+}
+
 // matchCallSource picks the adapter whose call key the _meta carries. Two
 // matching keys are refused: the call would have two owners.
 func matchCallSource(sources []agent.KindCallSource, meta map[string]any) (agent.KindCallSource, bool, error) {
 	var matches []agent.KindCallSource
 	for _, source := range sources {
-		if metaString(meta, source.CallKey) != "" {
+		if metaString(meta, source.Key()) != "" {
 			matches = append(matches, source)
 		}
 	}

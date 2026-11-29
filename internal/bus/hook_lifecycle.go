@@ -115,17 +115,21 @@ func (h hookRuntime) storeRefusal(v *model.Session, decision agent.RecoveryDecis
 	return saveSessionFor(h.store, *v, model.CauseRecovery)
 }
 
-// reissueKey gives the session a new credential with the state the policy names, in one save, and
+// reissueKey gives the session the state the policy names and a new credential, in one save, and
 // returns the new key. Only the hash is stored: this reissues the session's own capability rather
 // than recovering plaintext from terminal logs or another session. Every credential rotation retires
-// the lease: a listener armed under the old capability must not keep receiving for the new one.
+// the lease: a listener armed under the old capability must not keep receiving for the new one. A
+// client that names its tool calls gets no credential (the key is empty), and its lease is retired too.
 func (h hookRuntime) reissueKey(v *model.Session, decision agent.RecoveryDecision) (string, error) {
 	if err := h.store.applyAdapterState(v, decision.AdapterState); err != nil {
 		return "", err
 	}
-	next := newID() + newID()
-	hash := sha256.Sum256([]byte(next))
-	v.KeyHash = hex.EncodeToString(hash[:])
+	var next string
+	if !h.namesCalls() {
+		next = newID() + newID()
+		hash := sha256.Sum256([]byte(next))
+		v.KeyHash = hex.EncodeToString(hash[:])
+	}
 	releaseListenerLease(v)
 	if err := saveSessionFor(h.store, *v, model.CauseRecovery); err != nil {
 		return "", err
@@ -133,12 +137,24 @@ func (h hookRuntime) reissueKey(v *model.Session, decision agent.RecoveryDecisio
 	return next, nil
 }
 
+// namesCalls says whether the client of this hook names its tool calls, so that
+// its chats are never given a capability.
+func (h hookRuntime) namesCalls() bool {
+	adapter, err := h.store.registry.Lookup(h.kind)
+	if err != nil {
+		return false
+	}
+	_, named := adapter.(agent.CallSourceAdapter)
+	return named
+}
+
 // ClaimRecovery reissues the session's own capability when the adapter policy
 // asks for it. Core first excludes retired, exited and approval-pending
 // sessions. A session with a running listener is left alone, unless the policy
-// marks its decision as a recovery that takes over: then the key is replaced and
-// the listener's lease is revoked. The new credential, the policy's next state and
-// the removal of the old listener lease are persisted in one save. Actor,
+// marks its decision as a recovery that takes over: then the listener's lease is
+// revoked and the key is replaced (a client that names its calls has no key).
+// The new credential, the policy's next state and the removal of the old
+// listener lease are persisted in one save. Actor,
 // generation and pending messages are kept.
 func (h hookRuntime) ClaimRecovery(policy func(model.SessionView) (agent.RecoveryDecision, error)) (agent.RecoveryGrant, error) {
 	if !recoveryEvents[h.event] {
@@ -153,7 +169,7 @@ func (h hookRuntime) ClaimRecovery(policy func(model.SessionView) (agent.Recover
 	if outcome.warn && err == nil {
 		h.store.logEvent(slog.LevelWarn, "identity.claim_repeated", eventData{Actor: h.actor})
 	}
-	if err != nil || outcome.key == "" {
+	if err != nil || !outcome.claimed {
 		return agent.RecoveryGrant{}, err
 	}
 	if outcome.warnTakeover {
@@ -165,6 +181,9 @@ func (h hookRuntime) ClaimRecovery(policy func(model.SessionView) (agent.Recover
 
 // claimOutcome is what one claim leaves for ClaimRecovery to report once the journal lock is released.
 type claimOutcome struct {
+	// claimed says the policy recovered the session. key is empty when the client names its tool calls:
+	// its chat is told its actor and gets no capability.
+	claimed           bool
 	key, instructions string
 	// warn says a refused claim is to be written to the log.
 	warn bool
@@ -212,5 +231,5 @@ func (h hookRuntime) claim(view JournalView, policy func(model.SessionView) (age
 		return claimOutcome{}, err
 	}
 	instructions := startupInstructions(h.actor, next) + "\n" + currentPluginStartup(view, h.store, v, h.pluginStartup, false, nil)
-	return claimOutcome{key: next, instructions: instructions, takeover: running, warnTakeover: running && !decision.Quiet}, nil
+	return claimOutcome{claimed: true, key: next, instructions: instructions, takeover: running, warnTakeover: running && !decision.Quiet}, nil
 }

@@ -46,7 +46,7 @@ func beforeModelCall(host agent.HookHost, event agent.HookInput, id string, outp
 		if err != nil {
 			return true, err
 		}
-		if grant.Capability != "" {
+		if grant.Instructions != "" {
 			parts = append(parts, grant.Instructions+" "+permissionNote)
 		}
 	}
