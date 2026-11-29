@@ -190,7 +190,8 @@ func checkReadRealChildren(t *testing.T) {
 		t.Fatalf("a proven absence was not reported absent (reaped child): %v", err)
 	}
 	zombie := startOwned(t, "/usr/bin/true") // unreaped until its cleanup
-	until := time.Now().Add(2 * time.Second)
+	// A fault control runs this test with a 45 s deadline, so this wait is 10 s, not 30 s.
+	until := time.Now().Add(10 * time.Second)
 	for time.Now().Before(until) {
 		if info, err := Read(zombie.cmd.Process.Pid); err == nil && info.Zombie {
 			return

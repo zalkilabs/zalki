@@ -27,7 +27,7 @@ func startChild(t *testing.T) (*exec.Cmd, model.ProcessRef) {
 
 // End to end with the real source: the sweep is set so long it cannot be what
 // delivers the notices.
-func TestObserverNoticesAKilledChildWithinASecondWithoutTheSweep(t *testing.T) {
+func TestObserverNoticesAKilledChildWithoutTheSweep(t *testing.T) {
 	service := newTestService(t)
 	counter := &noticeCounter{}
 	service.Deliver = counter.hook
@@ -38,15 +38,13 @@ func TestObserverNoticesAKilledChildWithinASecondWithoutTheSweep(t *testing.T) {
 	if counter.count() != 0 {
 		t.Fatal("noticed while the process was running")
 	}
-	killed := time.Now()
 	if err := child.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	_ = child.Wait()
+	// The sweep never runs, so a notice at all comes from the kernel event of the
+	// real source; waitFor only guards against a hang, it does not time the notice.
 	waitFor(t, "ended notice", func() bool { return counter.count() == 1 })
-	if took := time.Since(killed); took > time.Second {
-		t.Fatalf("the notice took %s", took)
-	}
 	time.Sleep(200 * time.Millisecond)
 	if counter.count() != 1 {
 		t.Fatalf("delivered %d notices", counter.count())

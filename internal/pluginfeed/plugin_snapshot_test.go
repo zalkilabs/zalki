@@ -22,7 +22,7 @@ func TestPluginSnapshotDoesNotUseStoreLock(t *testing.T) {
 	}()
 	<-held
 	defer close(release)
-	read := func(fn func() (PluginFeedStatus, error)) (PluginFeedStatus, bool) {
+	read := func(fn func() (PluginFeedStatus, error), within time.Duration) (PluginFeedStatus, bool) {
 		done := make(chan PluginFeedStatus, 1)
 		go func() {
 			status, _ := fn()
@@ -31,15 +31,18 @@ func TestPluginSnapshotDoesNotUseStoreLock(t *testing.T) {
 		select {
 		case status := <-done:
 			return status, true
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(within):
 			return PluginFeedStatus{}, false
 		}
 	}
-	snapshot, ok := read(f.PluginSnapshot)
+	// The lock stays held until the test ends, so any return of the snapshot proves
+	// that it did not wait for it; the long wait only guards against a hang.
+	snapshot, ok := read(f.PluginSnapshot, 30*time.Second)
 	if !ok || snapshot.ID == "" || snapshot.Name != f.name {
 		t.Fatalf("the snapshot waited for the journal lock or read nothing: %v %+v", ok, snapshot)
 	}
-	if _, ok := read(f.PluginStatus); ok {
+	// A short window is enough here: the status call has to still be waiting.
+	if _, ok := read(f.PluginStatus, 500*time.Millisecond); ok {
 		t.Fatal("the control did not wait: the journal lock was not held")
 	}
 }

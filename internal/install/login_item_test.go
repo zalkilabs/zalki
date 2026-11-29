@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -1364,17 +1365,32 @@ func TestPluginLoginItemPublishTakeoverKeepsOtherPending(t *testing.T) {
 
 // Real adapter, bounded: a command that ends but leaves a descendant
 // holding its output returns UNKNOWN within the bound, not when the
-// descendant lets go.
+// descendant lets go. The descendant holds the output for 60 s and the test
+// allows 30 s, so a slow machine cannot turn the proof around; the error text
+// shows that the held output was the reason.
 func TestPluginLoginItemAdapterBoundsHeldOutput(t *testing.T) {
 	old := launchctlPath
 	t.Cleanup(func() { launchctlPath = old })
-	launchctlPath = fakeLaunchctlScript(t, "/bin/sleep 4 &\nexit 0")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	pidFile := filepath.Join(t.TempDir(), "descendant.pid")
+	launchctlPath = fakeLaunchctlScript(t, "/bin/sleep 60 &\necho $! > "+pidFile+"\nexit 0")
+	t.Cleanup(func() { stopDescendant(pidFile) })
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	start := time.Now()
 	known, err := runMutationKnown(ctx, "bootstrap", "gui/0", "/nonexistent")
-	if elapsed := time.Since(start); known || err == nil || elapsed > 3*time.Second {
+	if elapsed := time.Since(start); known || err == nil || !strings.Contains(err.Error(), "output stayed open") || elapsed > 30*time.Second {
 		t.Fatalf("held launchctl output was not bounded: known=%v err=%v after %v", known, err, elapsed)
+	}
+}
+
+// stopDescendant ends the background process that a fake launchctl left behind.
+func stopDescendant(pidFile string) {
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		return
+	}
+	if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && pid > 1 {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 }
 

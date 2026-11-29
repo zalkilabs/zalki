@@ -185,7 +185,9 @@ func TestPTYInstallZombieTransition(t *testing.T) {
 		}
 		start := time.Now()
 		accepted := awaitPTYInstallGroupExit(pid, 20*time.Millisecond)
-		if accepted || time.Since(start) > 150*time.Millisecond {
+		// The deadline ended the wait if it did not take every one of the 40 answers
+		// and run into the failed query after them; the time check only guards a hang.
+		if accepted || calls > 40 || time.Since(start) > 5*time.Second {
 			t.Fatal("PTY zombie wait exceeded cleanup deadline", calls, time.Since(start))
 		}
 	})
