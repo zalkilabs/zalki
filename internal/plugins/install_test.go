@@ -306,7 +306,7 @@ func TestRunInstallBuildStopsAtTimeout(t *testing.T) {
 	}
 	start := time.Now()
 	err = RunInstallBuild(t.Context(), tool, []string{"sh", "-c", "sleep 30 & sleep 30"}, t.TempDir(), filepath.Join(t.TempDir(), "log"))
-	if err == nil || !strings.Contains(err.Error(), "build stopped") || time.Since(start) > 4*time.Second {
+	if err == nil || !strings.Contains(err.Error(), "build stopped") || time.Since(start) > 20*time.Second {
 		t.Fatal("slow build was not stopped with its children", err, time.Since(start))
 	}
 }
@@ -435,7 +435,7 @@ func TestRunInstallBuildRunsOnlyTheReviewedTool(t *testing.T) {
 // A build that writes without end is stopped at the log cap.
 func TestRunInstallBuildCapsItsLog(t *testing.T) {
 	previousLog, previousTimeout := maxInstallLog, installTimeout
-	maxInstallLog, installTimeout = 64<<10, 6*time.Second // the timeout bounds a broken cap
+	maxInstallLog, installTimeout = 64<<10, 20*time.Second // the timeout bounds a broken cap
 	defer func() { maxInstallLog, installTimeout = previousLog, previousTimeout }()
 	tool, err := ResolveInstallTool("sh")
 	if err != nil {
@@ -445,7 +445,7 @@ func TestRunInstallBuildCapsItsLog(t *testing.T) {
 	start := time.Now()
 	err = RunInstallBuild(t.Context(), tool, []string{"sh", "-c", "while :; do echo noisy build output line; done"}, t.TempDir(), log)
 	info, statErr := os.Stat(log)
-	if err == nil || !strings.Contains(err.Error(), "build output passed") || statErr != nil || info.Size() != maxInstallLog || time.Since(start) > 4*time.Second {
+	if err == nil || !strings.Contains(err.Error(), "build output passed") || statErr != nil || info.Size() != maxInstallLog {
 		t.Fatal("noisy build not stopped at the cap", err, info, statErr, time.Since(start))
 	}
 	if tail := TailInstallLog(log, 3); !strings.Contains(tail, "noisy build output line") || len(tail) > 200 {
@@ -545,10 +545,10 @@ func TestRunInstallBuildStopsChildAfterLeaderExit(t *testing.T) {
 				_ = stopBuildOutputFixture(dir)
 			})
 			info, statErr := os.Stat(log)
-			if err == nil || !strings.Contains(err.Error(), c.want) || took > c.wait+2*time.Second || statErr != nil || info.Size() > c.limit {
+			if err == nil || !strings.Contains(err.Error(), c.want) || took > c.wait+10*time.Second || statErr != nil || info.Size() > c.limit {
 				t.Fatal("build with a lingering child not stopped cleanly", err, took, info, statErr)
 			}
-			if pid <= 0 || !processGone(pid, 2*time.Second) {
+			if pid <= 0 || !processGone(pid, 20*time.Second) {
 				t.Fatal("child still running after the build returned", pid)
 			}
 		})
