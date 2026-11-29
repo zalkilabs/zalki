@@ -38,12 +38,9 @@ func writeConfigFixture(t *testing.T, path, contents string) {
 	}
 }
 
-func TestConfigDefaultReviewFixture(t *testing.T) {
-	home := configTestHome(t)
-	path := filepath.Join(home, ".config", "zalki", "config.json")
-	state := filepath.Join(home, ".local", "state", "zalki")
-	out, diagnostic, err := execute(t, home, "", "config", "show")
-	want := fmt.Sprintf(`{
+// defaultConfigShow is the output of config show with no file: the config path,
+// the state path and the log file are filled in.
+const defaultConfigShow = `{
   "paths": {
     "config_file": {
       "value": %q,
@@ -92,6 +89,13 @@ func TestConfigDefaultReviewFixture(t *testing.T) {
         "origin": "default prune.retired_older_than"
       }
     },
+    "list": {
+      "hide_idle_after": {
+        "value": "72h0m0s",
+        "source": "default",
+        "origin": "default list.hide_idle_after"
+      }
+    },
     "sessions": {
       "busy_stale_after": {
         "value": "30m0s",
@@ -106,7 +110,14 @@ func TestConfigDefaultReviewFixture(t *testing.T) {
     }
   }
 }
-`, path, state, filepath.Join(state, "logs", "zalki.jsonl"))
+`
+
+func TestConfigDefaultReviewFixture(t *testing.T) {
+	home := configTestHome(t)
+	path := filepath.Join(home, ".config", "zalki", "config.json")
+	state := filepath.Join(home, ".local", "state", "zalki")
+	out, diagnostic, err := execute(t, home, "", "config", "show")
+	want := fmt.Sprintf(defaultConfigShow, path, state, filepath.Join(state, "logs", "zalki.jsonl"))
 	if err != nil || diagnostic != "" || out != want {
 		t.Fatalf("default review fixture: err=%v stderr=%q stdout=%s", err, diagnostic, out)
 	}

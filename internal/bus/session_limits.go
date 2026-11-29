@@ -18,15 +18,20 @@ type SessionLimits struct {
 	// InactiveWarningAfter is how long a session may show no activity before a
 	// send to it carries a warning.
 	InactiveWarningAfter time.Duration
+	// HideIdleAfter is how long a session of unknown liveness may show no
+	// activity before the lists leave it out. The session stays reachable by ID
+	// and name; the lists say how many they hide.
+	HideIdleAfter time.Duration
 }
 
 // Defaults of SessionLimits.
 const (
 	DefaultBusyStaleAfter       = 30 * time.Minute
 	DefaultInactiveWarningAfter = 4 * time.Hour
+	DefaultHideIdleAfter        = 72 * time.Hour
 )
 
-var defaultSessionLimits = SessionLimits{BusyStaleAfter: DefaultBusyStaleAfter, InactiveWarningAfter: DefaultInactiveWarningAfter}
+var defaultSessionLimits = SessionLimits{BusyStaleAfter: DefaultBusyStaleAfter, InactiveWarningAfter: DefaultInactiveWarningAfter, HideIdleAfter: DefaultHideIdleAfter}
 
 // WithSessionLimits sets the limits of a Store.
 func WithSessionLimits(limits SessionLimits) StoreOption {
@@ -52,8 +57,12 @@ func (l SessionLimits) BusyStaleFor(state model.SessionState, updatedAt string, 
 	return now.Sub(updated), true
 }
 
-// AgeWords writes a time span in minutes and hours: "7 min", "5 h", "5 h 3 min".
+// AgeWords writes a time span in minutes and hours, and in days from two days
+// on: "7 min", "5 h", "5 h 3 min", "3 days".
 func AgeWords(age time.Duration) string {
+	if age >= 48*time.Hour {
+		return strconv.Itoa(int(age/(24*time.Hour))) + " days"
+	}
 	minutes := int(age / time.Minute)
 	if minutes < 60 {
 		return strconv.Itoa(minutes) + " min"
@@ -62,4 +71,44 @@ func AgeWords(age time.Duration) string {
 		return strconv.Itoa(minutes/60) + " h"
 	}
 	return strconv.Itoa(minutes/60) + " h " + strconv.Itoa(minutes%60) + " min"
+}
+
+// idleFor tells whether a session of unknown liveness has shown no activity,
+// of unknown liveness has shown no activity for longer than the limit. A session
+// with a live or exited owner, a retired one, one that waits at a permission
+// prompt, or one with no readable time never counts.
+func idleFor(limit time.Duration, state model.SessionState, liveness model.Liveness, updatedAt string, now time.Time) bool {
+	if limit <= 0 || state == model.StateApproval || state == model.StateRetired || (liveness != "" && liveness != model.LivenessUnknown) {
+		return false
+	}
+	updated, err := time.Parse(time.RFC3339Nano, updatedAt)
+	return err == nil && now.Sub(updated) > limit
+}
+
+// HideIdleRows leaves out the sessions of unknown liveness that have been idle
+// longer than the limit, and says how many it left out. The caller's own row is
+// never left out.
+func (l SessionLimits) HideIdleRows(rows []AgentInfo, now time.Time) (shown []AgentInfo, hidden int) {
+	shown = make([]AgentInfo, 0, len(rows))
+	for _, row := range rows {
+		if !row.Self && idleFor(l.HideIdleAfter, row.State, row.Liveness, row.UpdatedAt, now) {
+			hidden++
+			continue
+		}
+		shown = append(shown, row)
+	}
+	return shown, hidden
+}
+
+// HideIdleSessions is HideIdleRows for session records.
+func (l SessionLimits) HideIdleSessions(sessions []model.Session, now time.Time) (shown []model.Session, hidden int) {
+	shown = make([]model.Session, 0, len(sessions))
+	for _, session := range sessions {
+		if !session.Retired && idleFor(l.HideIdleAfter, session.State, session.Liveness, session.UpdatedAt, now) {
+			hidden++
+			continue
+		}
+		shown = append(shown, session)
+	}
+	return shown, hidden
 }

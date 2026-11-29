@@ -64,6 +64,7 @@ func fileValues(file fileSettings) map[string]string {
 	for key, value := range map[string]*string{
 		"logging.level": file.Logging.Level, "logging.file": file.Logging.File,
 		"prune.retired_older_than":        file.Prune.RetiredOlderThan,
+		"list.hide_idle_after":            file.List.HideIdleAfter,
 		"sessions.busy_stale_after":       file.Sessions.BusyStaleAfter,
 		"sessions.inactive_warning_after": file.Sessions.InactiveWarningAfter,
 	} {
@@ -124,6 +125,10 @@ func resolveSettings(input Inputs, paths Paths, content fileContent, file map[st
 		return result, err
 	}
 	result.InactiveWarningAfter, err = sessionLimit(content, file, "sessions.inactive_warning_after", "4h")
+	if err != nil {
+		return result, err
+	}
+	result.HideIdleAfter, err = sessionLimit(content, file, "list.hide_idle_after", "72h")
 	return result, err
 }
 

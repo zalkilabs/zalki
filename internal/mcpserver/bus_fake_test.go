@@ -59,7 +59,7 @@ func (f *fakeBus) ObserveTool(name, actor, id string, _ time.Duration, err error
 func (f *fakeBus) RuntimeStatus() bus.RuntimeStatus { return bus.RuntimeStatus{} }
 
 func (f *fakeBus) SessionLimits() bus.SessionLimits {
-	return bus.SessionLimits{BusyStaleAfter: bus.DefaultBusyStaleAfter, InactiveWarningAfter: bus.DefaultInactiveWarningAfter}
+	return bus.SessionLimits{BusyStaleAfter: bus.DefaultBusyStaleAfter, InactiveWarningAfter: bus.DefaultInactiveWarningAfter, HideIdleAfter: bus.DefaultHideIdleAfter}
 }
 func (f *fakeBus) UncertainDelivery(kind string) (string, string) { return codexNotes(kind) }
 

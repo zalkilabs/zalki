@@ -182,6 +182,7 @@ func (opts *commandOptions) service() (*bus.Service, error) {
 		bus.WithSessionLimits(bus.SessionLimits{
 			BusyStaleAfter:       opts.snapshot.Settings.BusyStaleAfter.Value,
 			InactiveWarningAfter: opts.snapshot.Settings.InactiveWarningAfter.Value,
+			HideIdleAfter:        opts.snapshot.Settings.HideIdleAfter.Value,
 		}),
 		bus.WithConfigFile(opts.snapshot.Paths.ConfigFile.Value),
 		bus.WithPluginDelivery(pluginfeed.CheckPluginDelivery))

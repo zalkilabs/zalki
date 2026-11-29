@@ -42,6 +42,9 @@ type pruneRun struct {
 	deleted   map[string]bool
 	now       time.Time
 	retention time.Duration
+	// idle retires sessions of unknown liveness with no activity for longer than
+	// this. Zero turns it off.
+	idle time.Duration
 }
 
 // Automatic cleanup requires positive exit evidence, never age or lack of mail.
@@ -56,13 +59,24 @@ func (s Store) Prune(dryRun bool, selected []string) (PruneReport, error) {
 // PruneRetired retires exited sessions and deletes retired records older than
 // retiredOlderThan. Messages are kept. A negative window is rejected.
 func (s Store) PruneRetired(dryRun bool, selected []string, retiredOlderThan time.Duration) (PruneReport, error) {
+	return s.PruneIdle(dryRun, selected, retiredOlderThan, 0)
+}
+
+// PruneIdle is PruneRetired that also retires sessions of unknown liveness with
+// no activity for longer than idleOlderThan (zero turns that off). Sessions that
+// wait at a permission prompt or hold messages for one are never retired for being
+// idle. Messages are kept.
+func (s Store) PruneIdle(dryRun bool, selected []string, retiredOlderThan, idleOlderThan time.Duration) (PruneReport, error) {
 	run := pruneRun{
-		store: s, dryRun: dryRun, retention: retiredOlderThan,
+		store: s, dryRun: dryRun, retention: retiredOlderThan, idle: idleOlderThan,
 		report:   PruneReport{DryRun: dryRun, Sessions: []PruneItem{}, Runtimes: []string{}, DeletedSessions: []PruneItem{}, DeletedLocks: []string{}, DeletedFlood: []string{}, DeletedWatches: []string{}},
 		selected: map[string]bool{}, retired: map[string]bool{}, deleted: map[string]bool{},
 	}
 	if retiredOlderThan < 0 {
 		return run.report, errors.New("retired retention window must not be negative")
+	}
+	if idleOlderThan < 0 {
+		return run.report, errors.New("idle window must not be negative")
 	}
 	for _, id := range selected {
 		if _, err := s.sessionRecordPath(id); err != nil {
@@ -174,6 +188,9 @@ func (r *pruneRun) retireIfDue(v model.Session) error {
 		liveness = r.store.sessionLiveness(v)
 	}
 	reason := model.PruneRetirementReason(selected, liveness)
+	if reason == "" && v.ApprovalHeld == 0 && idleFor(r.idle, v.State, liveness, v.UpdatedAt, r.now) {
+		reason = model.IdleRetirementReason
+	}
 	if reason == "" {
 		return nil
 	}

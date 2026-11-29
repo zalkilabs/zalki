@@ -5,19 +5,27 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/bus"
+	"github.com/zalkilabs/zalki/internal/model"
 )
 
 // printPrune is the words form of zalki prune. A preview says it changed
 // nothing and how to apply; a run says what it did.
 func printPrune(cmd *cobra.Command, report bus.PruneReport) error {
 	out := cmd.OutOrStdout()
-	retired, deleted := len(report.Sessions), len(report.DeletedSessions)
+	retired, idle, deleted := 0, 0, len(report.DeletedSessions)
+	for _, item := range report.Sessions {
+		if item.Reason == model.IdleRetirementReason {
+			idle++
+		} else {
+			retired++
+		}
+	}
 	files := len(report.Runtimes) + len(report.DeletedLocks) + len(report.DeletedFlood) + len(report.DeletedWatches)
 	var parts []string
 	if report.DryRun {
-		parts = pruneParts("retire", "delete", "remove", retired, deleted, files)
+		parts = pruneParts("retire", "delete", "remove", retired, idle, deleted, files)
 	} else {
-		parts = pruneParts("retired", "deleted", "removed", retired, deleted, files)
+		parts = pruneParts("retired", "deleted", "removed", retired, idle, deleted, files)
 	}
 	switch {
 	case len(parts) == 0:
@@ -32,10 +40,17 @@ func printPrune(cmd *cobra.Command, report bus.PruneReport) error {
 }
 
 // pruneParts names each non-zero kind of cleanup, in verb forms the caller picks.
-func pruneParts(retire, del, remove string, retired, deleted, files int) []string {
+func pruneParts(retire, del, remove string, retired, idle, deleted, files int) []string {
 	var parts []string
+	var sessions []string
 	if retired > 0 {
-		parts = append(parts, fmt.Sprintf("%s %s", retire, countOf(retired, "stale session", "stale sessions")))
+		sessions = append(sessions, countOf(retired, "stale session", "stale sessions"))
+	}
+	if idle > 0 {
+		sessions = append(sessions, countOf(idle, "idle session", "idle sessions"))
+	}
+	if len(sessions) > 0 {
+		parts = append(parts, retire+" "+joinParts(sessions))
 	}
 	if deleted > 0 {
 		parts = append(parts, fmt.Sprintf("%s %s", del, countOf(deleted, "old retired record", "old retired records")))

@@ -100,6 +100,9 @@ type configShowOutput struct {
 		Prune struct {
 			RetiredOlderThan config.Value[string] `json:"retired_older_than"`
 		} `json:"prune"`
+		List struct {
+			HideIdleAfter config.Value[string] `json:"hide_idle_after"`
+		} `json:"list"`
 		Sessions struct {
 			BusyStaleAfter       config.Value[string] `json:"busy_stale_after"`
 			InactiveWarningAfter config.Value[string] `json:"inactive_warning_after"`
@@ -118,6 +121,7 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Settings.Logging.Level = snapshot.Settings.LogLevel
 	output.Settings.Logging.File = snapshot.Settings.LogFile
 	output.Settings.Prune.RetiredOlderThan = durationValue(snapshot.Settings.RetiredOlderThan)
+	output.Settings.List.HideIdleAfter = durationValue(snapshot.Settings.HideIdleAfter)
 	output.Settings.Sessions.BusyStaleAfter = durationValue(snapshot.Settings.BusyStaleAfter)
 	output.Settings.Sessions.InactiveWarningAfter = durationValue(snapshot.Settings.InactiveWarningAfter)
 	return output

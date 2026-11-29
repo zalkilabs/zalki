@@ -139,7 +139,9 @@ func TestCollaborationCost(t *testing.T) {
 	// approval_held to the list_agents rows (+224 bytes).
 	// 12334 adds one clause to the list_agents description: a busy row with an old
 	// updated_at may be idle (+41 bytes).
-	if metrics.SchemaBytes > 12334 {
+	// 12491 adds the optional include_idle input and the optional hidden_idle count
+	// to list_agents, and one sentence in its description (+157 bytes).
+	if metrics.SchemaBytes > 12491 {
 		t.Fatalf("tool schemas exceeded budget: %d bytes", metrics.SchemaBytes)
 	}
 	encoded, _ := json.Marshal(metrics)

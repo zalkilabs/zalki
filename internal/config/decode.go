@@ -24,6 +24,9 @@ type fileSettings struct {
 	Prune struct {
 		RetiredOlderThan *string `json:"retired_older_than"`
 	} `json:"prune"`
+	List struct {
+		HideIdleAfter *string `json:"hide_idle_after"`
+	} `json:"list"`
 	Sessions struct {
 		BusyStaleAfter       *string `json:"busy_stale_after"`
 		InactiveWarningAfter *string `json:"inactive_warning_after"`
@@ -31,8 +34,9 @@ type fileSettings struct {
 }
 
 var objectKeys = map[string][]string{
-	"":         {"codex", "logging", "messages", "prune", "sessions"},
+	"":         {"codex", "list", "logging", "messages", "prune", "sessions"},
 	"codex":    {"allow_queue_fallback"},
+	"list":     {"hide_idle_after"},
 	"logging":  {"file", "level"},
 	"messages": {"max_body_bytes"},
 	"prune":    {"retired_older_than"},
