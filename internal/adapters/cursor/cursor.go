@@ -44,8 +44,16 @@ func (a Adapter) Configuration(binary string, args []string) []model.ConfigDecla
 	}
 }
 
+// The sentences core shows for a Cursor delivery that is unconfirmed (it may have
+// arrived): to the receiver, and after the receiver ACKed it. Each has one %s for
+// the message id.
+const (
+	uncertainReceiverText     = "Message %s may already be in your Cursor chat. If you can see it, ACK it; otherwise tell the sender delivery is still unconfirmed. Sending another copy may duplicate it."
+	uncertainAcknowledgedText = "The receiver ACKed message %s, but Cursor did not confirm the earlier delivery attempt."
+)
+
 func (Adapter) Descriptor() agent.AdapterDescriptor {
-	return agent.AdapterDescriptor{Kind: "cursor", Label: "Cursor", HookEventKey: "hook_event_name", ProcessNames: []string{"agent", "cursor-agent"}, OwnerRole: "client", Executable: "agent", InstallNotice: "Cursor: in each new chat, allow the one cursor-listen task that Zalki asks for, so that an idle chat is woken when a message arrives.", Lifecycle: agent.Lifecycle{PromptMayRegister: true, PromptReply: `{"continue":true}`}, Native: nativeFields, Notes: []string{"A running Cursor listener does not establish an unsuppressed native observer or remaining notification budget.", "Check CURSOR_CONFIG_DIR, XDG_CONFIG_HOME and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}, Hooks: map[string]string{
+	return agent.AdapterDescriptor{Kind: "cursor", Label: "Cursor", HookEventKey: "hook_event_name", ProcessNames: []string{"agent", "cursor-agent"}, OwnerRole: "client", Executable: "agent", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, InstallNotice: "Cursor: in each new chat, allow the one cursor-listen task that Zalki asks for, so that an idle chat is woken when a message arrives.", Lifecycle: agent.Lifecycle{PromptMayRegister: true, PromptReply: `{"continue":true}`}, Native: nativeFields, Notes: []string{"A running Cursor listener does not establish an unsuppressed native observer or remaining notification budget.", "Check CURSOR_CONFIG_DIR, XDG_CONFIG_HOME and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}, Hooks: map[string]string{
 		"sessionStart": "SessionStart", "sessionEnd": "SessionEnd", "beforeSubmitPrompt": "UserPromptSubmit", "postToolUse": "PostToolUse", "stop": "Stop",
 	}}
 }
