@@ -54,7 +54,7 @@ func TestZalkiCoreMakesNoNetworkConnections(t *testing.T) {
 		}
 		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
-		for _, problem := range networkUse(file, networkAllowed[rel]) {
+		for _, problem := range append(networkUse(file, networkAllowed[rel]), processUse(file)...) {
 			t.Errorf("%s: %s", rel, problem)
 		}
 	}

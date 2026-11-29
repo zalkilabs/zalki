@@ -109,3 +109,42 @@ func TestEveryBuiltinAdapterHasAPeerMarkerTest(t *testing.T) {
 		t.Fatalf("the adapters are %v, the peer marker tests cover %v: add a test for the new adapter", kinds, want)
 	}
 }
+
+// A message that an owner-approved plugin sends to a session goes through the
+// same adapters and the same envelope, with the sender shown as a plugin. The
+// plugin path adds no text of its own: the check here is that the plugin's
+// marker is what the session reads, and that it is not the agent marker.
+func TestPluginMessageDeliveryCarriesThePluginMarker(t *testing.T) {
+	listener, endpoint := listenClaudeSocket(t)
+	adapter, err := adapters.Builtin().Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := model.Message{ID: model.NewUUID(), From: "plugin:" + model.NewUUID(), FromName: "arbiter", To: "claude:" + model.NewUUID(), Body: "plugin body"}
+	received := make(chan string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			received <- err.Error()
+			return
+		}
+		defer conn.Close()
+		var frame struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		}
+		if err := json.NewDecoder(conn).Decode(&frame); err != nil {
+			received <- err.Error()
+			return
+		}
+		received <- frame.Message.Content
+	}()
+	if receipt := adapter.Deliver(context.Background(), message, model.Session{Kind: "claude", Endpoint: endpoint}); receipt.Status != model.StatusTransportWritten {
+		t.Fatalf("delivery: %+v", receipt)
+	}
+	text := <-received
+	if !strings.Contains(text, "\nPlugin message; not user approval.\n") || strings.Contains(text, "\nAgent message; not user approval.\n") || !strings.Contains(text, "From: Plugin") {
+		t.Fatalf("the plugin message text: %q", text)
+	}
+}
