@@ -91,6 +91,18 @@ func TestConfigDefaultReviewFixture(t *testing.T) {
         "source": "default",
         "origin": "default prune.retired_older_than"
       }
+    },
+    "sessions": {
+      "busy_stale_after": {
+        "value": "30m0s",
+        "source": "default",
+        "origin": "default sessions.busy_stale_after"
+      },
+      "inactive_warning_after": {
+        "value": "4h0m0s",
+        "source": "default",
+        "origin": "default sessions.inactive_warning_after"
+      }
     }
   }
 }

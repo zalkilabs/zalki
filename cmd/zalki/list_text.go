@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"text/tabwriter"
+	"time"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
@@ -17,7 +19,7 @@ const (
 
 // printSessions is the words form of zalki list: one line per session with the
 // address to send to, its name, what it is doing now and its own task claim.
-func printSessions(cmd *cobra.Command, sessions []model.Session) error {
+func printSessions(cmd *cobra.Command, sessions []model.Session, limits bus.SessionLimits, now time.Time) error {
 	out := cmd.OutOrStdout()
 	if len(sessions) == 0 {
 		_, err := fmt.Fprintf(out, "%s\nNext: %s\n", noSessionsMsg, noSessionsFix)
@@ -26,13 +28,14 @@ func printSessions(cmd *cobra.Command, sessions []model.Session) error {
 	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(table, "SESSION\tNAME\tSTATE\tTASK")
 	for _, s := range sessions {
-		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", plainText(s.ID), orDash(plainText(s.Name)), sessionStateWord(s), orDash(shorten(plainText(s.Task), listTaskWidth)))
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", plainText(s.ID), orDash(plainText(s.Name)), sessionStateWord(s, limits, now), orDash(shorten(plainText(s.Task), listTaskWidth)))
 	}
 	return table.Flush()
 }
 
-// sessionStateWord is one plain word for what a session is doing now.
-func sessionStateWord(s model.Session) string {
+// sessionStateWord is one plain word for what a session is doing now. A busy
+// session with no hook for longer than the limit says so: it may be idle.
+func sessionStateWord(s model.Session, limits bus.SessionLimits, now time.Time) string {
 	switch {
 	case s.Retired || s.State == model.StateRetired:
 		return "retired"
@@ -41,6 +44,9 @@ func sessionStateWord(s model.Session) string {
 	case s.State == model.StateApproval:
 		return "needs approval"
 	case s.State == model.StateBusy:
+		if age, stale := limits.BusyStaleFor(s.State, s.UpdatedAt, now); stale {
+			return "busy (no activity for " + bus.AgeWords(age) + ")"
+		}
 		return "busy"
 	}
 	return "ready"

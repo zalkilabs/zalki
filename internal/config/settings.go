@@ -41,6 +41,10 @@ type Settings struct {
 	// including an explicitly empty log-file override.
 	LogFileFromState bool
 	RetiredOlderThan Value[time.Duration]
+	// BusyStaleAfter and InactiveWarningAfter are the times after which a session
+	// is said to show no activity. Zero turns them off.
+	BusyStaleAfter       Value[time.Duration]
+	InactiveWarningAfter Value[time.Duration]
 }
 
 // Snapshot owns resolved values without retaining environment or flag maps.

@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"strings"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/model"
@@ -126,7 +127,9 @@ func sentReceipt(service Bus, args toolArgs) func(model.Message, error) (Deliver
 			receipt.To = message.To
 			receipt.ToName = agentNames(rows)[message.To]
 			if err == nil {
-				receipt.Warnings = sendWarnings(rows, message.To, clock())
+				limits := service.SessionLimits()
+				receipt.Warnings = sendWarnings(rows, message.To, clock(), limits)
+				receipt.Note = staleBusyReceiptNote(rows, message, receipt.Note, clock(), limits)
 			}
 		}
 		return receipt, err
@@ -162,4 +165,20 @@ func sentNames(service Bus, args toolArgs, messages []model.Message) map[string]
 		}
 	}
 	return nil
+}
+
+// staleBusyReceiptNote replaces the "Target busy" note when the receiver shows
+// busy but has had no activity for longer than the limit.
+func staleBusyReceiptNote(rows []bus.AgentInfo, message model.Message, note string, now time.Time, limits bus.SessionLimits) string {
+	if message.BusyDelivery == "" {
+		return note
+	}
+	row, found := agentRow(rows, message.To)
+	if !found {
+		return note
+	}
+	if age, stale := limits.BusyStaleFor(row.State, row.UpdatedAt, now); stale {
+		return staleBusyNote(row, age)
+	}
+	return note
 }

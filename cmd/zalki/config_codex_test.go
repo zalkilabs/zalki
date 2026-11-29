@@ -6,9 +6,11 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/adapters"
 	"github.com/zalkilabs/zalki/internal/buildinfo"
+	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/config"
 )
 
@@ -115,5 +117,20 @@ func TestConfigCodexPreservesInjectedRegistry(t *testing.T) {
 	service, err := opts.service()
 	if err != nil || service.Store.Registry() != registry {
 		t.Fatal("explicit registry injection was replaced by builtin policy wiring", err)
+	}
+}
+
+// The service that the commands build carries the configured "no activity" times.
+func TestConfigSessionTimesReachTheService(t *testing.T) {
+	home := configTestHome(t)
+	path := filepath.Join(home, "selected.json")
+	writeConfigFixture(t, path, `{"sessions":{"busy_stale_after":"7m","inactive_warning_after":"3h"}}`)
+	service, err := codexOptionsFixture(t, home, path).service()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := bus.SessionLimits{BusyStaleAfter: 7 * time.Minute, InactiveWarningAfter: 3 * time.Hour}
+	if got := service.SessionLimits(); got != want {
+		t.Fatalf("limits = %+v, want %+v", got, want)
 	}
 }

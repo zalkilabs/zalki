@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/zalkilabs/zalki/internal/bus"
@@ -97,16 +96,7 @@ func waitingSince(msg model.Message) string {
 
 // waitingAge shows a wait in whole minutes, or hours and minutes: "5 min",
 // "16 h 3 min", "40 h".
-func waitingAge(age time.Duration) string {
-	minutes := int(age / time.Minute)
-	if minutes < 60 {
-		return strconv.Itoa(minutes) + " min"
-	}
-	if minutes%60 == 0 {
-		return strconv.Itoa(minutes/60) + " h"
-	}
-	return strconv.Itoa(minutes/60) + " h " + strconv.Itoa(minutes%60) + " min"
-}
+func waitingAge(age time.Duration) string { return bus.AgeWords(age) }
 
 // heldNote is the note of a send result for a message held for a permission
 // prompt, with since when it waits.

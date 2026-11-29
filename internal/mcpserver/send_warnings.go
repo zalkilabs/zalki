@@ -9,21 +9,17 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
-// inactiveAfter is how long a session may show no activity before a send to it
-// carries a warning.
-const inactiveAfter = 4 * time.Hour
-
 // sendWarnings are plain sentences about the receiver of a message that was
 // just sent: it shows no activity for a long time, a permission prompt holds
 // several messages, or another live session has the same name. They never
 // change where the message went. rows is the discovery list and may be nil.
-func sendWarnings(rows []bus.AgentInfo, to string, now time.Time) []string {
+func sendWarnings(rows []bus.AgentInfo, to string, now time.Time, limits bus.SessionLimits) []string {
 	target, found := agentRow(rows, to)
 	if !found {
 		return nil
 	}
 	var warnings []string
-	for _, text := range []string{inactiveWarning(target, now), heldQueueWarning(target), sameNameWarning(rows, target)} {
+	for _, text := range []string{inactiveWarning(target, now, limits), heldQueueWarning(target), sameNameWarning(rows, target)} {
 		if text != "" {
 			warnings = append(warnings, text)
 		}
@@ -49,13 +45,17 @@ func rowLabel(row bus.AgentInfo) string {
 }
 
 // inactiveWarning says how long a session has shown no activity. A session that
-// waits for a permission prompt is described by heldQueueWarning instead.
-func inactiveWarning(row bus.AgentInfo, now time.Time) string {
-	if row.State == model.StateApproval {
+// waits for a permission prompt is described by heldQueueWarning instead, and a
+// busy session that may be idle by staleBusyNote.
+func inactiveWarning(row bus.AgentInfo, now time.Time, limits bus.SessionLimits) string {
+	if row.State == model.StateApproval || limits.InactiveWarningAfter <= 0 {
+		return ""
+	}
+	if _, stale := limits.BusyStaleFor(row.State, row.UpdatedAt, now); stale {
 		return ""
 	}
 	updated, err := time.Parse(time.RFC3339Nano, row.UpdatedAt)
-	if err != nil || now.Sub(updated) < inactiveAfter {
+	if err != nil || now.Sub(updated) < limits.InactiveWarningAfter {
 		return ""
 	}
 	return fmt.Sprintf("%s has had no activity since %s (%s). It may not read this soon.", rowLabel(row), localTime(row.UpdatedAt), waitingAge(now.Sub(updated)))
@@ -85,4 +85,15 @@ func sameNameWarning(rows []bus.AgentInfo, target bus.AgentInfo) string {
 		return ""
 	}
 	return fmt.Sprintf("%d other live session(s) have the name %s: %s.", len(others), target.Name, strings.Join(others, ", "))
+}
+
+// staleBusyNote is the note of a send result when the receiver shows busy but
+// has had no hook for longer than the limit: the client may be idle, for example
+// after an interrupted turn or an API error. It says what happens either way.
+func staleBusyNote(row bus.AgentInfo, age time.Duration) string {
+	then := "it reads the message at its next prompt"
+	if row.IdleWake != nil && *row.IdleWake {
+		then = "its client starts a new turn with the message"
+	}
+	return fmt.Sprintf("%s shows busy, but has had no activity since %s (%s), so it may be idle. If it is idle, %s.", rowLabel(row), localTime(row.UpdatedAt), waitingAge(age), then)
 }

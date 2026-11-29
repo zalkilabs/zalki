@@ -130,3 +130,37 @@ func TestShortenCutsAtExactlySixtyCharacters(t *testing.T) {
 		t.Fatalf("list output %q err %v", out.String(), err)
 	}
 }
+
+// A busy session with no hook for longer than the limit is listed as busy with
+// the time, so nobody waits for a session that may be idle; a recent one is plain busy.
+func TestListSaysHowLongABusySessionHasShownNoActivity(t *testing.T) {
+	now := time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC)
+	at := func(age time.Duration) string { return now.Add(-age).Format(time.RFC3339Nano) }
+	limits := bus.SessionLimits{BusyStaleAfter: 30 * time.Minute}
+	for _, test := range []struct {
+		name    string
+		session model.Session
+		limits  bus.SessionLimits
+		want    string
+	}{
+		{"stale", model.Session{State: model.StateBusy, UpdatedAt: at(5*time.Hour + 3*time.Minute)}, limits, "busy (no activity for 5 h 3 min)"},
+		{"recent", model.Session{State: model.StateBusy, UpdatedAt: at(10 * time.Minute)}, limits, "busy"},
+		{"limit off", model.Session{State: model.StateBusy, UpdatedAt: at(5 * time.Hour)}, bus.SessionLimits{}, "busy"},
+		{"ready with an old time", model.Session{State: model.StateReady, UpdatedAt: at(5 * time.Hour)}, limits, "ready"},
+		{"approval keeps its word", model.Session{State: model.StateApproval, UpdatedAt: at(5 * time.Hour)}, limits, "needs approval"},
+		{"retired", model.Session{State: model.StateBusy, Retired: true, UpdatedAt: at(5 * time.Hour)}, limits, "retired"},
+	} {
+		if got := sessionStateWord(test.session, test.limits, now); got != test.want {
+			t.Errorf("%s: %q, want %q", test.name, got, test.want)
+		}
+	}
+	old := model.Session{ID: "claude:aaaa", State: model.StateBusy, UpdatedAt: time.Now().Add(-5 * time.Hour).Format(time.RFC3339Nano)}
+	cmd, out, _ := portCommand()
+	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{old}}, false); err != nil || !strings.Contains(out.String(), "busy (no activity for 5 h") {
+		t.Fatalf("list output %q err %v", out.String(), err)
+	}
+	cmd, out, _ = portCommand()
+	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{old}}, true); err != nil || !strings.Contains(out.String(), `"state":"busy"`) || strings.Contains(out.String(), "no activity") {
+		t.Fatalf("the JSON list changed: %q err %v", out.String(), err)
+	}
+}

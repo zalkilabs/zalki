@@ -179,6 +179,10 @@ func (opts *commandOptions) service() (*bus.Service, error) {
 	}
 	store, err := bus.NewStore(opts.snapshot.Paths.StateDir.Value, registry, opts.logger,
 		bus.WithMaxBodyBytes(opts.snapshot.Settings.MaxBodyBytes.Value),
+		bus.WithSessionLimits(bus.SessionLimits{
+			BusyStaleAfter:       opts.snapshot.Settings.BusyStaleAfter.Value,
+			InactiveWarningAfter: opts.snapshot.Settings.InactiveWarningAfter.Value,
+		}),
 		bus.WithConfigFile(opts.snapshot.Paths.ConfigFile.Value),
 		bus.WithPluginDelivery(pluginfeed.CheckPluginDelivery))
 	if err != nil {

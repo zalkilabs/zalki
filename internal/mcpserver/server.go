@@ -217,6 +217,8 @@ type Bus interface {
 	Ack(actor, key, id string) (model.Message, error)
 	ReadMessages(query bus.MessageQuery) (bus.MessageBatch, error)
 	DiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, error)
+	// SessionLimits are the times after which a session is said to show no activity.
+	SessionLimits() bus.SessionLimits
 	// UncertainDelivery gives a client's own wording for an unconfirmed delivery to it.
 	UncertainDelivery(kind string) (receiver, acknowledged string)
 }

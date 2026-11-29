@@ -21,7 +21,7 @@ func TestConfigEditKeysAndArgs(t *testing.T) {
 		{[]string{"set", "logging.level"}, "use: zalki config set KEY VALUE"},
 		{[]string{"unset"}, "use: zalki config unset KEY"},
 		{[]string{"unset", "logging.level", "debug"}, "use: zalki config unset KEY"},
-		{[]string{"set", "logging", "debug"}, `unknown config key "logging". Valid keys: codex.allow_queue_fallback, logging.file, logging.level, messages.max_body_bytes, prune.retired_older_than`},
+		{[]string{"set", "logging", "debug"}, `unknown config key "logging". Valid keys: codex.allow_queue_fallback, logging.file, logging.level, messages.max_body_bytes, prune.retired_older_than, sessions.busy_stale_after, sessions.inactive_warning_after`},
 		{[]string{"set", "crossSessionInbound", "true"}, "crossSessionInbound is owner-only. Zalki will not change it."},
 	} {
 		out, diagnostic, err := execute(t, home, "", append([]string{"config"}, test.args...)...)
@@ -41,6 +41,7 @@ func TestConfigEditReportsEffectiveSource(t *testing.T) {
 		{"messages.max_body_bytes", "123", float64(123)}, {"logging.level", "WARN", "warn"},
 		{"logging.file", "relative file.log", filepath.Join(home, "relative file.log")},
 		{"prune.retired_older_than", "24h", "24h0m0s"}, {"codex.allow_queue_fallback", "true", true},
+		{"sessions.busy_stale_after", "10m", "10m0s"}, {"sessions.inactive_warning_after", "90m", "1h30m0s"},
 	} {
 		out, diagnostic, err := execute(t, home, "", "--config", path, "config", "set", test.key, test.value)
 		checkEditFileResult(t, path, test.key, test.want, out, diagnostic, err)
