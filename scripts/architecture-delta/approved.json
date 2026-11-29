@@ -9452,5 +9452,95 @@
       }
     },
     "reason": "Codex tool calls to Zalki are identified by Codex. The agent package gets the constants PreToolUse (the common event of a hook that runs before a tool call) and ZalkiToolPrefix (the start of every tool name of the Zalki server, for which core records a call), the fields HookInput.ToolUseID and HookInput.ToolName (the id and the name the client gave to the call), and the fields CallSource.RecordTTL (how long the record of a call stays valid) and CallSource.MissingRecordHint (a sentence added to the refusal of a call that has no hook record). The clientconfig package gets the constant ZalkiToolMatcher (the hook matcher that limits the PreToolUse hook to the Zalki tools). The Codex adapter gets the method CallSource, which names the Codex call and thread keys. The export count goes from 693 to 697 (4 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "ae40bfab7e56425fd520005c2ee953a61c8c7bc7",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/claude.Adapter.CallSource"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/claude.Adapter.CallSource": "func(Adapter) func() agent.CallSource"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/claude.Adapter": {
+            "before": {
+              "Methods": 13,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 14,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Claude Code tool calls to Zalki are identified by Claude Code, in the same way as Codex calls. The Claude adapter gets the method CallSource, which names the Claude call key. The export count goes from 697 to 698 (1 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "ae40bfab7e56425fd520005c2ee953a61c8c7bc7",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/claude.Adapter.CallSource"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/claude.Adapter.CallSource": "func(Adapter) func() agent.CallSource"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/claude.Adapter": {
+            "before": {
+              "Methods": 13,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 14,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Claude Code tool calls to Zalki are identified by Claude Code, in the same way as Codex calls. The Claude adapter gets the method CallSource, which names the Claude call key. The export count goes from 697 to 698 (1 added, 0 removed). No import or OS call changes."
   }
 ]

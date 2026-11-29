@@ -41,6 +41,18 @@
             ]
           }
         ],
+        "PreToolUse": [
+          {
+            "hooks": [
+              {
+                "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'claude'",
+                "timeout": 5,
+                "type": "command"
+              }
+            ],
+            "matcher": "^mcp__zalki__.*$"
+          }
+        ],
         "SessionEnd": [
           {
             "hooks": [

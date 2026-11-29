@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/zalkilabs/zalki/internal/bus"
@@ -42,36 +43,35 @@ func claudeHeldFixture(t *testing.T) (service *bus.Service, target model.Session
 	return service, target, msg, calls
 }
 
-// claudeStart runs a SessionStart hook with a source and returns the private
-// capability of the start text.
-func claudeStart(t *testing.T, service *bus.Service, target model.Session, source string) string {
+// claudeStart runs a SessionStart hook with a source and checks that the start text names the actor
+// and holds no capability (a Claude chat is identified by its client and gets none).
+func claudeStart(t *testing.T, service *bus.Service, target model.Session, source string) {
 	t.Helper()
 	raw, _ := json.Marshal(map[string]string{"session_id": target.NativeID, "hook_event_name": "SessionStart", "source": source, "cwd": target.CWD})
 	var out bytes.Buffer
 	if err := service.Hook(t.Context(), "claude", hookReader("claude", raw), &out); err != nil {
 		t.Fatal(err)
 	}
-	match := regexp.MustCompile(`private capability is ([a-f0-9-]+)\.`).FindStringSubmatch(out.String())
-	if len(match) != 2 {
-		t.Fatalf("the start gave no private capability: %q", out.String())
+	text := out.String()
+	if !strings.Contains(text, target.ID) || strings.Contains(text, "private capability") || regexp.MustCompile(`[a-f0-9-]{60,}`).MatchString(text) {
+		t.Fatalf("the Claude startup text is wrong: %q", text)
 	}
-	return match[1]
 }
 
 // A compaction keeps the Claude registration: the generation, the message held
-// for the permission prompt and its delivery after the prompt is answered. The
-// capability is still new.
+// for the permission prompt and its delivery after the prompt is answered. A call
+// of the chat is still proven by its client's hook record.
 func TestClaudeCompactionKeepsTheGenerationAndHeldMessages(t *testing.T) {
 	service, target, msg, calls := claudeHeldFixture(t)
 	before := adapterTestSession(t, service.Store, target.ID)
-	key := claudeStart(t, service, target, "compact")
+	claudeStart(t, service, target, "compact")
 	after := adapterTestSession(t, service.Store, target.ID)
 	held := adapterTestMessage(t, service.Store, msg.ID)
 	if after.Generation != before.Generation || after.ApprovalHeld != 1 || !held.Held || held.Status == model.StatusNotSent || *calls != 0 {
 		t.Fatalf("compaction changed the registration: same generation %v, held count %d, message held %v status %s, calls %d", after.Generation == before.Generation, after.ApprovalHeld, held.Held, held.Status, *calls)
 	}
-	if _, err := service.Store.Messages(target.ID, key); err != nil {
-		t.Fatalf("the new capability does not work: %v", err)
+	if _, err := service.Store.Messages(target.ID, claudeCallProof(t, service.Store, after)); err != nil {
+		t.Fatalf("a call proof of the chat does not work after the compaction: %v", err)
 	}
 	permissionLifecycleHook(t, service, target, "Stop", "")
 	permissionLifecycleHook(t, service, target, "Stop", "")

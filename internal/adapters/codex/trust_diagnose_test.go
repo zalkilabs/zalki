@@ -284,7 +284,7 @@ func newCodexDiagnosticFixture(t *testing.T, home, state, root string) (Adapter,
 
 // The doctor puts this notice in the install output and as its own advice; one text.
 func TestCodexTrustNoticeIsTheDescriptorNotice(t *testing.T) {
-	const want = "Codex: open /hooks and trust the zalki hooks, then send a message in each thread"
+	const want = "Codex: restart Codex, open /hooks, trust the zalki hooks, then send a message in each thread"
 	if got := New(false, "fixture.json").Descriptor().InstallNotice; got != want {
 		t.Fatalf("InstallNotice = %q", got)
 	}

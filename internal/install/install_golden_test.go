@@ -176,7 +176,7 @@ func loadRC8Home(t *testing.T) string {
 }
 
 // The installer writes the same bytes that rc.8 wrote, except that each Codex hook has a title and
-// Codex has a PreToolUse hook (the Codex hooks file and the record that holds it).
+// Claude and Codex have a PreToolUse hook (their hook files and the record that holds them).
 func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 	isolateConfigEnv(t)
 	home := t.TempDir()
@@ -189,8 +189,10 @@ func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 	delete(want, "README.txt")
 	delete(want, "GENERATOR.go.txt")
 	got := snapshotHome(t, home)
-	if !strings.Contains(got[".codex/hooks.json"], `"PreToolUse"`) {
-		t.Error("Codex got no PreToolUse hook")
+	for _, name := range []string{".codex/hooks.json", ".claude/settings.json"} {
+		if !strings.Contains(got[name], `"PreToolUse"`) {
+			t.Errorf("%s got no PreToolUse hook", name)
+		}
 	}
 	got = withoutCodexChanges(t, got)
 	for _, name := range sortedNames(want) {
@@ -204,7 +206,7 @@ func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 }
 
 // An installation made by rc.8 is read by the current installer: an upgrade to
-// the same binary adds the Codex hook titles and the PreToolUse hook of Codex and nothing else, a second
+// the same binary adds the Codex hook titles and the PreToolUse hook of Claude and Codex and nothing else, a second
 // upgrade changes nothing, an upgrade to another binary and an uninstall give the
 // same files as for an installation made now.
 func TestUpgradeAndUninstallReadAnRC8Installation(t *testing.T) {
@@ -213,8 +215,8 @@ func TestUpgradeAndUninstallReadAnRC8Installation(t *testing.T) {
 	before := snapshotHome(t, home)
 	mustManage(t, home, "upgrade")
 	added := snapshotHome(t, home)
-	if !strings.Contains(added[".codex/hooks.json"], `"PreToolUse"`) || !equalFiles(before, withoutCodexChanges(t, added)) {
-		t.Fatalf("an upgrade to the same binary changed more than the Codex hook titles and the PreToolUse hook: before %v, after %v", sortedNames(before), sortedNames(added))
+	if !strings.Contains(added[".codex/hooks.json"], `"PreToolUse"`) || !strings.Contains(added[".claude/settings.json"], `"PreToolUse"`) || !equalFiles(before, withoutCodexChanges(t, added)) {
+		t.Fatalf("an upgrade to the same binary changed more than the Codex hook titles and the PreToolUse hook of Claude and Codex: before %v, after %v", sortedNames(before), sortedNames(added))
 	}
 	if !strings.Contains(added[".codex/hooks.json"], `"statusMessage": "Zalki SessionStart"`) {
 		t.Fatal("the upgrade did not give the Codex hooks their titles")
@@ -260,8 +262,8 @@ func TestUpgradeOfAnEarlierInstallationKeepsAClientThatIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(report.Configured, []string{"claude", "codex"}) || len(report.Paths) != 1 || !strings.HasSuffix(report.Paths[0], ".codex/hooks.json") {
-		t.Fatalf("configured %v, edits %v; want claude and codex configured and only the Codex hooks file to change (titles and the PreToolUse hook)", report.Configured, report.Paths)
+	if !reflect.DeepEqual(report.Configured, []string{"claude", "codex"}) || len(report.Paths) != 2 || !strings.HasSuffix(report.Paths[0], ".claude/settings.json") || !strings.HasSuffix(report.Paths[1], ".codex/hooks.json") {
+		t.Fatalf("configured %v, edits %v; want claude and codex configured and only their hook files to change (the PreToolUse hooks and the Codex titles)", report.Configured, report.Paths)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".cursor")); !os.IsNotExist(err) {
 		t.Fatalf("the directory of a client that is gone was made again (%v)", err)
@@ -337,14 +339,14 @@ func requireSameRaw(t *testing.T, kind string, was, now map[string]json.RawMessa
 	}
 }
 
-// withoutPreToolUse removes the PreToolUse hook that Codex gets now from a Codex
-// hooks file and from the installation record, so that a file can be compared with
+// withoutPreToolUse removes the PreToolUse hook that Claude and Codex get now from
+// their hook files and from the installation record, so that a file can be compared with
 // what rc.8 wrote. It works on the text, so the order of the keys stays as it is:
 // the hook list of an event ends at the first line that closes it at the same
 // indent. Other files are returned as they are.
 func withoutPreToolUse(t *testing.T, name, content string) string {
 	t.Helper()
-	if name != ".codex/hooks.json" && name != "state/installation.json" {
+	if name != ".codex/hooks.json" && name != ".claude/settings.json" && name != "state/installation.json" {
 		return content
 	}
 	var kept []string

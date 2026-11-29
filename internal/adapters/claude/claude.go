@@ -93,7 +93,24 @@ func transcriptPath(event agent.HookInput) string {
 }
 
 func (Adapter) Descriptor() agent.AdapterDescriptor {
-	return agent.AdapterDescriptor{Kind: "claude", Label: "Claude", HookEventKey: "hook_event_name", Native: claudeNativeFields, Hooks: agent.StandardEvents(false), ProcessNames: []string{"claude"}, OwnerRole: "client", Executable: "claude", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, Notes: []string{"Check CLAUDE_CONFIG_DIR and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}}
+	return agent.AdapterDescriptor{Kind: "claude", Label: "Claude", HookEventKey: "hook_event_name", Native: claudeNativeFields, Hooks: hookEvents(), ProcessNames: []string{"claude"}, OwnerRole: "client", Executable: "claude", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, Notes: []string{"Check CLAUDE_CONFIG_DIR and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}}
+}
+
+// hookEvents are the native hook names Zalki installs for Claude: the standard
+// lifecycle events and PreToolUse, which records each Zalki tool call.
+func hookEvents() map[string]string {
+	events := agent.StandardEvents(false)
+	events[agent.PreToolUse] = agent.PreToolUse
+	return events
+}
+
+// CallSource says where Claude names a tool call: _meta["claudecode/toolUseId"]
+// is the id its PreToolUse hook sees as tool_use_id. Claude gives the call no
+// session id, so the record of the hook alone names the chat. The hook runs
+// before a permission prompt that the user may answer slowly, so a record
+// lives 15 minutes.
+func (Adapter) CallSource() agent.CallSource {
+	return agent.CallSource{CallKey: "claudecode/toolUseId", RecordTTL: 15 * time.Minute, MissingRecordHint: "Zalki tools work in Claude Code only when the session loaded the zalki hooks: restart this session after zalki upgrade, then call the tool again"}
 }
 
 func (Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
