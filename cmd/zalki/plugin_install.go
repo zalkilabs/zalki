@@ -230,7 +230,9 @@ func (p *pluginInstaller) finish(access pluginfeed.PluginAccess) error {
 		receipt.Tool, receipt.ToolSHA256 = p.tool.Path, p.tool.SHA256
 		log := filepath.Join(p.install.StagingDir(), "build.log")
 		if err := plugins.RunInstallBuild(ctx, p.tool, m.Build, p.source.Dir, log); err != nil {
-			if ctx.Err() != nil {
+			// The child may have ended from the same Ctrl-C before main's signal
+			// handling cancelled the context: wait a moment for that cancel.
+			if buildCancelled(ctx, err) {
 				return errInstallCancelled // no log is kept: Close removes the staging folder
 			}
 			// Keep only the log in its fixed place; the copied source is removed.

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os/exec"
 	"os/signal"
+	"time"
 )
 
 // errInstallCancelled marks an install the owner stopped. It is reported as
@@ -103,4 +105,45 @@ var installStep = func(string) {}
 // cancelled reports whether err comes from the owner stopping the command.
 func cancelled(err error) bool {
 	return errors.Is(err, errInstallCancelled) || errors.Is(err, context.Canceled)
+}
+
+// cancelGrace is how long a failed build waits for the cancel when its child
+// ended from a signal that cancels the command.
+var cancelGrace = time.Second
+
+// endedByCancelSignal says whether err is a build child that ended from one of
+// the signals that cancel the command (cancelSignals). The terminal's Ctrl-C
+// reaches the child in the moment between its fork and its own process group,
+// before main's signal handling has cancelled the context. A child that ended
+// from a signal has the state "signal: <name>".
+func endedByCancelSignal(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	for _, sig := range cancelSignals {
+		if exit.String() == "signal: "+sig.String() {
+			return true
+		}
+	}
+	return false
+}
+
+// buildCancelled says whether a failed build is the owner's cancel: the context
+// is cancelled, or the child ended from a cancel signal and the cancel arrives
+// within cancelGrace.
+func buildCancelled(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || (endedByCancelSignal(err) && cancelArrives(ctx, cancelGrace))
+}
+
+// cancelArrives waits up to grace for ctx to be cancelled and says whether it was.
+func cancelArrives(ctx context.Context, grace time.Duration) bool {
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return true
+	case <-timer.C:
+		return false
+	}
 }

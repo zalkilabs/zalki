@@ -188,6 +188,59 @@ func TestPluginInstallCancelDuringBuildKeepsNoLog(t *testing.T) {
 	}
 }
 
+// The build child ends from SIGINT (the terminal's Ctrl-C reached it in the
+// moment between its fork and its own process group) before the command context
+// is cancelled. The cancel comes 300 ms later, as main's signal handling does:
+// the install says Cancelled, not "build failed".
+func TestPluginInstallCancelAfterTheBuildChildWasInterrupted(t *testing.T) {
+	store, _ := pluginOwnerFixture(t)
+	folder := fakeGoFolder(t, `kill -INT $$; sleep 5`)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	installStep = func(at string) {
+		if at == "build" {
+			go func() { time.Sleep(300 * time.Millisecond); cancel() }()
+		}
+	}
+	defer func() { installStep = func(string) {} }()
+	output, err := pluginInstallCancelled(t, store.Dir(), installRawKeys, ctx, strings.NewReader("y"), folder)
+	assertInstallCancelled(t, store.Dir(), output, err)
+	if !strings.Contains(output, "Building...") {
+		t.Fatal("the build did not start", output)
+	}
+}
+
+// With no cancel at all the same failure is an honest build failure, after the
+// wait for the cancel and not much later.
+func TestPluginInstallBuildInterruptedWithoutCancelIsABuildFailure(t *testing.T) {
+	store, _ := pluginOwnerFixture(t)
+	folder := fakeGoFolder(t, `kill -INT $$; sleep 5`)
+	start := time.Now()
+	output, err := pluginInstallCancelled(t, store.Dir(), installRawKeys, t.Context(), strings.NewReader("y"), folder)
+	if err == nil || !strings.Contains(err.Error(), "build failed: wait child: signal: interrupt") || strings.Contains(output, "Cancelled.") {
+		t.Fatalf("an interrupted build without a cancel was not reported as a failure: %v\n%s", err, output)
+	}
+	if elapsed := time.Since(start); elapsed < cancelGrace || elapsed > cancelGrace+5*time.Second {
+		t.Fatalf("the wait for the cancel took %s, want about %s", elapsed, cancelGrace)
+	}
+}
+
+// A build that fails for another reason does not wait for a cancel.
+func TestPluginInstallOrdinaryBuildFailureDoesNotWait(t *testing.T) {
+	// A long grace makes the test independent of the machine's load: waiting for
+	// a cancel would take 30 s, so ending well before that proves there was no wait.
+	previous := cancelGrace
+	cancelGrace = 30 * time.Second
+	t.Cleanup(func() { cancelGrace = previous })
+	store, _ := pluginOwnerFixture(t)
+	folder := fakeGoFolder(t, `exit 3`)
+	start := time.Now()
+	_, err := pluginInstallCancelled(t, store.Dir(), installRawKeys, t.Context(), strings.NewReader("y"), folder)
+	if err == nil || !strings.Contains(err.Error(), "build failed") || time.Since(start) > 10*time.Second {
+		t.Fatalf("an ordinary failure waited or was not reported: %v after %s", err, time.Since(start))
+	}
+}
+
 type countingReader struct{ calls atomic.Int32 }
 
 func (r *countingReader) Read([]byte) (int, error) {
