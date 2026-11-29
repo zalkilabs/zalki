@@ -19,6 +19,8 @@ import (
 
 const antigravityNoticeForTest = "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions.\n"
 
+const cursorNoticeForTest = "Cursor: in each new chat, allow the one cursor-listen task that Zalki asks for, so that an idle chat is woken when a message arrives.\n"
+
 const codexNoticeForTest = "Codex: open /hooks and trust the zalki hooks, then send a message in each thread\n"
 
 func writeCodexFixture(t *testing.T, path, content string) {
@@ -102,10 +104,12 @@ func TestCodexInstallNoticeSuccessOnly(t *testing.T) {
 	}
 	home := t.TempDir()
 	state := filepath.Join(home, "state")
-	for range 2 {
+	// The first install changes the Codex files and prints the notice once; the
+	// second changes nothing and prints no notice.
+	for run, want := range []int{1, 0} {
 		out, _, err := execute(t, home, "", "install", "--yes", "--state", state)
-		if err != nil || strings.Count(out, codexNoticeForTest) != 1 {
-			t.Fatal("D10_NOTICE_SUCCESS_IDEMPOTENT", out, err)
+		if err != nil || strings.Count(out, codexNoticeForTest) != want {
+			t.Fatal("D10_NOTICE_SUCCESS_IDEMPOTENT", run, out, err)
 		}
 	}
 	for _, args := range [][]string{{"setup", "--out", filepath.Join(home, "drafts")}, {"uninstall", "--yes"}} {
@@ -201,7 +205,7 @@ func TestInstallNoticesComeFromTheAdapters(t *testing.T) {
 	if err := printInstallNotices(adapters.Builtin(), []string{"antigravity", "claude", "codex", "cursor"}, func(line string) error { lines = append(lines, line); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if len(lines) != 2 || lines[0]+"\n" != antigravityNoticeForTest || lines[1]+"\n" != codexNoticeForTest {
+	if len(lines) != 3 || lines[0]+"\n" != antigravityNoticeForTest || lines[1]+"\n" != codexNoticeForTest || lines[2]+"\n" != cursorNoticeForTest {
 		t.Fatalf("notices = %q", lines)
 	}
 }
@@ -298,7 +302,7 @@ func TestReadDiagnosticFile(t *testing.T) {
 
 // Only the clients that were configured print their line.
 func TestInstallNoticesAreOnlyForTheConfiguredClients(t *testing.T) {
-	for configured, want := range map[string]int{"antigravity": 1, "codex": 1, "claude": 0, "cursor": 0} {
+	for configured, want := range map[string]int{"antigravity": 1, "codex": 1, "cursor": 1, "claude": 0} {
 		var lines []string
 		if err := printInstallNotices(adapters.Builtin(), []string{configured}, func(line string) error { lines = append(lines, line); return nil }); err != nil {
 			t.Fatal(err)

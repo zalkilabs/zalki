@@ -23,7 +23,7 @@ var _ mcpserver.Bus = (*bus.Service)(nil)
 
 func newMCPCommand(opts *commandOptions) *cobra.Command {
 	return &cobra.Command{
-		Use: "mcp", Short: "Serve the zalki MCP tools over stdio", Args: cobra.NoArgs,
+		Use: "mcp", Short: "Serve the zalki MCP tools over stdio", Args: cobra.NoArgs, Hidden: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The SDK closes both streams to unblock IO on cancellation.
 			input, inputOK := cmd.InOrStdin().(io.ReadCloser)
@@ -66,7 +66,7 @@ func newMCPCommand(opts *commandOptions) *cobra.Command {
 func newHookCommand(opts *commandOptions) *cobra.Command {
 	var kind string
 	cmd := &cobra.Command{
-		Use: "hook", Short: "Handle a native agent lifecycle event from JSON stdin", Args: cobra.NoArgs,
+		Use: "hook", Short: "Handle a native agent lifecycle event from JSON stdin", Args: cobra.NoArgs, Hidden: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			service, err := opts.service()
 			if err != nil {
@@ -92,7 +92,7 @@ func runHook(cmd *cobra.Command, runner hookRunner, kind string) error {
 func newCursorListenCommand(opts *commandOptions) *cobra.Command {
 	var actor string
 	cmd := &cobra.Command{
-		Use: "cursor-listen", Short: "Run Cursor's native background-task inbox listener", Args: cobra.NoArgs,
+		Use: "cursor-listen", Short: "Run Cursor's native background-task inbox listener", Args: cobra.NoArgs, Hidden: true,
 		Long: "Run Cursor's inbox listener as a native Shell background task with output notifications.\nRequires your private SessionStart capability in ZALKI_CAPABILITY.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			key := os.Getenv("ZALKI_CAPABILITY")
@@ -152,7 +152,7 @@ type sendArgs struct {
 
 func newSendCommand(opts *commandOptions) *cobra.Command {
 	return &cobra.Command{
-		Use: "send", Short: "Send a diagnostic agent message from JSON stdin", Args: cobra.NoArgs,
+		Use: "send", Short: "Send a diagnostic agent message from JSON stdin", Args: cobra.NoArgs, Hidden: true,
 		Long: "Send through the same authenticated service as MCP. Read the message JSON from stdin\nand your private SessionStart capability from ZALKI_CAPABILITY. The JSON to field accepts explicit plugin:UUID. Stored, not delivered; owner reading is a later command. Not acknowledged.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Keep message text out of shell arguments and credentials out of receipts.

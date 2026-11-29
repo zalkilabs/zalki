@@ -118,7 +118,7 @@ func sessionChecks(report bus.DiagnosticReport) []doctorCheck {
 			outdated++
 		}
 	}
-	checks := []doctorCheck{{Name: sessionsLine(live), Status: checkOK}}
+	checks := []doctorCheck{{Name: sessionsLine(live), Status: checkOK, Fix: noSessionsNext(live)}}
 	checks = append(checks, listenerChecks(report)...)
 	if exited > 0 {
 		checks = append(checks, doctorCheck{Name: countOf(exited, "session has", "sessions have") + " exited", Status: checkNote, Fix: "run zalki prune"})
@@ -170,6 +170,15 @@ func listenerChecks(report bus.DiagnosticReport) []doctorCheck {
 		checks = append(checks, doctorCheck{Name: name, Status: checkNote, Fix: fix})
 	}
 	return checks
+}
+
+// noSessionsNext is the step after a setup with no session: the user is between
+// "installed" and "first message".
+func noSessionsNext(live int) string {
+	if live == 0 {
+		return "start a new session in a client, then run zalki doctor again"
+	}
+	return ""
 }
 
 func sessionsLine(live int) string {

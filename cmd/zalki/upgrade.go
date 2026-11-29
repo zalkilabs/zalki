@@ -237,6 +237,15 @@ func refreshConfiguration(cmd *cobra.Command, opts *commandOptions, binary strin
 // upgrade changed: for Codex, the step that trusts the changed hooks again.
 // A client whose files were not touched gets no notice.
 func upgradeNotices(cmd *cobra.Command, opts *commandOptions, report install.Report) error {
+	return printInstallNotices(opts.registry, changedKinds(opts, report), func(line string) error {
+		_, err := fmt.Fprintln(cmd.ErrOrStderr(), line)
+		return err
+	})
+}
+
+// changedKinds lists the configured clients whose settings files this run
+// changed. A client whose files were not touched is not in the list.
+func changedKinds(opts *commandOptions, report install.Report) []string {
 	changed := map[string]bool{}
 	for _, path := range report.Paths {
 		if name, ok := report.Clients[path]; ok {
@@ -249,10 +258,7 @@ func upgradeNotices(cmd *cobra.Command, opts *commandOptions, report install.Rep
 			kinds = append(kinds, kind)
 		}
 	}
-	return printInstallNotices(opts.registry, kinds, func(line string) error {
-		_, err := fmt.Fprintln(cmd.ErrOrStderr(), line)
-		return err
-	})
+	return kinds
 }
 
 // skipSummary says in two lines which clients were configured, which were

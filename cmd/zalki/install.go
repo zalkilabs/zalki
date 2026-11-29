@@ -120,7 +120,7 @@ func confirmInstall(cmd *cobra.Command, opts *commandOptions) (bool, []string, e
 	if !ok || len(report.Paths) == 0 {
 		return ok, nil, err
 	}
-	return ok, report.Notes, err
+	return ok, installNotes(report), err
 }
 
 // pathsByClient returns one line for each client, "Codex: ~/.codex/config.toml, ...",
@@ -166,7 +166,11 @@ func confirmChange(cmd *cobra.Command, action string, report install.Report, hom
 	if choice == installNoTerminal {
 		return false, fmt.Errorf("zalki %s needs a terminal to ask; run zalki %s --yes to change the files without asking", action, action)
 	}
-	for _, note := range report.Notes {
+	notes := report.Notes
+	if action == "install" {
+		notes = installNotes(report)
+	}
+	for _, note := range notes {
 		if err := sayLine(cmd, note); err != nil {
 			return false, err
 		}
@@ -213,22 +217,7 @@ func applyConfiguration(cmd *cobra.Command, opts *commandOptions, shown []string
 			return err
 		}
 	}
-	for _, note := range report.Notes {
-		if slices.Contains(shown, note) {
-			continue
-		}
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), note); err != nil {
-			return err
-		}
-	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), "Existing settings were preserved and backed up. Review/trust integrations in each configured client, then launch normally. Check doctor for adapter and listener requirements.")
-	if err != nil {
-		return err
-	}
-	if err := printInstallNotices(opts.registry, report.Configured, func(line string) error {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), line)
-		return err
-	}); err != nil {
+	if err := printInstallResult(cmd, opts, report, shown); err != nil {
 		return err
 	}
 	if target := newLoginItemTarget(opts, service.Store.Dir()); target != nil {
@@ -237,6 +226,74 @@ func applyConfiguration(cmd *cobra.Command, opts *commandOptions, shown []string
 		}
 	}
 	return skippedClientsError(report)
+}
+
+// printInstallResult prints the notes of an install that were not shown before
+// the question, the one Next line, and then the steps of the changed clients.
+func printInstallResult(cmd *cobra.Command, opts *commandOptions, report install.Report, shown []string) error {
+	for _, note := range installNotes(report) {
+		if slices.Contains(shown, note) {
+			continue
+		}
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), note); err != nil {
+			return err
+		}
+	}
+	var steps []string
+	if err := printInstallNotices(opts.registry, changedKinds(opts, report), func(line string) error {
+		steps = append(steps, line)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if line := installNextLine(report, len(steps) > 0); line != "" {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), line); err != nil {
+			return err
+		}
+	}
+	for _, step := range steps {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), step); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// installNotes are the notes of an install report that the install prints. A
+// run that changes files and also skips a client says what to do about the
+// skipped file in its one Next line, so the skip's own Next line is left out.
+func installNotes(report install.Report) []string {
+	if len(report.Paths) == 0 || len(report.Skipped) == 0 {
+		return report.Notes
+	}
+	kept := make([]string, 0, len(report.Notes))
+	for _, note := range report.Notes {
+		if !strings.HasPrefix(note, "Next: fix that file") {
+			kept = append(kept, note)
+		}
+	}
+	return kept
+}
+
+// installNextLine is the last general line of an install: what to do now. It is
+// empty when nothing changed and a client was skipped, because the skip note
+// already ends with its own Next line. steps says whether client steps follow.
+func installNextLine(report install.Report, steps bool) string {
+	changed, skipped := len(report.Paths) > 0, len(report.Skipped) > 0
+	switch {
+	case !changed && skipped:
+		return ""
+	case !changed:
+		return "Nothing to change. Run zalki doctor to check the setup."
+	}
+	next := "restart your clients, then run zalki doctor"
+	if steps {
+		next = "restart your clients (or start new sessions), do the steps below, then run zalki doctor"
+	}
+	if skipped {
+		return "Next: fix the file named above and run zalki install again; then " + next + "."
+	}
+	return "Next: " + next + "."
 }
 
 // skippedClientsError makes a run that skipped a client because its file cannot

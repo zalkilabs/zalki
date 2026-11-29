@@ -106,7 +106,7 @@ func checkConfigChildInstall(t *testing.T, fixture configChildSelection) {
 		checkChildConfiguration(t, path, fixture.configFile, fixture.state)
 	}
 	before := cliSnapshot(t, fixture.home)
-	if out := fixture.run(t, "install", "--yes"); out != wantLine+installAppliedNote || !reflect.DeepEqual(before, cliSnapshot(t, fixture.home)) {
+	if out := fixture.run(t, "install", "--yes"); out != wantLine+installNothingNote || !reflect.DeepEqual(before, cliSnapshot(t, fixture.home)) {
 		t.Fatal("repeat install changed settled configuration or output")
 	}
 }

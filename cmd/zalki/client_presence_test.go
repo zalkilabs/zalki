@@ -39,7 +39,7 @@ func TestInstallConfiguresOnlyTheClientsThatAreThere(t *testing.T) {
 		"Updated: " + filepath.Join(home, ".claude.json") + "\n" +
 		"Updated: " + filepath.Join(home, ".claude", "settings.json") + "\n" +
 		notFoundCodexCursor +
-		"Existing settings were preserved and backed up. Review/trust integrations in each configured client, then launch normally. Check doctor for adapter and listener requirements.\n"
+		installNextNoStepsNote
 	if err != nil || diagnostic != "" || out != want {
 		t.Fatalf("out %q\nwant %q\ndiagnostic %q, error %v", out, want, diagnostic, err)
 	}
@@ -80,7 +80,7 @@ func TestInstallSkipsAClientWhoseFileCannotBeUsed(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Skipped Claude: " + broken + ": invalid character '\"' after object key:value pair.\n",
-		"Next: fix that file, then run zalki install.\n",
+		"Next: fix the file named above and run zalki install again; then restart your clients (or start new sessions), do the steps below, then run zalki doctor.\n",
 		"Updated: " + filepath.Join(home, ".codex", "hooks.json") + "\n",
 		"Updated: " + filepath.Join(home, ".cursor", "mcp.json") + "\n",
 		"Codex: open /hooks and trust the zalki hooks",
@@ -91,6 +91,9 @@ func TestInstallSkipsAClientWhoseFileCannotBeUsed(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(broken); string(raw) != `{"mcpServers": {"a": 1 "b": 2}}` {
 		t.Fatalf("the unusable file was changed: %q", raw)
+	}
+	if n := strings.Count(out, "Next:"); n != 1 {
+		t.Fatalf("a run that skips a client and changes files has %d Next lines, want one:\n%s", n, out)
 	}
 }
 
@@ -162,7 +165,7 @@ func TestTheHintAfterASkippedInstallWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err := executeBare(t, home, "", "install", "--state", state, "--yes")
-	if err == nil || !strings.Contains(out, "Next: fix that file, then run zalki install.\n") {
+	if err == nil || !strings.Contains(out, "Next: fix the file named above and run zalki install again;") {
 		t.Fatalf("error %v, output %q", err, out)
 	}
 	if err := os.WriteFile(broken, []byte(`{}`), 0o600); err != nil {
@@ -306,7 +309,7 @@ func TestUpgradeTellsToTrustTheCodexHooksItChanged(t *testing.T) {
 // client: an upgrade that changes a client's files prints that notice.
 func onlyInstallNotices(text string) bool {
 	for _, line := range strings.Split(text, "\n") {
-		if line != "" && !strings.HasPrefix(line, "Antigravity: restart agy") && !strings.HasPrefix(line, "Codex: open /hooks") {
+		if line != "" && !strings.HasPrefix(line, "Antigravity: restart agy") && !strings.HasPrefix(line, "Codex: open /hooks") && !strings.HasPrefix(line, "Cursor: in each new chat") {
 			return false
 		}
 	}
