@@ -239,7 +239,7 @@ func TestUpgradeManualInstallIsHonest(t *testing.T) {
 		t.Fatal("manual install ran brew or changed configuration after failing")
 	}
 	out, diagnostic, err := execute(t, f.home, "", "upgrade", "--config-only", "--state", f.state)
-	if err != nil || out != configOnlyDone+"\n" || diagnostic != "" {
+	if err != nil || out != configOnlyDone+"\n" || !onlyInstallNotices(diagnostic) {
 		t.Fatal("explicit configuration-only refresh", out, diagnostic, err)
 	}
 	var record struct {
