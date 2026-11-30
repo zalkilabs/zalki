@@ -160,15 +160,18 @@ func TestCodexCompactionPreservesQueuedMessageRegistration(t *testing.T) {
 	}
 }
 
-func TestCodexStartupAndResumeStillReplaceRegistration(t *testing.T) {
-	for _, source := range []string{"startup", "resume", ""} {
+// A resume and a start of a thread Zalki knows keep its registration (the
+// daemon announces its threads again after a restart); the capability is new. A
+// clear is a new conversation and replaces it.
+func TestCodexStartupAndResumeKeepTheRegistrationOfAKnownThread(t *testing.T) {
+	for source, keep := range map[string]bool{"startup": true, "resume": true, "": true, "clear": false} {
 		t.Run(source, func(t *testing.T) {
 			store := adapterTestStore(t)
 			to, oldKey := registerAdapterSession(t, store, "codex")
 			service := bus.Service{Store: store}
 			current, key := codexStartHook(t, &service, to, source)
-			if current.Generation == to.Generation {
-				t.Fatal("new launch inherited the previous registration")
+			if (current.Generation == to.Generation) != keep {
+				t.Fatalf("source %q: generation kept %v, want %v", source, current.Generation == to.Generation, keep)
 			}
 			if _, err := store.Messages(to.ID, oldKey); err == nil {
 				t.Fatal("previous registration's capability remained valid")
@@ -190,5 +193,19 @@ func TestCodexCompactionDoesNotReviveRetiredRegistration(t *testing.T) {
 	current, _ := codexStartHook(t, &service, to, "compact")
 	if current.Generation == to.Generation || current.Retired {
 		t.Fatal("compaction revived a retired registration")
+	}
+}
+
+// A resume does not revive a registration that has retired.
+func TestCodexResumeDoesNotReviveRetiredRegistration(t *testing.T) {
+	store := adapterTestStore(t)
+	to, _ := registerAdapterSession(t, store, "codex")
+	if err := store.Update(to.ID, "retired", true); err != nil {
+		t.Fatal(err)
+	}
+	service := bus.Service{Store: store}
+	current, _ := codexStartHook(t, &service, to, "resume")
+	if current.Generation == to.Generation || current.Retired {
+		t.Fatal("a resume revived a retired registration")
 	}
 }

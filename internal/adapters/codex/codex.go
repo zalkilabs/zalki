@@ -156,7 +156,17 @@ func (Adapter) LookupName(v model.Session, indexes map[string]map[string]string)
 }
 
 func (Adapter) RegisterHook(event agent.HookInput) (agent.HookRegistration, error) {
-	return agent.HookRegistration{PreserveGeneration: event.Source == "compact"}, nil
+	// A compaction is the same thread in the same process. A resume, and a start
+	// of a thread Zalki already knows (the daemon announces its threads again
+	// when it restarts), keep the registration too: Codex gives no sign of an
+	// earlier process, so it counts as gone. A clear is a new conversation.
+	switch event.Source {
+	case "compact":
+		return agent.HookRegistration{PreserveGeneration: true}, nil
+	case "", "startup", "resume":
+		return agent.HookRegistration{PreserveUnlessLive: true}, nil
+	}
+	return agent.HookRegistration{}, nil
 }
 
 func (Adapter) HandleHook(s agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error) {

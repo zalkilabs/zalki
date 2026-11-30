@@ -208,7 +208,14 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 	if err != nil {
 		return err
 	}
-	session, key, err := s.Store.register(kind, event.SessionID, event.CWD, registration.Endpoint, registration.PreserveGeneration, event)
+	rule := keepNever
+	switch {
+	case registration.PreserveGeneration:
+		rule = keepAlways
+	case registration.PreserveUnlessLive:
+		rule = keepUnlessLive
+	}
+	session, key, preserved, err := registerSession(s.Store, kind, event.SessionID, event.CWD, registration.Endpoint, rule, event)
 	if err != nil {
 		return err
 	}
@@ -225,7 +232,7 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 		}
 	}
 	trace.stage = "startup"
-	return s.sessionStartupOutput(hooks, session, key, !registration.PreserveGeneration, output, trace)
+	return s.sessionStartupOutput(hooks, session, key, !preserved, output, trace)
 }
 
 func startupInstructions(id, key string) string {

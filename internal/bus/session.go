@@ -61,26 +61,51 @@ func (s Store) saveSession(v model.Session) error {
 }
 
 func (s Store) Register(kind, id, cwd string, endpoint *model.Endpoint) (model.Session, string, error) {
-	return s.register(kind, id, cwd, endpoint, false)
+	session, key, err := s.register(kind, id, cwd, endpoint, false)
+	return session, key, err
 }
+
+// register is registerSession with the two rules of a plain registration and of
+// a compaction.
+func (s Store) register(kind, id, cwd string, endpoint *model.Endpoint, compact bool) (model.Session, string, error) {
+	rule := keepNever
+	if compact {
+		rule = keepAlways
+	}
+	session, key, _, err := registerSession(s, kind, id, cwd, endpoint, rule)
+	return session, key, err
+}
+
+// keepRule says when a registration keeps the generation of the chat it
+// replaces: never, always (a compaction) or when the earlier process is gone.
+type keepRule int
+
+const (
+	keepNever keepRule = iota
+	keepAlways
+	keepUnlessLive
+)
 
 // Compaction refreshes the model's private capability without replacing the
 // receiving registration. Its native queue still belongs to that registration.
-// Startup/resume and explicit registration continue to create a new generation.
-func (s Store) register(kind, id, cwd string, endpoint *model.Endpoint, compact bool, initialization ...agent.HookInput) (model.Session, string, error) {
+// A resume or a start of a known chat does the same when its earlier process
+// is not known to run. Explicit registration creates a new generation. The
+// result says whether the registration was kept.
+func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, rule keepRule, initialization ...agent.HookInput) (model.Session, string, bool, error) {
 	session, key, err := newRegistration(s, kind, id, cwd, endpoint, initialization...)
 	if err != nil {
-		return session, "", err
+		return session, "", false, err
 	}
 	full, native := session.ID, session.NativeID
+	preserved := false
 	err = s.locked(func() error {
-		preserved := false
 		current, err := s.session(full)
 		exists := err == nil
 		if err := registrationReadError(current, native, err); err != nil {
 			return err
 		}
-		if err := checkCompactConfigRoot(current, session, compact && exists); err != nil {
+		compact := keepsRegistration(s, rule, exists, current, session)
+		if err := checkCompactConfigRoot(current, session, rule == keepAlways && exists); err != nil {
 			return err
 		}
 		if err := retainSessionPluginPolicy(s, current, &session, compact, exists); err != nil {
@@ -88,20 +113,12 @@ func (s Store) register(kind, id, cwd string, endpoint *model.Endpoint, compact 
 		}
 		if compact && exists && !current.Retired {
 			preserved = true
-			session.Generation = current.Generation
-			session.Name, session.NameSource = current.Name, current.NameSource
-			session.Owner = current.Owner
-			session.State = current.State
-			session.AdapterState = current.AdapterState
-			session.ApprovalHeld = current.ApprovalHeld
-			session.Task = current.Task
+			keepRegistration(&session, current)
 		}
 		if !preserved && exists {
-			carried, err := approvals(s).settleApprovalQueue(full, "destination registration changed before delivery", current.ApprovalHeld)
-			if err != nil {
+			if session.ApprovalHeld, err = settleReplaced(s, current); err != nil {
 				return err
 			}
-			session.ApprovalHeld = carried
 		}
 		if err := saveSessionFor(s, session, model.CauseRegister); err != nil {
 			return err
@@ -110,9 +127,43 @@ func (s Store) register(kind, id, cwd string, endpoint *model.Endpoint, compact 
 		return nil
 	})
 	if err != nil {
-		return session, "", err
+		return session, "", false, err
 	}
-	return session, key, nil
+	return session, key, preserved, nil
+}
+
+// keepsRegistration says whether a start with this rule keeps the registration
+// of the chat that exists.
+func keepsRegistration(s Store, rule keepRule, exists bool, current, next model.Session) bool {
+	return rule == keepAlways || (rule == keepUnlessLive && exists && earlierProcessGone(s, current, next))
+}
+
+// settleReplaced settles the messages held for the permission prompt of a
+// registration that a new one replaces, and returns what could not be settled.
+func settleReplaced(s Store, current model.Session) (int, error) {
+	return approvals(s).settleApprovalQueue(current.ID, "destination registration changed before delivery", current.ApprovalHeld)
+}
+
+// keepRegistration gives a new registration what the one it keeps had: its
+// generation, name, owner, state, adapter state, held count and task.
+func keepRegistration(session *model.Session, current model.Session) {
+	session.Generation = current.Generation
+	session.Name, session.NameSource = current.Name, current.NameSource
+	session.Owner = current.Owner
+	session.State = current.State
+	session.AdapterState = current.AdapterState
+	session.ApprovalHeld = current.ApprovalHeld
+	session.Task = current.Task
+}
+
+// earlierProcessGone says whether a chat that starts again may keep the
+// registration of the earlier start: the record is not retired, it is the same
+// profile, and the earlier process is not known to run.
+func earlierProcessGone(s Store, current, next model.Session) bool {
+	if current.Retired || (next.NativeConfigDir != "" && current.NativeConfigDir != next.NativeConfigDir) {
+		return false
+	}
+	return s.sessionLiveness(current) != model.LivenessAlive
 }
 
 // All creation paths share this initialization boundary. Future per-session
