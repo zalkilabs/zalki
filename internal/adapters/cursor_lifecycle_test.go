@@ -90,7 +90,7 @@ func TestCursorReplacementRegistrationFencesARunningListener(t *testing.T) {
 			continue
 		}
 		reported = true
-		if d.ListenerHealth != "legacy_running" || !strings.Contains(d.RecoveryHint, "earlier Zalki build or registration") {
+		if d.ListenerHealth != "legacy_running" || !strings.Contains(d.RecoveryHint, "It cannot receive messages for this session. Then arm one new task") {
 			t.Fatalf("doctor did not say to replace the previous registration's listener: %+v", d)
 		}
 	}
