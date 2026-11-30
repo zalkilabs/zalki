@@ -223,3 +223,71 @@ func TestPruneSaysWhichSessionsWereIdle(t *testing.T) {
 		t.Fatalf("done %q %v", out.String(), err)
 	}
 }
+
+func TestListShowsTheFolderOfEverySessionInOneRule(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	long := "/Volumes/work/" + strings.Repeat("deep/", 12) + "project"
+	fake := &fakeDiagnostics{sessions: []model.Session{
+		{ID: "claude:aaaa", State: model.StateReady, CWD: home},
+		{ID: "codex:bbbb", State: model.StateReady, CWD: home + "/dev/web"},
+		{ID: "cursor:cccc", State: model.StateReady, CWD: "/tmp/work"},
+		{ID: "antigravity:dddd", State: model.StateReady, CWD: long},
+		{ID: "claude:eeee", State: model.StateReady},
+		{ID: "claude:ffff", State: model.StateReady, CWD: "/tmp/x\x1b[31my"},
+	}}
+	cmd, out, _ := portCommand()
+	if err := runList(cmd, fake, false, false); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(lines) != 7 {
+		t.Fatalf("lines = %q", lines)
+	}
+	header := strings.Fields(lines[0])
+	if strings.Join(header, " ") != "SESSION NAME FOLDER STATE TASK" {
+		t.Fatalf("header = %q", lines[0])
+	}
+	column := strings.Index(lines[0], "FOLDER")
+	cell := func(line string) string {
+		end := strings.Index(line[column:], "  ")
+		if end < 0 {
+			return strings.TrimSpace(line[column:])
+		}
+		return line[column : column+end]
+	}
+	cut := cell(lines[4])
+	if len([]rune(cut)) != 40 || !strings.HasPrefix(cut, "…") || !strings.HasSuffix(cut, "/deep/project") {
+		t.Fatalf("a long folder is cut from the left and keeps its end: %q", cut)
+	}
+	for line, want := range map[int]string{1: "~", 2: "~/dev/web", 3: "/tmp/work", 5: "-"} {
+		if got := cell(lines[line]); got != want {
+			t.Fatalf("line %d folder = %q, want %q", line, got, want)
+		}
+	}
+	if strings.Contains(out.String(), "\x1b") || !strings.Contains(lines[6], `"/tmp/x\x1b[31my"`) {
+		t.Fatalf("control text in a folder: %q", lines[6])
+	}
+}
+
+// shortenLeft counts characters, not bytes, and keeps a path of exactly the
+// width whole.
+func TestShortenLeftCountsCharactersAndKeepsTheEnd(t *testing.T) {
+	for _, test := range []struct {
+		name, in, want string
+	}{
+		{"exactly the width", strings.Repeat("a", 40), strings.Repeat("a", 40)},
+		{"one over", "x" + strings.Repeat("a", 40), "…" + strings.Repeat("a", 39)},
+		{"short", "/tmp/work", "/tmp/work"},
+		{"wide characters, exactly the width", strings.Repeat("é", 40), strings.Repeat("é", 40)},
+		{"wide characters, one over", "ü" + strings.Repeat("é", 40), "…" + strings.Repeat("é", 39)},
+		{"wide characters that are 3 bytes each", strings.Repeat("日", 45), "…" + strings.Repeat("日", 39)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := shortenLeft(test.in, listFolderWidth)
+			if got != test.want || len([]rune(got)) > listFolderWidth {
+				t.Errorf("shortenLeft = %q (%d characters), want %q", got, len([]rune(got)), test.want)
+			}
+		})
+	}
+}

@@ -2,9 +2,7 @@ package mcpserver
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/zalkilabs/zalki/internal/bus"
@@ -37,28 +35,13 @@ func localAgents(agents []bus.AgentInfo) []bus.AgentInfo {
 	home, _ := os.UserHomeDir()
 	for i, agent := range agents {
 		agent.UpdatedAt = localTime(agent.UpdatedAt)
-		agent.CWD = shortWorkingDirectory(agent.CWD, home)
+		agent.CWD = bus.ShortFolder(agent.CWD, home)
 		if since, err := time.Parse(time.RFC3339Nano, agent.ApprovalSince); err == nil {
 			agent.ApprovalSince = since.Local().Format(time.RFC3339)
 		}
 		shown[i] = agent
 	}
 	return shown
-}
-
-// shortWorkingDirectory compares the recorded spelling without resolving symlinks.
-func shortWorkingDirectory(cwd, home string) string {
-	if !filepath.IsAbs(home) {
-		return cwd
-	}
-	if cwd == home {
-		return "~"
-	}
-	prefix := strings.TrimRight(home, string(filepath.Separator)) + string(filepath.Separator)
-	if suffix, ok := strings.CutPrefix(cwd, prefix); ok {
-		return "~" + string(filepath.Separator) + suffix
-	}
-	return cwd
 }
 
 // retryAt finds the UTC retry time of a rate limit message: "(at <time>)".
