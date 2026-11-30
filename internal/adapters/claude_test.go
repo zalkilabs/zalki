@@ -153,16 +153,18 @@ func TestClaudeServiceWritesOnceAndPreservesSenderLabel(t *testing.T) {
 }
 
 // Only a compaction keeps the registration of a Claude chat.
-func TestClaudeKeepsTheGenerationOnlyForACompaction(t *testing.T) {
+func TestClaudeKeepsTheRegistrationByTheSourceOfTheStart(t *testing.T) {
 	_, endpoint := listenClaudeSocket(t)
 	adapter := claude.New()
 	id := model.NewUUID()
 	t.Setenv("CLAUDE_CODE_SESSION_ID", id)
 	t.Setenv("CLAUDE_CODE_MESSAGING_SOCKET", endpoint.Path)
-	for source, want := range map[string]bool{"compact": true, "startup": false, "resume": false, "clear": false, "": false, "Compact": false} {
+	for source, want := range map[string][2]bool{
+		"compact": {true, false}, "startup": {false, true}, "resume": {false, true}, "": {false, true}, "clear": {false, false}, "Compact": {false, false},
+	} {
 		registration, err := adapter.RegisterHook(agent.HookInput{SessionID: id, Source: source})
-		if err != nil || registration.PreserveGeneration != want || registration.Endpoint == nil {
-			t.Errorf("source %q: preserve %v (want %v), endpoint %v, error %v", source, registration.PreserveGeneration, want, registration.Endpoint, err)
+		if err != nil || registration.PreserveGeneration != want[0] || registration.PreserveUnlessLive != want[1] || registration.Endpoint == nil {
+			t.Errorf("source %q: preserve %v, unless live %v (want %v), endpoint %v, error %v", source, registration.PreserveGeneration, registration.PreserveUnlessLive, want, registration.Endpoint, err)
 		}
 	}
 }

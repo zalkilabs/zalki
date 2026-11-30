@@ -132,7 +132,7 @@ func normalizeRegistrationEvent(event model.Event) model.Event {
 }
 
 func TestPromptRegistrationConstructorPublicationGuard(t *testing.T) {
-	for file, function := range map[string]string{"session.go": "register", "hook_registration.go": "registerPromptAbsent"} {
+	for file, function := range map[string]string{"session.go": "registerSession", "hook_registration.go": "registerPromptAbsent"} {
 		fn := registrationFunction(t, file, function)
 		constructor, publish := registrationCall(fn, "newRegistration"), registrationCall(fn, "saveSessionFor")
 		if !constructor.IsValid() || !publish.IsValid() || constructor >= publish {

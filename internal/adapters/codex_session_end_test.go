@@ -209,8 +209,8 @@ func TestCodexSessionStartAfterEndKeepsActorID(t *testing.T) {
 	if current.ID != target.ID || current.NativeID != target.NativeID || current.Retired {
 		t.Fatal("CODEX_RESTART_CHANGED_ACTOR_ID")
 	}
-	if current.Generation == target.Generation || newKey == oldKey {
-		t.Fatal("CODEX_RESTART_LOST_REGISTRATION_ROTATION")
+	if current.Generation != target.Generation || newKey == oldKey {
+		t.Fatal("CODEX_RESTART_LOST_CAPABILITY_ROTATION_OR_REGISTRATION")
 	}
 }
 

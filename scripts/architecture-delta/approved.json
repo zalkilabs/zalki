@@ -6042,5 +6042,75 @@
       }
     },
     "reason": "MCP discovery rows show compact agent details. Message receipts and views use delivery state."
+  },
+  {
+    "base_commit": "db9af84568576e7b9604edd51f19363fd95805c2",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.HookRegistration": {
+            "before": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n}",
+            "after": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A client can now say that a chat keeps its registration when the earlier process of the chat is not known to run (a resume, or a start of a chat that Zalki already knows), in addition to the compaction rule. The only change of the public shape is the new field PreserveUnlessLive of the hook registration an adapter returns. No import, os call, receiver or export changes."
+  },
+  {
+    "base_commit": "db9af84568576e7b9604edd51f19363fd95805c2",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.HookRegistration": {
+            "before": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n}",
+            "after": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A client can now say that a chat keeps its registration when the earlier process of the chat is not known to run (a resume, or a start of a chat that Zalki already knows), in addition to the compaction rule. The only change of the public shape is the new field PreserveUnlessLive of the hook registration an adapter returns. No import, os call, receiver or export changes."
   }
 ]

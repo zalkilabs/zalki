@@ -45,8 +45,14 @@ type StartupContext struct {
 
 // HookRegistration is what an adapter reports when a lifecycle hook registers a session.
 type HookRegistration struct {
-	Endpoint           *model.Endpoint
+	Endpoint *model.Endpoint
+	// PreserveGeneration keeps the registration of an existing chat: its
+	// generation, held and unread messages. Core never keeps a retired chat.
 	PreserveGeneration bool
+	// PreserveUnlessLive keeps it as well, but only when the earlier process of
+	// the chat is not known to be running (a resume, or a start of a known chat).
+	// A chat whose liveness is unknown counts as not running.
+	PreserveUnlessLive bool
 }
 
 // HookAdapter normalizes lifecycle hooks and supplies client startup output.

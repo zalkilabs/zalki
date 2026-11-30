@@ -58,7 +58,16 @@ func TestClaudePermissionRequestStillHoldsUntilStop(t *testing.T) {
 	}
 }
 
-func TestCodexTransportHoldNonCompactStartKeepsSettlementPolicy(t *testing.T) {
+// A start of a known thread keeps a message that is held for its permission
+// prompt; a clear, which is a new conversation, still settles it.
+func TestCodexTransportHoldSurvivesAStartOfAKnownThread(t *testing.T) {
+	for source, keep := range map[string]bool{"startup": true, "resume": true, "clear": false} {
+		t.Run(source, func(t *testing.T) { checkCodexHoldAfterStart(t, source, keep) })
+	}
+}
+
+func checkCodexHoldAfterStart(t *testing.T, source string, keep bool) {
+	t.Helper()
 	store, _, _ := codexEndFixture(t, false)
 	sender, key := registerAdapterSession(t, store, "codex")
 	target, _ := registerAdapterSession(t, store, "codex")
@@ -71,10 +80,16 @@ func TestCodexTransportHoldNonCompactStartKeepsSettlementPolicy(t *testing.T) {
 	if err != nil || !msg.IsQueuedForApproval() {
 		t.Fatal("native approval was not held before restart", msg.Held, msg.Status, err)
 	}
-	permissionLifecycleHook(t, &service, target, "SessionStart", "startup")
+	permissionLifecycleHook(t, &service, target, "SessionStart", source)
 	current := adapterTestSession(t, store, target.ID)
 	saved := adapterTestMessage(t, store, msg.ID)
+	if keep {
+		if current.Generation != target.Generation || current.ApprovalHeld != 1 || !saved.Held || saved.Status == model.StatusNotSent || calls != 1 {
+			t.Fatalf("a start of a known thread lost the held message: same_generation=%v count=%d held=%v status=%s calls=%d", current.Generation == target.Generation, current.ApprovalHeld, saved.Held, saved.Status, calls)
+		}
+		return
+	}
 	if current.Generation == target.Generation || current.ApprovalHeld != 0 || saved.Held || saved.Status != model.StatusNotSent || calls != 1 {
-		t.Fatalf("noncompact start settlement policy changed: same_generation=%v count=%d held=%v status=%s calls=%d", current.Generation == target.Generation, current.ApprovalHeld, saved.Held, saved.Status, calls)
+		t.Fatalf("a new conversation kept the held message: same_generation=%v count=%d held=%v status=%s calls=%d", current.Generation == target.Generation, current.ApprovalHeld, saved.Held, saved.Status, calls)
 	}
 }
