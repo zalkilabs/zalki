@@ -26,17 +26,18 @@ type ToolError struct {
 }
 
 // Mutations return receipts; full bodies and routing records live in history.
+// The shared receipt carries identity, acknowledgement and guidance.
+// DeliveryReceipt supplies the delivery state.
 type MessageReceipt struct {
-	ID           string               `json:"id"`
-	Status       model.DeliveryStatus `json:"status"`
-	Acknowledged bool                 `json:"acknowledged"`
-	Note         string               `json:"note,omitempty"`
-	Error        string               `json:"error,omitempty"`
-	Code         model.ErrorCode      `json:"code,omitempty"`
+	ID           string          `json:"id"`
+	Acknowledged bool            `json:"acknowledged"`
+	Note         string          `json:"note,omitempty"`
+	Error        string          `json:"error,omitempty"`
+	Code         model.ErrorCode `json:"code,omitempty"`
 }
 
 func messageReceipt(message model.Message, err error, notes uncertainNotes) (MessageReceipt, error) {
-	receipt := MessageReceipt{ID: message.ID, Status: message.Status, Acknowledged: message.AcknowledgedAt != ""}
+	receipt := MessageReceipt{ID: message.ID, Acknowledged: message.AcknowledgedAt != ""}
 	if message.Receipt != nil {
 		receipt.Error = message.Receipt.Error
 		receipt.Code = message.Receipt.Code
@@ -52,7 +53,6 @@ func messageReceipt(message model.Message, err error, notes uncertainNotes) (Mes
 		return receipt, err
 	}
 	if message.IsQueuedForApproval() {
-		receipt.Status = model.StatusQueuedForApproval
 		receipt.Note = heldNote(message)
 		receipt.Error, receipt.Code = "", ""
 		return receipt, err
@@ -87,32 +87,33 @@ func runtimeWarning(service Bus) *bus.RuntimeStatus {
 	return &status
 }
 
-// MessageView omits journal internals and native transport output.
+// MessageView omits journal internals and raw transport details.
 type MessageView struct {
-	ID             string               `json:"id"`
-	From           string               `json:"from"`
-	FromName       string               `json:"from_name,omitempty"`
-	FromLabel      string               `json:"from_label,omitempty"`
-	Kind           string               `json:"kind,omitempty"`
-	To             string               `json:"to"`
-	Body           string               `json:"body,omitempty"`
-	Preview        string               `json:"preview,omitempty"`
-	BodyOmitted    bool                 `json:"body_omitted,omitempty"`
-	BodyDeferred   bool                 `json:"body_deferred,omitempty"`
-	ReplyTo        string               `json:"reply_to,omitempty"`
-	CreatedAt      string               `json:"created_at"`
-	Status         model.DeliveryStatus `json:"status"`
-	AcknowledgedAt string               `json:"acknowledged_at,omitempty"`
-	Error          string               `json:"error,omitempty"`
-	Code           model.ErrorCode      `json:"code,omitempty"`
+	ID             string          `json:"id"`
+	From           string          `json:"from"`
+	FromName       string          `json:"from_name,omitempty"`
+	FromLabel      string          `json:"from_label,omitempty"`
+	Kind           string          `json:"kind,omitempty"`
+	To             string          `json:"to"`
+	Body           string          `json:"body,omitempty"`
+	Preview        string          `json:"preview,omitempty"`
+	BodyOmitted    bool            `json:"body_omitted,omitempty"`
+	BodyDeferred   bool            `json:"body_deferred,omitempty"`
+	ReplyTo        string          `json:"reply_to,omitempty"`
+	CreatedAt      string          `json:"created_at"`
+	AcknowledgedAt string          `json:"acknowledged_at,omitempty"`
+	Error          string          `json:"error,omitempty"`
+	Code           model.ErrorCode `json:"code,omitempty"`
 }
 
 func messageViews(messages []model.Message, actor string, names map[string]string, notes uncertainNotes) []DeliveryView {
 	views := make([]DeliveryView, 0, len(messages))
 	for _, msg := range messages {
-		view := MessageView{ID: msg.ID, From: msg.From, FromName: msg.FromName, FromLabel: msg.FromLabel, Kind: msg.Kind,
+		view := MessageView{
+			ID: msg.ID, From: msg.From, FromName: msg.FromName, FromLabel: msg.FromLabel, Kind: msg.Kind,
 			To: msg.To, Body: msg.Body, Preview: msg.BodyPreview, BodyDeferred: msg.BodyDeferred, BodyOmitted: msg.BodyOmitted, ReplyTo: msg.ReplyTo,
-			CreatedAt: localTime(msg.CreatedAt), Status: msg.Status, AcknowledgedAt: localTime(msg.AcknowledgedAt)}
+			CreatedAt: localTime(msg.CreatedAt), AcknowledgedAt: localTime(msg.AcknowledgedAt),
+		}
 		if msg.Receipt != nil {
 			view.Error, view.Code = msg.Receipt.Error, msg.Receipt.Code
 		}
@@ -120,7 +121,6 @@ func messageViews(messages []model.Message, actor string, names map[string]strin
 			view.Error = text
 		}
 		if msg.IsQueuedForApproval() {
-			view.Status = model.StatusQueuedForApproval
 			view.Error, view.Code = heldHistoryText(msg), ""
 		}
 		views = append(views, deliveryView(view, msg, actor, names))

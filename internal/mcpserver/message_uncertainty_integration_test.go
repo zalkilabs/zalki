@@ -45,25 +45,25 @@ func checkMCPUncertainFlow(t *testing.T, status model.DeliveryStatus) {
 	}
 	client, ctx := testClient(t, service)
 	args := map[string]any{"actor": from.ID, "capability": key, "to": to.ID, "message_id": uncertaintyID, "body": "private-body-marker"}
-	receipt := uncertaintyCall[MessageReceipt](t, client, ctx, "send_message", args)
-	if receipt.Status != status || receipt.ID != uncertaintyID || !strings.Contains(receipt.Error, "do not resend it without checking.") {
-		t.Fatal("MCP uncertainty guidance/status missing")
+	receipt := uncertaintyCall[DeliveryReceipt](t, client, ctx, "send_message", args)
+	if receipt.State != stateUnknown || receipt.ID != uncertaintyID || !strings.Contains(receipt.Error, "do not resend it without checking.") {
+		t.Fatal("MCP uncertainty guidance/state missing")
 	}
-	repeated := uncertaintyCall[MessageReceipt](t, client, ctx, "send_message", args)
+	repeated := uncertaintyCall[DeliveryReceipt](t, client, ctx, "send_message", args)
 	if calls != 1 || repeated.ID != receipt.ID {
 		t.Fatal("same-ID lookup retried native delivery")
 	}
 	checkMCPUncertainHistory(t, client, ctx, service.Store.Dir(), from.ID, key, to.ID, toKey)
-	ack := uncertaintyCall[MessageReceipt](t, client, ctx, "ack_message", map[string]any{"actor": to.ID, "capability": toKey, "message_id": receipt.ID})
-	if !ack.Acknowledged || ack.Status != status || !strings.HasPrefix(ack.Error, "The receiver ACKed message ") {
+	ack := uncertaintyCall[DeliveryReceipt](t, client, ctx, "ack_message", map[string]any{"actor": to.ID, "capability": toKey, "message_id": receipt.ID})
+	if !ack.Acknowledged || ack.State != stateRead || !strings.HasPrefix(ack.Error, "The receiver ACKed message ") {
 		t.Fatal("MCP ACK lost independent uncertain outcome")
 	}
 	page := uncertaintyCall[MessagePage](t, client, ctx, "list_messages", map[string]any{"actor": from.ID, "capability": key, "message_id": receipt.ID})
 	if len(page.Messages) != 1 || strings.Contains(page.Messages[0].Error, "since") || !strings.HasPrefix(page.Messages[0].Error, "The receiver ACKed message ") {
 		t.Fatal("ACKed history still asks for ACK")
 	}
-	reply := uncertaintyCall[MessageReceipt](t, client, ctx, "reply_message", map[string]any{"actor": to.ID, "capability": toKey, "message_id": receipt.ID, "body": "reply"})
-	if reply.Status != status || !strings.Contains(reply.Error, "do not resend it without checking.") {
+	reply := uncertaintyCall[DeliveryReceipt](t, client, ctx, "reply_message", map[string]any{"actor": to.ID, "capability": toKey, "message_id": receipt.ID, "body": "reply"})
+	if reply.State != stateUnknown || !strings.Contains(reply.Error, "do not resend it without checking.") {
 		t.Fatal("reply uncertainty guidance missing")
 	}
 }
@@ -88,7 +88,7 @@ func checkMCPUncertainHistory(t *testing.T, client *mcp.ClientSession, ctx conte
 		if strings.Contains(string(raw), "private-native-marker") {
 			t.Fatal("MCP exposed raw native diagnostic")
 		}
-		if args["actor"] == to && !strings.Contains(page.Messages[0].Error, "Sending another copy may duplicate it.") {
+		if args["actor"] == to && (!strings.Contains(page.Messages[0].Error, "Sending another copy may duplicate it.") || strings.Contains(page.Messages[0].Error, "ask the receiver")) {
 			t.Fatal("receiver guidance lost unconfirmed/duplication warning")
 		}
 	}

@@ -5956,5 +5956,91 @@
       }
     },
     "reason": "The lists now leave out old idle sessions of unknown owner and say how many (zalki list, list_agents), and zalki prune can retire them on request. New in internal/bus: HideIdleRows and HideIdleSessions on SessionLimits, the DefaultHideIdleAfter constant, Store.PruneIdle (PruneRetired now calls it), and the idle window of the session limits. New in internal/model: IdleRetirementReason. The list_agents output gets the hidden_idle count and its input include_idle. No import or os call changes."
+  },
+  {
+    "base_commit": "0743679fcb3605227ca3aaa57a5eb665a2b545c9",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tDelivery\tmodel.DeliveryTiming\t`json:\"delivery\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tExperimental\tbool\t\t\t`json:\"experimental,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"approval_held,omitempty\"`\n}",
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n}"
+          },
+          "type:internal/mcpserver.MessageReceipt": {
+            "before": "MessageReceipt struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tStatus\t\tmodel.DeliveryStatus\t`json:\"status\"`\n\tAcknowledged\tbool\t\t\t`json:\"acknowledged\"`\n\tNote\t\tstring\t\t\t`json:\"note,omitempty\"`\n\tError\t\tstring\t\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t\t`json:\"code,omitempty\"`\n}",
+            "after": "MessageReceipt struct {\n\tID\t\tstring\t\t`json:\"id\"`\n\tAcknowledged\tbool\t\t`json:\"acknowledged\"`\n\tNote\t\tstring\t\t`json:\"note,omitempty\"`\n\tError\t\tstring\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t`json:\"code,omitempty\"`\n}"
+          },
+          "type:internal/mcpserver.MessageView": {
+            "before": "MessageView struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tFrom\t\tstring\t\t\t`json:\"from\"`\n\tFromName\tstring\t\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\tstring\t\t\t`json:\"from_label,omitempty\"`\n\tKind\t\tstring\t\t\t`json:\"kind,omitempty\"`\n\tTo\t\tstring\t\t\t`json:\"to\"`\n\tBody\t\tstring\t\t\t`json:\"body,omitempty\"`\n\tPreview\t\tstring\t\t\t`json:\"preview,omitempty\"`\n\tBodyOmitted\tbool\t\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\tbool\t\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\tstring\t\t\t`json:\"reply_to,omitempty\"`\n\tCreatedAt\tstring\t\t\t`json:\"created_at\"`\n\tStatus\t\tmodel.DeliveryStatus\t`json:\"status\"`\n\tAcknowledgedAt\tstring\t\t\t`json:\"acknowledged_at,omitempty\"`\n\tError\t\tstring\t\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t\t`json:\"code,omitempty\"`\n}",
+            "after": "MessageView struct {\n\tID\t\tstring\t\t`json:\"id\"`\n\tFrom\t\tstring\t\t`json:\"from\"`\n\tFromName\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\tstring\t\t`json:\"from_label,omitempty\"`\n\tKind\t\tstring\t\t`json:\"kind,omitempty\"`\n\tTo\t\tstring\t\t`json:\"to\"`\n\tBody\t\tstring\t\t`json:\"body,omitempty\"`\n\tPreview\t\tstring\t\t`json:\"preview,omitempty\"`\n\tBodyOmitted\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tCreatedAt\tstring\t\t`json:\"created_at\"`\n\tAcknowledgedAt\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tError\t\tstring\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t`json:\"code,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "MCP discovery rows show compact agent details. Message receipts and views use delivery state."
+  },
+  {
+    "base_commit": "0743679fcb3605227ca3aaa57a5eb665a2b545c9",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tDelivery\tmodel.DeliveryTiming\t`json:\"delivery\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tExperimental\tbool\t\t\t`json:\"experimental,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"approval_held,omitempty\"`\n}",
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n}"
+          },
+          "type:internal/mcpserver.MessageReceipt": {
+            "before": "MessageReceipt struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tStatus\t\tmodel.DeliveryStatus\t`json:\"status\"`\n\tAcknowledged\tbool\t\t\t`json:\"acknowledged\"`\n\tNote\t\tstring\t\t\t`json:\"note,omitempty\"`\n\tError\t\tstring\t\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t\t`json:\"code,omitempty\"`\n}",
+            "after": "MessageReceipt struct {\n\tID\t\tstring\t\t`json:\"id\"`\n\tAcknowledged\tbool\t\t`json:\"acknowledged\"`\n\tNote\t\tstring\t\t`json:\"note,omitempty\"`\n\tError\t\tstring\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t`json:\"code,omitempty\"`\n}"
+          },
+          "type:internal/mcpserver.MessageView": {
+            "before": "MessageView struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tFrom\t\tstring\t\t\t`json:\"from\"`\n\tFromName\tstring\t\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\tstring\t\t\t`json:\"from_label,omitempty\"`\n\tKind\t\tstring\t\t\t`json:\"kind,omitempty\"`\n\tTo\t\tstring\t\t\t`json:\"to\"`\n\tBody\t\tstring\t\t\t`json:\"body,omitempty\"`\n\tPreview\t\tstring\t\t\t`json:\"preview,omitempty\"`\n\tBodyOmitted\tbool\t\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\tbool\t\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\tstring\t\t\t`json:\"reply_to,omitempty\"`\n\tCreatedAt\tstring\t\t\t`json:\"created_at\"`\n\tStatus\t\tmodel.DeliveryStatus\t`json:\"status\"`\n\tAcknowledgedAt\tstring\t\t\t`json:\"acknowledged_at,omitempty\"`\n\tError\t\tstring\t\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t\t`json:\"code,omitempty\"`\n}",
+            "after": "MessageView struct {\n\tID\t\tstring\t\t`json:\"id\"`\n\tFrom\t\tstring\t\t`json:\"from\"`\n\tFromName\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\tstring\t\t`json:\"from_label,omitempty\"`\n\tKind\t\tstring\t\t`json:\"kind,omitempty\"`\n\tTo\t\tstring\t\t`json:\"to\"`\n\tBody\t\tstring\t\t`json:\"body,omitempty\"`\n\tPreview\t\tstring\t\t`json:\"preview,omitempty\"`\n\tBodyOmitted\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tCreatedAt\tstring\t\t`json:\"created_at\"`\n\tAcknowledgedAt\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tError\t\tstring\t\t`json:\"error,omitempty\"`\n\tCode\t\tmodel.ErrorCode\t`json:\"code,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "MCP discovery rows show compact agent details. Message receipts and views use delivery state."
   }
 ]

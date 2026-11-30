@@ -27,7 +27,7 @@ func TestUncertainReceiptGuidance(t *testing.T) {
 			if err != nil || receipt.Error != want {
 				t.Fatalf("%s guidance missing: %+v %v", status, receipt, err)
 			}
-			if receipt.ID != msg.ID || receipt.Status != status || receipt.Code != msg.Receipt.Code || receipt.Note != "" || receipt.Acknowledged {
+			if receipt.ID != msg.ID || receipt.Code != msg.Receipt.Code || receipt.Note != "" || receipt.Acknowledged {
 				t.Fatal("uncertain status or original ID changed")
 			}
 			msg.AcknowledgedAt = "2026-11-13T23:00:00Z"
@@ -49,8 +49,8 @@ func TestUncertainMessageHistoryGuidance(t *testing.T) {
 			t.Fatal("receiver guidance lost unconfirmed/duplication warning", receiver.Error)
 		}
 		receipt, _ := messageReceipt(msg, nil, codexNotes)
-		if sender.Error != receipt.Error || receiver.Status != status || receiver.Code != msg.Receipt.Code {
-			t.Fatal("uncertain history changed identity/status/code or sender copy")
+		if sender.Error != receipt.Error || sender.State != stateUnknown || receiver.Code != msg.Receipt.Code {
+			t.Fatal("uncertain history changed state, code or sender copy")
 		}
 		msg.AcknowledgedAt = "2026-11-13T23:00:00Z"
 		acknowledged := messageViews([]model.Message{msg}, msg.To, nil, codexNotes)[0]
@@ -92,7 +92,7 @@ func checkUncertainTime(t *testing.T, status model.DeliveryStatus, at string) {
 		t.Fatal("validated receipt.at formatting changed", view.Error)
 	}
 	receiver := messageViews([]model.Message{msg}, msg.To, nil, codexNotes)[0]
-	if !strings.HasSuffix(receiver.Error, "\n\n"+want) || !strings.Contains(receiver.Error, "Sending another copy may duplicate it.") {
+	if !strings.HasSuffix(receiver.Error, "\n\nDelivery unconfirmed since "+shown+".") || !strings.Contains(receiver.Error, "Sending another copy may duplicate it.") {
 		t.Fatal("receiver time displaced receiver guidance")
 	}
 	msg.AcknowledgedAt = "2026-11-14T00:00:00Z"

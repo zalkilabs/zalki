@@ -53,8 +53,8 @@ func TestHeldReceiptAndViewNameTheWait(t *testing.T) {
 		t.Fatalf("receipt note = %q, %v", receipt.Note, err)
 	}
 	view := messageViews([]model.Message{msg}, "", nil, codexNotes)[0]
-	if view.Error != "Waiting for the target's permission prompt since 2026-11-21T00:51:12+02:00 (16 h 3 min)." || view.Status != model.StatusQueuedForApproval {
-		t.Fatalf("view error = %q, status %s", view.Error, view.Status)
+	if view.Error != "Waiting for the target's permission prompt since 2026-11-21T00:51:12+02:00 (16 h 3 min)." || view.State != stateQueued {
+		t.Fatalf("view error = %q, state %s", view.Error, view.State)
 	}
 }
 

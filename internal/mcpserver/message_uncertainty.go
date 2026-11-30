@@ -34,11 +34,11 @@ func uncertaintyText(msg model.Message, actor string, history bool, notes uncert
 	if !history || msg.Receipt == nil || !validUncertaintyTime(msg.Receipt.At) {
 		return text
 	}
-	since := fmt.Sprintf(uncertainSinceText, localTime(msg.Receipt.At), msg.ID)
+	since := localTime(msg.Receipt.At)
 	if actor == msg.To {
-		return text + "\n\n" + since
+		return text + "\n\nDelivery unconfirmed since " + since + "."
 	}
-	return since
+	return fmt.Sprintf(uncertainSinceText, since, msg.ID)
 }
 
 // uncertainSentences says whether msg is an unconfirmed delivery to a client with

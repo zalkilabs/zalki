@@ -13,19 +13,17 @@ type AgentInfo struct {
 	Name string `json:"name,omitempty"`
 	Self bool   `json:"self,omitempty"`
 	// Task is the agent's own unverified claim. Empty claims are omitted.
-	Task         string               `json:"task,omitempty"`
-	CWD          string               `json:"cwd"`
-	State        model.SessionState   `json:"state,omitempty"`
-	Liveness     model.Liveness       `json:"liveness,omitempty"`
-	UpdatedAt    string               `json:"updated_at"`
-	Delivery     model.DeliveryTiming `json:"delivery"`
-	IdleWake     *bool                `json:"idle_wake,omitempty"`
-	Experimental bool                 `json:"experimental,omitempty"`
+	Task      string             `json:"task,omitempty"`
+	CWD       string             `json:"cwd"`
+	State     model.SessionState `json:"state,omitempty"`
+	Liveness  model.Liveness     `json:"liveness,omitempty"`
+	UpdatedAt string             `json:"updated_at"`
+	IdleWake  *bool              `json:"idle_wake,omitempty"`
 	// ApprovalSince is when the oldest message held for this session's permission
 	// prompt started to wait. It is set only while a message is held.
 	ApprovalSince string `json:"approval_since,omitempty"`
 	// ApprovalHeld is how many messages wait for that prompt. It is set with ApprovalSince.
-	ApprovalHeld int `json:"approval_held,omitempty"`
+	ApprovalHeld int `json:"-"`
 }
 
 func (s Store) Discover() ([]AgentInfo, error) {
@@ -66,8 +64,7 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 	info := make([]AgentInfo, 0, len(sessions))
 	for _, v := range sessions {
 		row := AgentInfo{ID: v.ID, Name: v.Name, Self: v.ID == actor, Task: v.Task, CWD: v.CWD, State: v.State,
-			Liveness: v.Liveness, UpdatedAt: v.UpdatedAt,
-			Delivery: v.Receive.BusyDelivery, Experimental: v.Receive.Experimental}
+			Liveness: v.Liveness, UpdatedAt: v.UpdatedAt}
 		row = withApprovalView(row, v, approvalSince[v.ID])
 		if row.State == model.StateReady {
 			row.State = ""
@@ -78,10 +75,8 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 		if updated, err := time.Parse(time.RFC3339Nano, row.UpdatedAt); err == nil {
 			row.UpdatedAt = updated.UTC().Format(time.RFC3339)
 		}
-		// Built-ins wake idle sessions except when delivery requires a hook.
-		// An explicit override preserves other combinations for external adapters.
-		if v.Receive.IdleWake != (row.Delivery != model.DeliveryNextHook) {
-			idleWake := v.Receive.IdleWake
+		if !v.Receive.IdleWake {
+			idleWake := false
 			row.IdleWake = &idleWake
 		}
 		info = append(info, row)

@@ -226,7 +226,7 @@ func TestObserverNoticesAProcessExitEventWithoutAnySweep(t *testing.T) {
 	setOwner(t, service.Store, target.ID, &deadOwner)
 	fake.events <- procwatch.Event{Kind: procwatch.ProcessExited, Process: procwatch.Identity{PID: setLive.PID, Start: setLive.Start}}
 	waitFor(t, "ended notice", func() bool { return counter.count() == 1 })
-	if body := counter.first(); body == "" || !strings.Contains(body, ") ended the session at ") {
+	if body := counter.first(); body == "" || !strings.Contains(body, ") ended the session") {
 		t.Fatalf("notice body: %q", body)
 	}
 	if _, err := os.Stat(mustWatchPath(t, service.Store, watcher.ID, target.ID)); !os.IsNotExist(err) {

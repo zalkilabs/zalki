@@ -26,7 +26,7 @@ func (timeBus) ReadMessages(bus.MessageQuery) (bus.MessageBatch, error) {
 }
 
 func (timeBus) Watch(_, _, to string) (bus.WatchResult, error) {
-	return bus.WatchResult{Status: "armed", To: to, At: "2026-11-22T17:35:23Z", ExpiresAt: "2026-11-23T05:35:23Z"}, nil
+	return bus.WatchResult{Status: "watching", To: to, At: "2026-11-22T17:35:23Z", ExpiresAt: "2026-11-23T05:35:23Z"}, nil
 }
 
 func TestMCPOutputShowsLocalTimeWithOffset(t *testing.T) {
@@ -60,6 +60,7 @@ func TestMCPOutputShowsLocalTimeWithOffset(t *testing.T) {
 	encodedWatch, _ := json.Marshal(watch.StructuredContent)
 	var watched struct {
 		Data struct {
+			Status    string `json:"status"`
 			At        string `json:"at"`
 			ExpiresAt string `json:"expires_at"`
 		} `json:"data"`
@@ -67,7 +68,13 @@ func TestMCPOutputShowsLocalTimeWithOffset(t *testing.T) {
 	if err := json.Unmarshal(encodedWatch, &watched); err != nil || watched.Data.At != "2026-11-22T19:35:23+02:00" || watched.Data.ExpiresAt != "2026-11-23T07:35:23+02:00" {
 		t.Fatalf("watch_agent times = %+v %v", watched.Data, err)
 	}
+	if watched.Data.Status != "watching" {
+		t.Fatalf("watch_agent status = %q", watched.Data.Status)
+	}
 	page := call("list_messages")["data"].(map[string]any)["messages"].([]any)[0].(map[string]any)
+	if _, hasStatus := page["status"]; hasStatus {
+		t.Fatal("inbox exposed raw status")
+	}
 	if page["created_at"] != "2026-11-22T19:35:23.123456789+02:00" || page["acknowledged_at"] != "2026-11-22T19:40:00+02:00" {
 		t.Fatalf("list_messages times = %v, %v", page["created_at"], page["acknowledged_at"])
 	}

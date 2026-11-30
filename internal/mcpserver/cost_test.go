@@ -141,7 +141,8 @@ func TestCollaborationCost(t *testing.T) {
 	// updated_at may be idle (+41 bytes).
 	// 12491 adds the optional include_idle input and the optional hidden_idle count
 	// to list_agents, and one sentence in its description (+157 bytes).
-	if metrics.SchemaBytes > 12491 {
+	// 12170 omits raw transport status and trims the discovery rows and description.
+	if metrics.SchemaBytes > 12170 {
 		t.Fatalf("tool schemas exceeded budget: %d bytes", metrics.SchemaBytes)
 	}
 	encoded, _ := json.Marshal(metrics)
@@ -203,7 +204,8 @@ func TestCollaborationCost(t *testing.T) {
 		}
 		// Includes the data envelope and activity timestamps. Transport details
 		// belong in diagnostics, not in every discovery row or its schema.
-		if len(response) > 150*len(output.Data)+discoveryQueueOffBytes(t, output.Data) {
+		checkDefaultOffWakeRows(t, output.Data)
+		if len(response) > 150*len(output.Data) {
 			t.Fatalf("discovery exceeded 150 bytes/agent: %d bytes for %d agents", len(response), len(output.Data))
 		}
 		// SDK/spec compatibility mirrors the JSON into text. Report the full
@@ -224,15 +226,14 @@ func TestCollaborationCost(t *testing.T) {
 			t.Fatal("authenticated discovery cost call failed", err)
 		}
 		markedResponse, _ := json.Marshal(marked.StructuredContent)
-		if len(markedResponse)-len(response) != len(`,"self":true`) || len(markedResponse) > 150*len(output.Data)+discoveryQueueOffBytes(t, output.Data) {
+		if len(markedResponse)-len(response) != len(`,"self":true`) || len(markedResponse) > 150*len(output.Data) {
 			t.Fatal("self marking added more than one compact marker")
 		}
 		t.Logf("authenticated_discovery: response_bytes=%d delta=%d bytes_per_agent=%.1f", len(markedResponse), len(markedResponse)-len(response), float64(len(markedResponse))/float64(len(output.Data)))
 	})
 }
 
-// Only the three required default-off wake overrides extend the prior budget.
-func discoveryQueueOffBytes(t *testing.T, agents []bus.AgentInfo) int {
+func checkDefaultOffWakeRows(t *testing.T, agents []bus.AgentInfo) {
 	t.Helper()
 	codex := 0
 	for _, agent := range agents {
@@ -247,5 +248,4 @@ func discoveryQueueOffBytes(t *testing.T, agents []bus.AgentInfo) int {
 	if codex != 3 {
 		t.Fatal("discovery fixture lost its three Codex sessions")
 	}
-	return codex * len(`,"idle_wake":false`)
 }

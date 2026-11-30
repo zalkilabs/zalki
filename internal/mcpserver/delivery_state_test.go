@@ -272,7 +272,7 @@ func TestInstructionsExplainTheStatesAndAckMessage(t *testing.T) {
 // exactly the keys of a compact receipt: the stored receipt, the state, the
 // receiver and the parent acknowledgement.
 func isQueuedReplyReceipt(data map[string]any, receiver string) bool {
-	return len(data) == 7 && data["state"] == string(stateQueued) && data["parent_acknowledged"] == true && data["to"] == receiver
+	return len(data) == 6 && data["state"] == string(stateQueued) && data["parent_acknowledged"] == true && data["to"] == receiver
 }
 
 // The five state words are part of the tool results and their schema: a
