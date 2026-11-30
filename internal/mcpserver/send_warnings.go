@@ -92,8 +92,11 @@ func sameNameWarning(rows []bus.AgentInfo, target bus.AgentInfo) string {
 // after an interrupted turn or an API error. It says what happens either way.
 func staleBusyNote(row bus.AgentInfo, age time.Duration) string {
 	then := "it reads the message at its next prompt"
-	if row.IdleWake != nil && *row.IdleWake {
+	// Discovery omits the field for sessions that can wake while idle.
+	if row.IdleWake == nil || *row.IdleWake {
 		then = "its client starts a new turn with the message"
 	}
-	return fmt.Sprintf("%s shows busy, but has had no activity since %s (%s), so it may be idle. If it is idle, %s.", rowLabel(row), localTime(row.UpdatedAt), waitingAge(age), then)
+	return fmt.Sprintf("%s shows busy, but has had no activity since %s (%s), so it may be idle. "+
+		"If it is idle, %s. If it is in a long tool call, it gets the message at its next step.",
+		rowLabel(row), localTime(row.UpdatedAt), waitingAge(age), then)
 }
