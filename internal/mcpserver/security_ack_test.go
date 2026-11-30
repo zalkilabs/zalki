@@ -53,8 +53,8 @@ func TestMCPAckUniformPrivateRefusal(t *testing.T) {
 		} else if !reflect.DeepEqual(baseline, projection) {
 			t.Fatalf("unknown vs private ACK leak: %s", raw)
 		}
-		var out Output[MessageReceipt]
-		if err := json.Unmarshal(raw, &out); err != nil || out.Data.ID != "" || out.Data.Status != "" || out.Data.Acknowledged {
+		var out Output[DeliveryReceipt]
+		if err := json.Unmarshal(raw, &out); err != nil || out.Data.ID != "" || out.Data.State != "" || out.Data.Acknowledged {
 			t.Fatal("ACK exposed unauthorized receipt", err)
 		}
 	}
@@ -74,8 +74,8 @@ func TestMCPCodexQueueOffReceiptIsUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out Output[MessageReceipt]
-	if err := json.Unmarshal(raw, &out); err != nil || out.Data.Status != model.StatusNotSent || out.Data.Acknowledged || out.Data.Code != model.CodeUnavailable || !strings.Contains(out.Data.Error, "Agents must not change this setting.") || strings.Contains(string(raw), "PRIVATE QUEUE BODY") {
+	var out Output[DeliveryReceipt]
+	if err := json.Unmarshal(raw, &out); err != nil || out.Data.State != stateFailed || out.Data.Acknowledged || out.Data.Code != model.CodeUnavailable || !strings.Contains(out.Data.Error, "Agents must not change this setting.") || strings.Contains(string(raw), "PRIVATE QUEUE BODY") {
 		t.Fatalf("default-off MCP receipt: %s %v", raw, err)
 	}
 }

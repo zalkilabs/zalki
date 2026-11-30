@@ -199,13 +199,13 @@ func statusLine(text string) string {
 	return text[:cut] + ellipsis
 }
 
-func completionBody(subject model.Session, event, at, line string) string {
+func completionBody(subject model.Session, event, line string) string {
 	name := model.QuoteDisplayName(subject.Name)
 	verb := "finished a turn"
 	if event == "ended" {
 		verb = "ended the session"
 	}
-	body := fmt.Sprintf("Zalki notice: %s (%s) %s at %s", name, subject.ID, verb, at)
+	body := fmt.Sprintf("Zalki notice: %s (%s) %s", name, subject.ID, verb)
 	if line != "" {
 		body += "\n" + line
 	}
@@ -230,7 +230,7 @@ func (s *Service) notifyWatches(ctx context.Context, actor string, event agent.H
 	if err != nil {
 		return err
 	}
-	body := completionBody(subject, kind, model.Timestamp(), statusLine(event.LastAssistantMessage))
+	body := completionBody(subject, kind, statusLine(event.LastAssistantMessage))
 	var first error
 	for _, watch := range watches {
 		if _, err := s.deliverCompletion(ctx, watch.Watcher, subject, body); err != nil && first == nil {
@@ -326,7 +326,7 @@ func (s *Service) NoticeExitedSessions(ctx context.Context) error {
 // returns the first delivery failure.
 func (s *Service) deliverEnded(ctx context.Context, subject model.Session, watches []Watch) error {
 	var first error
-	body := completionBody(subject, "ended", model.Timestamp(), "")
+	body := completionBody(subject, "ended", "")
 	for _, watch := range watches {
 		message, err := s.deliverCompletion(ctx, watch.Watcher, subject, body)
 		if err == nil && message.Receipt != nil && message.Receipt.Error != "" && !message.IsQueuedForApproval() {

@@ -33,7 +33,7 @@ func TestMCPPluginInboxStoredReceiptAndPrivateErrors(t *testing.T) {
 	if err = json.Unmarshal(raw, &receipt); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(receipt.Data, MessageReceipt{ID: id, Status: model.StatusSubmitted, Note: "Stored, not delivered; owner reading is a later command. Not acknowledged."}) || strings.Contains(string(raw), body) || strings.Contains(string(raw), key) {
+	if !reflect.DeepEqual(receipt.Data, MessageReceipt{ID: id, Note: "Stored, not delivered; owner reading is a later command. Not acknowledged."}) || strings.Contains(string(raw), body) || strings.Contains(string(raw), key) {
 		t.Fatal("stored-only receipt leaked body or promised delivery")
 	}
 	result, err = client.CallTool(ctx, &mcp.CallToolParams{Name: "list_messages", Arguments: map[string]any{"actor": author.ID, "capability": key, "message_id": id, "include_body": true}})
@@ -74,7 +74,7 @@ func checkInboxMCPFailure(t *testing.T, client *mcp.ClientSession, ctx context.C
 	if name == "ack_message" {
 		var out Output[MessageReceipt]
 		data, _ := json.Marshal(result.StructuredContent)
-		if err = json.Unmarshal(data, &out); err != nil || out.Data.ID != "" || out.Data.Status != "" || out.Data.Acknowledged {
+		if err = json.Unmarshal(data, &out); err != nil || out.Data.ID != "" || out.Data.Acknowledged {
 			t.Fatal("failed plugin ACK exposed message metadata")
 		}
 	}

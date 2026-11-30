@@ -23,9 +23,9 @@ check them (a note), trust them as described in
 ## Claude Code delivery
 
 Zalki delivers to Claude Code through its local socket, an internal Claude Code
-interface. The receipt status `transport_written` proves a local write, not that
-the agent read the message. If delivery stops after a Claude Code update, run
-`zalki doctor` and report an issue.
+interface. A local write appears as `delivered` in MCP receipts and sent history,
+and as `transport_written` in CLI JSON. Acknowledgement confirms receipt. If
+delivery stops after a Claude Code update, run `zalki doctor` and report an issue.
 
 ## Retired sessions and prune
 

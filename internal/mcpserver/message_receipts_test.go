@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -26,7 +27,7 @@ func TestMCPGeneratedSendIDReplyCorrelationAndSentReceipts(t *testing.T) {
 		return model.NewReceipt(model.StatusSubmitted)
 	}
 	client, ctx := testClient(t, service)
-	call := func(name string, args map[string]any, out any) {
+	call := func(name string, args map[string]any, out any) []byte {
 		t.Helper()
 		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || result.IsError {
@@ -36,6 +37,7 @@ func TestMCPGeneratedSendIDReplyCorrelationAndSentReceipts(t *testing.T) {
 		if err := json.Unmarshal(encoded, out); err != nil {
 			t.Fatal(err)
 		}
+		return encoded
 	}
 	args := map[string]any{"actor": from.ID, "capability": key, "to": to.ID, "body": "review"}
 	var first Output[MessageReceipt]
@@ -61,9 +63,10 @@ func TestMCPGeneratedSendIDReplyCorrelationAndSentReceipts(t *testing.T) {
 		t.Fatal("reply retry lost its deterministic identity")
 	}
 	var sent Output[MessagePage]
-	call("list_messages", map[string]any{"actor": from.ID, "capability": key, "sent": true}, &sent)
-	if len(sent.Data.Messages) != 1 || sent.Data.Messages[0].ID != first.Data.ID || sent.Data.Messages[0].AcknowledgedAt == "" || sent.Data.Messages[0].Status != model.StatusSubmitted || !sent.Data.Messages[0].BodyOmitted {
-		t.Fatal("sent receipts lost direction/status/ack or repeated the body")
+	history := call("list_messages", map[string]any{"actor": from.ID, "capability": key, "sent": true}, &sent)
+	assertNoRawHistoryStatus(t, history)
+	if len(sent.Data.Messages) != 1 || sent.Data.Messages[0].ID != first.Data.ID || sent.Data.Messages[0].AcknowledgedAt == "" || sent.Data.Messages[0].State != stateRead || !sent.Data.Messages[0].BodyOmitted {
+		t.Fatal("sent history lost direction/state/ack or repeated the body")
 	}
 	call("list_messages", map[string]any{"actor": from.ID, "capability": key, "sent": true, "to": to.ID, "preview": true}, &sent)
 	if len(sent.Data.Messages) != 1 || sent.Data.Messages[0].Preview != "review" || sent.Data.Messages[0].Body != "" || !sent.Data.Messages[0].BodyOmitted {
@@ -72,6 +75,13 @@ func TestMCPGeneratedSendIDReplyCorrelationAndSentReceipts(t *testing.T) {
 	call("list_messages", map[string]any{"actor": from.ID, "capability": key, "sent": true, "to": from.ID, "preview": true}, &sent)
 	if len(sent.Data.Messages) != 0 {
 		t.Fatal("MCP recipient filter returned another recipient")
+	}
+}
+
+func assertNoRawHistoryStatus(t *testing.T, history []byte) {
+	t.Helper()
+	if bytes.Contains(history, []byte(`"status"`)) {
+		t.Fatalf("sent history exposed raw status: %s", history)
 	}
 }
 

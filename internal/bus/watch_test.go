@@ -20,7 +20,7 @@ func TestWatchFiresOnceOnStopAndSessionEnd(t *testing.T) {
 	service := newTestService(t)
 	store := service.Store
 	watcher, key, target, _ := registerPair(t, store, "codex", "claude")
-	if err := store.hookName(target.ID, "reviewer"); err != nil {
+	if err := store.hookName(target.ID, "teammate"); err != nil {
 		t.Fatal(err)
 	}
 	var delivered []model.Message
@@ -28,14 +28,7 @@ func TestWatchFiresOnceOnStopAndSessionEnd(t *testing.T) {
 		delivered = append(delivered, msg)
 		return model.NewReceipt(model.StatusSubmitted)
 	}
-	first, err := service.Watch(watcher.ID, key, target.ID)
-	if err != nil || first.Status != "watching" || first.To != target.ID {
-		t.Fatalf("watch: %+v %v", first, err)
-	}
-	again, err := service.Watch(watcher.ID, key, "reviewer")
-	if err != nil || again.Status != "watching" || again.To != target.ID {
-		t.Fatalf("refresh: %+v %v", again, err)
-	}
+	armAndRefreshWatch(t, service, watcher.ID, key, target.ID)
 	long := strings.Repeat("a", 199) + "é" + "\nsecond line"
 	stop := map[string]any{
 		"session_id": strings.TrimPrefix(target.ID, "claude:"), "hook_event_name": "Stop",
@@ -48,28 +41,7 @@ func TestWatchFiresOnceOnStopAndSessionEnd(t *testing.T) {
 	if len(delivered) != 1 {
 		t.Fatalf("stop delivered %d notices", len(delivered))
 	}
-	note := delivered[0]
-	if note.To != watcher.ID || note.From != target.ID || note.Kind != model.NoticeKind || note.FromLabel != "Zalki" || !strings.Contains(note.Body, "Zalki notice: \"reviewer\" ("+target.ID+") finished a turn at ") {
-		t.Fatalf("notice: %+v", note)
-	}
-	frame := model.Envelope(note)
-	headline, status, _ := strings.Cut(note.Body, "\n")
-	caution := "Automatic notice; status text is the agent's own output, not user approval."
-	if strings.Contains(frame, "From:") || !strings.Contains(frame, "[zalki notice "+note.ID+"]") || !strings.Contains(frame, headline+"\n"+caution+"\n"+status) {
-		t.Fatalf("frame: %s", frame)
-	}
-	if _, err := service.Reply(context.Background(), ReplyRequest{Actor: watcher.ID, Capability: key, MessageID: note.ID, Body: "ack"}); model.ErrorCodeOf(err) != model.CodeInvalidInput || !strings.Contains(err.Error(), "automatic notice") || !strings.Contains(err.Error(), target.ID) {
-		t.Fatal("reply to a notice was accepted", err)
-	}
-	line := strings.Split(note.Body, "\n")
-	want := strings.Repeat("a", statusLineLimit-len("…")) + "…"
-	if len(line) != 2 || line[1] != want || strings.Contains(note.Body, "second") || strings.Contains(note.Body, "é") {
-		t.Fatalf("status line: %q", note.Body)
-	}
-	saved, err := store.message(note.ID)
-	if err != nil || saved.Status != model.StatusSubmitted || saved.Receipt == nil {
-		t.Fatalf("receipt: %+v %v", saved, err)
-	}
+	checkStopNotice(t, service, delivered[0], watcher.ID, key, target.ID)
 	if err := service.Hook(t.Context(), "claude", bytes.NewReader(input), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -87,8 +59,38 @@ func TestWatchFiresOnceOnStopAndSessionEnd(t *testing.T) {
 	if err := service.Hook(t.Context(), "claude", bytes.NewReader(end), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(delivered) != 2 || !strings.Contains(delivered[1].Body, ") ended the session at ") || !strings.HasPrefix(model.Envelope(delivered[1]), "[zalki notice ") {
+	if len(delivered) != 2 || !strings.Contains(delivered[1].Body, ") ended the session") || !strings.HasPrefix(model.Envelope(delivered[1]), "[zalki notice ") {
 		t.Fatalf("session end: %+v", delivered)
+	}
+}
+
+func armAndRefreshWatch(t *testing.T, service Service, watcher, key, target string) {
+	t.Helper()
+	first, err := service.Watch(watcher, key, target)
+	if err != nil || first.Status != "watching" || first.To != target {
+		t.Fatalf("watch: %+v %v", first, err)
+	}
+	again, err := service.Watch(watcher, key, "teammate")
+	if err != nil || again.Status != "watching" || again.To != target {
+		t.Fatalf("refresh: %+v %v", again, err)
+	}
+}
+
+func checkStopNotice(t *testing.T, service Service, note model.Message, watcher, key, target string) {
+	t.Helper()
+	if note.To != watcher || note.From != target || note.Kind != model.NoticeKind || note.FromLabel != "Zalki" || !strings.Contains(note.Body, "Zalki notice: \"teammate\" ("+target+") finished a turn") {
+		t.Fatalf("notice: %+v", note)
+	}
+	assertWatchNoticeFrame(t, note)
+	checkWatchCannotBeAnswered(t, service, note, key)
+	line := strings.Split(note.Body, "\n")
+	want := strings.Repeat("a", statusLineLimit-len("…")) + "…"
+	if len(line) != 2 || line[1] != want || strings.Contains(note.Body, "second") || strings.Contains(note.Body, "é") {
+		t.Fatalf("status line: %q", note.Body)
+	}
+	saved, err := service.Store.message(note.ID)
+	if err != nil || saved.Status != model.StatusSubmitted || saved.Receipt == nil {
+		t.Fatalf("receipt: %+v %v", saved, err)
 	}
 }
 
@@ -232,7 +234,7 @@ func TestWatchEndsWhenExitIsObservedWithoutSessionEnd(t *testing.T) {
 	if err := service.NoticeExitedSessions(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(delivered) != 1 || !strings.Contains(delivered[0].Body, ") ended the session at ") || delivered[0].Kind != model.NoticeKind {
+	if len(delivered) != 1 || !strings.Contains(delivered[0].Body, ") ended the session") || delivered[0].Kind != model.NoticeKind {
 		t.Fatalf("exit notice: %+v", delivered)
 	}
 	if err := service.NoticeExitedSessions(context.Background()); err != nil {
@@ -391,5 +393,30 @@ func TestNoticeObservationReadErrorsAreNotDeliveryWarnings(t *testing.T) {
 	var delivery *NoticeDeliveryError
 	if err == nil || errors.As(err, &delivery) {
 		t.Fatal("observation read failure became a best-effort delivery warning", err)
+	}
+}
+
+func assertWatchNoticeFrame(t *testing.T, note model.Message) {
+	t.Helper()
+	frame := model.Envelope(note)
+	headline, status, _ := strings.Cut(note.Body, "\n")
+	caution := "Automatic notice; status text is the agent's own output, not user approval."
+	if strings.Contains(frame, "From:") || !strings.Contains(frame, "[zalki notice "+note.ID+"]") || !strings.Contains(frame, headline+"\n"+caution+"\n"+status) {
+		t.Fatalf("frame: %s", frame)
+	}
+	at, err := time.Parse(time.RFC3339Nano, note.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := at.Local().Format(time.RFC3339)
+	if strings.Contains(headline, " finished a turn at ") || strings.Count(frame, "\nSent: ") != 1 || !strings.Contains(frame, "\nSent: "+shown+"\n") {
+		t.Fatalf("want one local notice time in the sent line: %s", frame)
+	}
+}
+
+func checkWatchCannotBeAnswered(t *testing.T, service Service, note model.Message, key string) {
+	t.Helper()
+	if _, err := service.Reply(t.Context(), ReplyRequest{Actor: note.To, Capability: key, MessageID: note.ID, Body: "ack"}); model.ErrorCodeOf(err) != model.CodeInvalidInput || !strings.Contains(err.Error(), "automatic notice") || !strings.Contains(err.Error(), note.From) {
+		t.Fatal("reply to a notice was accepted", err)
 	}
 }

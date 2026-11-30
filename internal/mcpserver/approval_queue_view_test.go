@@ -28,7 +28,7 @@ func TestMCPApprovalReceiptsDistinguishHeldMessagesFromLegacyRefusals(t *testing
 		return model.NewReceipt(model.StatusSubmitted)
 	}
 	client, ctx := testClient(t, service)
-	send := func(id, body string) MessageReceipt {
+	send := func(id, body string) DeliveryReceipt {
 		t.Helper()
 		args := map[string]any{"actor": from.ID, "capability": key, "to": to.ID, "body": body}
 		if id != "" {
@@ -45,7 +45,7 @@ func TestMCPApprovalReceiptsDistinguishHeldMessagesFromLegacyRefusals(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
-		var output Output[MessageReceipt]
+		var output Output[DeliveryReceipt]
 		if err := json.Unmarshal(encoded, &output); err != nil {
 			t.Fatal(err)
 		}
@@ -53,8 +53,8 @@ func TestMCPApprovalReceiptsDistinguishHeldMessagesFromLegacyRefusals(t *testing
 	}
 	held := send("", "held receipt fixture")
 	const heldNote = "Queued until the target's permission prompt is answered; waiting since "
-	if held.Status != model.StatusQueuedForApproval || !strings.HasPrefix(held.Note, heldNote) || !strings.HasSuffix(held.Note, ".") || strings.Contains(held.Note, " min)") || held.Error != "" {
-		t.Fatalf("held receipt: status=%s note=%q error=%q", held.Status, held.Note, held.Error)
+	if held.State != stateQueued || !strings.HasPrefix(held.Note, heldNote) || !strings.HasSuffix(held.Note, ".") || strings.Contains(held.Note, " min)") || held.Error != "" {
+		t.Fatalf("held receipt: state=%s note=%q error=%q", held.State, held.Note, held.Error)
 	}
 	legacy := model.Message{Schema: 1, ID: "00000000-0000-4000-8000-000000000023", From: from.ID, To: to.ID,
 		Receipt: &model.Receipt{Status: model.StatusApprovalBlocked, Error: "queued until the permission prompt is answered"},
@@ -67,8 +67,8 @@ func TestMCPApprovalReceiptsDistinguishHeldMessagesFromLegacyRefusals(t *testing
 		t.Fatal(err)
 	}
 	refused := send(legacy.ID, legacy.Body)
-	if refused.Status != model.StatusApprovalBlocked || refused.Note != "Not sent: target awaiting approval; no automatic retry." {
-		t.Fatalf("legacy receipt: status=%s note=%q", refused.Status, refused.Note)
+	if refused.State != stateFailed || refused.Note != "Not sent: target awaiting approval; no automatic retry." {
+		t.Fatalf("legacy receipt: state=%s note=%q", refused.State, refused.Note)
 	}
 	result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "list_messages", Arguments: map[string]any{
 		"actor": from.ID, "capability": key, "message_id": held.ID,
@@ -78,7 +78,7 @@ func TestMCPApprovalReceiptsDistinguishHeldMessagesFromLegacyRefusals(t *testing
 	}
 	var page Output[MessagePage]
 	view, _ := json.Marshal(result.StructuredContent)
-	if err := json.Unmarshal(view, &page); err != nil || len(page.Data.Messages) != 1 || page.Data.Messages[0].Status != model.StatusQueuedForApproval || !strings.HasPrefix(page.Data.Messages[0].Error, "Waiting for the target's permission prompt since ") {
+	if err := json.Unmarshal(view, &page); err != nil || len(page.Data.Messages) != 1 || page.Data.Messages[0].State != stateQueued || !strings.HasPrefix(page.Data.Messages[0].Error, "Waiting for the target's permission prompt since ") {
 		t.Fatal("held history lost its derived queue view", err)
 	}
 	if calls != 0 {

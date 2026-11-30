@@ -48,7 +48,7 @@ func TestAdvertisedToolContractUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	// This digest pins the full tool catalog as it is now.
-	const want = "f5e1a0c26d89f316ef12350e413a2dd16d6f8acea61b83d018b813dc2a50ec0f"
+	const want = "d683a39cec27af66527042283da8750a8dbad29a6016a5a47d21ce4e23f56868"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != want {
 		t.Fatalf("advertised tool contract changed: sha256=%s bytes=%d; compare with the pre-refactor contract before updating", got, len(encoded))
 	}

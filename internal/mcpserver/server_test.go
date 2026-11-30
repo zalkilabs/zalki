@@ -58,83 +58,81 @@ func TestOfficialSDKDiscoveryAndToolValidation(t *testing.T) {
 		t.Fatalf("found %d tools", len(tools.Tools))
 	}
 	for _, tool := range tools.Tools {
-		encoded, err := json.Marshal(tool.OutputSchema)
-		if err != nil {
-			t.Fatal(err)
+		assertToolOutputSchema(t, tool)
+	}
+	assertToolCallValidation(t, ctx, session)
+}
+
+func assertToolOutputSchema(t *testing.T, tool *mcp.Tool) {
+	t.Helper()
+	encoded, err := json.Marshal(tool.OutputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tool.Name == "list_agents" {
+		assertAgentOutputSchema(t, tool.Description, encoded)
+	}
+	var schema struct {
+		Properties map[string]struct {
+			Type       json.RawMessage            `json:"type"`
+			Items      map[string]json.RawMessage `json:"items"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(encoded, &schema); err != nil {
+		t.Fatalf("%s has an incompatible output schema: %s: %v", tool.Name, encoded, err)
+	}
+	data := schema.Properties["data"]
+	if tool.Name == "list_agents" {
+		if !bytes.Contains(data.Type, []byte(`"array"`)) || string(data.Items["type"]) != `"object"` {
+			t.Fatalf("discovery must describe an array of records: %s", encoded)
 		}
-		if tool.Name == "list_agents" {
-			for _, guidance := range []string{"state=ready", "liveness=unknown", "experimental=false", "kind is ID prefix", "idle_wake overrides", "task: self-claimed"} {
-				if !strings.Contains(tool.Description, guidance) {
-					t.Fatalf("discovery omitted default guidance %q", guidance)
-				}
-			}
-			for _, field := range []string{"updated_at", "idle_wake", "delivery", "experimental", "state", "liveness", "task"} {
-				if !bytes.Contains(encoded, []byte(`"`+field+`"`)) {
-					t.Fatalf("discovery schema lost field %s", field)
-				}
-			}
-			for _, private := range []string{"adapter_state", "native_id", "key_hash", "endpoint", "native_config_dir"} {
-				if bytes.Contains(encoded, []byte(`"`+private+`"`)) {
-					t.Fatalf("discovery schema exposes internal field %s", private)
-				}
-			}
-			for _, detail := range []string{"kind", "receive", "busy_delivery", "inbox", "lifecycle_hooks", "hook_delivery", "requires_listener", "requires_endpoint"} {
-				if bytes.Contains(encoded, []byte(`"`+detail+`"`)) {
-					t.Fatalf("discovery schema repeats transport/setup detail %s", detail)
-				}
-			}
+		return
+	}
+	if string(data.Type) != `"object"` {
+		t.Fatalf("%s must describe an object: %s", tool.Name, encoded)
+	}
+	assertToolRecordProperties(t, tool.Name, data.Properties, encoded)
+}
+
+func assertToolRecordProperties(t *testing.T, tool string, fields map[string]json.RawMessage, encoded []byte) {
+	t.Helper()
+	const stringType = `{"type":"string"}`
+	switch tool {
+	case "list_messages":
+		assertInboxOutputFields(t, encoded)
+		if !bytes.Contains(fields["messages"], []byte(`"array"`)) || !bytes.Contains(fields["more"], []byte(`"boolean"`)) {
+			t.Fatalf("inbox must expose a typed bounded page: %s", encoded)
 		}
-		if tool.Name == "list_messages" {
-			for _, internal := range []string{"schema", "target_generation", "requested_to", "receipt"} {
-				if bytes.Contains(encoded, []byte(`"`+internal+`"`)) {
-					t.Fatalf("inbox schema repeats journal/transport field %s", internal)
-				}
-			}
+	case "watch_agent":
+		if string(fields["status"]) != stringType || string(fields["to"]) != stringType {
+			t.Fatalf("watch must describe a one-shot result: %s", encoded)
 		}
-		var schema struct {
-			Properties map[string]struct {
-				Type       json.RawMessage            `json:"type"`
-				Items      map[string]json.RawMessage `json:"items"`
-				Properties map[string]json.RawMessage `json:"properties"`
-			} `json:"properties"`
+	case "set_task":
+		if string(fields["task"]) != stringType {
+			t.Fatalf("set_task must describe the stored claim: %s", encoded)
 		}
-		if err := json.Unmarshal(encoded, &schema); err != nil {
-			t.Fatalf("%s has an incompatible output schema: %s: %v", tool.Name, encoded, err)
-		}
-		data := schema.Properties["data"]
-		if tool.Name == "list_agents" {
-			if !bytes.Contains(data.Type, []byte(`"array"`)) || string(data.Items["type"]) != `"object"` {
-				t.Fatalf("%s must describe an array of records: %s", tool.Name, encoded)
-			}
-		} else if tool.Name == "list_messages" {
-			if string(data.Type) != `"object"` || !bytes.Contains(data.Properties["messages"], []byte(`"array"`)) || !bytes.Contains(data.Properties["more"], []byte(`"boolean"`)) {
-				t.Fatalf("inbox must expose a typed bounded page: %s", encoded)
-			}
-		} else if tool.Name == "watch_agent" {
-			if string(data.Type) != `"object"` || string(data.Properties["status"]) != `{"type":"string"}` || string(data.Properties["to"]) != `{"type":"string"}` {
-				t.Fatalf("watch must describe a one-shot result: %s", encoded)
-			}
-		} else if tool.Name == "set_task" {
-			if string(data.Type) != `"object"` || string(data.Properties["task"]) != `{"type":"string"}` {
-				t.Fatalf("set_task must describe the stored claim: %s", encoded)
-			}
-		} else if string(data.Type) != `"object"` || string(data.Properties["id"]) != `{"type":"string"}` {
-			t.Fatalf("%s must describe a message record: %s", tool.Name, encoded)
+	default:
+		_, hasStatus := fields["status"]
+		if string(fields["id"]) != stringType || string(fields["state"]) != stringType || hasStatus {
+			t.Fatalf("%s must describe a message receipt with state: %s", tool, encoded)
 		}
 	}
-	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_agents", Arguments: map[string]any{}})
-	if err != nil || result.IsError {
-		t.Fatalf("%+v %v", result, err)
+}
+
+func assertInboxOutputFields(t *testing.T, encoded []byte) {
+	t.Helper()
+	for _, internal := range []string{"schema", "target_generation", "requested_to", "receipt", "status"} {
+		if bytes.Contains(encoded, []byte(`"`+internal+`"`)) {
+			t.Fatalf("inbox schema repeats journal/transport field %s", internal)
+		}
 	}
-	encodedRuntime, _ := json.Marshal(result.StructuredContent)
-	var envelope map[string]json.RawMessage
-	if err := json.Unmarshal(encodedRuntime, &envelope); err != nil || envelope["runtime"] != nil {
-		t.Fatalf("healthy result repeated runtime diagnostics: %s %v", encodedRuntime, err)
-	}
-	if session.InitializeResult().ServerInfo.Version != bus.BuildVersion() {
-		t.Fatal("loaded build missing from MCP initialization")
-	}
-	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "send_message", Arguments: map[string]any{"body": "missing required identity"}})
+}
+
+func assertToolCallValidation(t *testing.T, ctx context.Context, session *mcp.ClientSession) {
+	t.Helper()
+	assertHealthyToolResponse(t, ctx, session)
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "send_message", Arguments: map[string]any{"body": "missing required identity"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +164,22 @@ func TestOfficialSDKDiscoveryAndToolValidation(t *testing.T) {
 	}
 	if err := json.Unmarshal(encoded, &failure); err != nil || failure.Error.Code != model.CodeInvalidIdentity {
 		t.Fatalf("domain failure has no structured stable code: %s %v", encoded, err)
+	}
+}
+
+func assertHealthyToolResponse(t *testing.T, ctx context.Context, session *mcp.ClientSession) {
+	t.Helper()
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_agents", Arguments: map[string]any{}})
+	if err != nil || result.IsError {
+		t.Fatalf("%+v %v", result, err)
+	}
+	encodedRuntime, _ := json.Marshal(result.StructuredContent)
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal(encodedRuntime, &envelope); err != nil || envelope["runtime"] != nil {
+		t.Fatalf("healthy result repeated runtime diagnostics: %s %v", encodedRuntime, err)
+	}
+	if session.InitializeResult().ServerInfo.Version != bus.BuildVersion() {
+		t.Fatal("loaded build missing from MCP initialization")
 	}
 }
 
@@ -432,9 +446,9 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 	}
 	ackJSON, _ := json.Marshal(result.StructuredContent)
 	var ack struct {
-		Data MessageReceipt `json:"data"`
+		Data DeliveryReceipt `json:"data"`
 	}
-	if err := json.Unmarshal(ackJSON, &ack); err != nil || !ack.Data.Acknowledged || bytes.Contains(ackJSON, []byte("fixture peer note")) || bytes.Contains(ackJSON, []byte(`"runtime"`)) {
+	if err := json.Unmarshal(ackJSON, &ack); err != nil || !ack.Data.Acknowledged || ack.Data.State != stateRead || bytes.Contains(ackJSON, []byte(`"status"`)) || bytes.Contains(ackJSON, []byte("fixture peer note")) || bytes.Contains(ackJSON, []byte(`"runtime"`)) {
 		t.Fatalf("ACK did not return a compact local receipt: %s %v", ackJSON, err)
 	}
 	if len(read(to.ID, toKey, false)) != 0 || len(read(to.ID, toKey, true)) != 1 {
@@ -460,7 +474,7 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 		var value struct {
 			Data map[string]any `json:"data"`
 		}
-		if err := json.Unmarshal(encoded, &value); err != nil || !isQueuedReplyReceipt(value.Data, from.ID) || value.Data["status"] != "pending_next_activity" || value.Data["acknowledged"] != false || value.Data["note"] != "Deferred until the next delivery hook." {
+		if err := json.Unmarshal(encoded, &value); err != nil || !isQueuedReplyReceipt(value.Data, from.ID) || value.Data["status"] != nil || value.Data["acknowledged"] != false || value.Data["note"] != "Deferred until the next delivery hook." {
 			t.Fatalf("reply must return a compact outgoing receipt: %s %v", encoded, err)
 		}
 		currentID, ok := value.Data["id"].(string)
@@ -481,5 +495,29 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("reply lost its exact routing or correlation")
+	}
+}
+
+func assertAgentOutputSchema(t *testing.T, description string, encoded []byte) {
+	t.Helper()
+	for _, guidance := range []string{"Omitted state means ready", "Missing liveness means Zalki cannot tell", "idle_wake:false", "task: self-claimed"} {
+		if !strings.Contains(description, guidance) {
+			t.Fatalf("discovery omitted default guidance %q", guidance)
+		}
+	}
+	for _, field := range []string{"id", "name", "self", "cwd", "updated_at", "idle_wake", "approval_since", "state", "liveness", "task"} {
+		if !bytes.Contains(encoded, []byte(`"`+field+`"`)) {
+			t.Fatalf("discovery schema lost field %s", field)
+		}
+	}
+	for _, private := range []string{"adapter_state", "native_id", "key_hash", "endpoint", "native_config_dir"} {
+		if bytes.Contains(encoded, []byte(`"`+private+`"`)) {
+			t.Fatalf("discovery schema exposes internal field %s", private)
+		}
+	}
+	for _, detail := range []string{"kind", "delivery", "experimental", "approval_held", "receive", "busy_delivery", "inbox", "lifecycle_hooks", "hook_delivery", "requires_listener", "requires_endpoint"} {
+		if bytes.Contains(encoded, []byte(`"`+detail+`"`)) {
+			t.Fatalf("discovery schema repeats transport/setup detail %s", detail)
+		}
 	}
 }
