@@ -61,6 +61,28 @@ func TestCodexHookChecksByTrustState(t *testing.T) {
 	}
 }
 
+func TestCodexMissingFileAdviceDependsOnWhetherHooksAreInstalled(t *testing.T) {
+	missing := codexHookDiagnostic{Status: "cannot_verify", Reason: "missing_file"}
+	installed := missing
+	installed.Key = "/fixture/hooks.json:session_start:0:0"
+	for _, tc := range []struct {
+		name  string
+		hooks []codexHookDiagnostic
+		want  agent.Check
+	}{
+		{"missing hook entries", []codexHookDiagnostic{missing, missing}, agent.Check{
+			Name: "Codex: Zalki hooks are not installed", Status: "note", Fix: "run zalki install",
+		}},
+		{"some hooks installed", []codexHookDiagnostic{missing, installed}, agent.Check{
+			Name: "Codex: hook trust could not be checked", Status: "note", Fix: "open /hooks in Codex and check that the zalki hooks are trusted",
+		}},
+	} {
+		if got := codexHookChecks(codexHooksDiagnostic{Hooks: tc.hooks}); len(got) != 1 || got[0] != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // Without the client nothing is said; for a version whose hashes are unknown the
 // real comparison says "could not be checked", as a note.
 func TestCodexChecksNeedTheClientAndSayCannotCheckForOtherVersions(t *testing.T) {
