@@ -190,7 +190,7 @@ func wakeDeliveryNote(message model.Message) string {
 		return "Target busy; native notification delivery."
 	}
 	if message.Status == model.StatusWakeWritten {
-		return "Wake sent. The message waits for the chat's next step."
+		return "Wake requested. The message waits for the chat's next step."
 	}
 	return ""
 }

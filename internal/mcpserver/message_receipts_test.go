@@ -138,7 +138,7 @@ func TestWaitingReceiptNotes(t *testing.T) {
 		{"cursor no listener", "cursor", model.StatusPendingActivity, model.WakeNoListener, false, false, stateQueued, "The chat has no active listener. The message waits for its next step."},
 		{"cursor busy no listener", "cursor", model.StatusPendingActivity, model.WakeNoListener, true, false, stateQueued, busy},
 		{"cursor wake fell back to waiting", "cursor", model.StatusPendingActivity, model.WakeReady, false, true, stateQueued, next},
-		{"cursor wake sent", "cursor", model.StatusWakeWritten, "", false, true, stateQueued, "Wake sent. " + next},
+		{"cursor wake sent", "cursor", model.StatusWakeWritten, "", false, true, stateQueued, "Wake requested. " + next},
 		{"cursor busy wake sent", "cursor", model.StatusWakeWritten, "", true, true, stateQueued, "Target busy; native notification delivery."},
 		{"cursor wake uncertain", "cursor", model.StatusWakeUncertain, "", false, true, stateUnknown, ""},
 		{"claude idle", "claude", model.StatusTransportWritten, "", false, false, stateDelivered, ""},
