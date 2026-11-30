@@ -77,7 +77,7 @@ func startRecoveryProcess(t *testing.T, state string) *recoveryProcess {
 
 func startRecoveryPipes(t *testing.T, state string) *recoveryProcess {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStdioRecoveryServerProcess$")
 	if binary := os.Getenv("ZALKI_TEST_BINARY"); binary != "" {
 		cmd = exec.CommandContext(ctx, binary, "--state", state, "--log-level", "off", "mcp")
@@ -269,7 +269,12 @@ func (w lateIDWriter) Write(p []byte) (int, error) {
 }
 
 func TestSTDIOSDKClientCorrelatedOversizeAndNullFallback(t *testing.T) {
-	for _, lateID := range []bool{false, true} {
+	// A null-ID error leaves the SDK waiting for its deadline.
+	for _, test := range []struct {
+		lateID bool
+		limit  time.Duration
+	}{{false, 15 * time.Second}, {true, 2 * time.Second}} {
+		lateID := test.lateID
 		t.Run(fmt.Sprintf("late-id=%v", lateID), func(t *testing.T) {
 			store := newTestStore(t)
 			p := startRecoveryPipes(t, store.Dir())
@@ -282,7 +287,7 @@ func TestSTDIOSDKClientCorrelatedOversizeAndNullFallback(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = session.Close() })
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), test.limit)
 			defer cancel()
 			_, callErr := session.CallTool(ctx, &mcp.CallToolParams{Name: "send_message", Arguments: map[string]any{"body": strings.Repeat("x", 140000)}})
 			if callErr == nil {

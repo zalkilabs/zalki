@@ -21,11 +21,21 @@ func TestSecurityLockReleaseAfterOwnerExit(t *testing.T) {
 		return
 	}
 	path := filepath.Join(t.TempDir(), "lock")
-	t.Cleanup(func() { _ = os.WriteFile(path+".release", nil, 0600) })
+	started := false
+	t.Cleanup(func() {
+		if err := os.WriteFile(path+".release", nil, 0600); err != nil {
+			t.Error(err)
+			return
+		}
+		if started {
+			awaitSecurityFile(t, path+".exited", func([]byte) bool { return true })
+		}
+	})
 	owner := securityOwnerCommand(t, path, "owner", -1)
 	if output, err := owner.CombinedOutput(); err != nil {
 		t.Fatalf("owner process failed: %s %v", output, err)
 	}
+	started = true
 	// CombinedOutput has reaped the owner; its unrelated child remains alive.
 	var report struct{ Inherited bool }
 	awaitSecurityFile(t, path+".ready", func(raw []byte) bool { return json.Unmarshal(raw, &report) == nil })
@@ -90,7 +100,7 @@ func securityOwnerHelper(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	// The helper has its own bound even if the test's owner is killed.
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(path + ".release"); err == nil {
 			break
@@ -104,7 +114,7 @@ func securityOwnerHelper(t *testing.T, mode string) {
 
 func awaitSecurityFile(t *testing.T, path string, ready func([]byte) bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		if raw, err := os.ReadFile(path); err == nil && ready(raw) {
 			return

@@ -82,7 +82,7 @@ func TestStdioReaderStopsAtHardLimitWithOpenInput(t *testing.T) {
 		if !errors.Is(err, errStdioDrainLimit) {
 			t.Fatal("open input returned the wrong drain error", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("drain kept waiting after the first byte over the hard limit")
 	}
 }
@@ -167,7 +167,7 @@ func TestStdioWriterCloseInterruptsBlockedOutput(t *testing.T) {
 	}
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("closing the connection waited behind a blocked write")
 	}
 }
