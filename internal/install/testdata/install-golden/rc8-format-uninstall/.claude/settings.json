@@ -1,9 +1,5 @@
 {
   "hooks": {
-    "PermissionRequest": [],
-    "PostToolUse": [],
-    "SessionEnd": [],
-    "SessionStart": [],
     "Stop": [
       {
         "hooks": [
@@ -13,8 +9,7 @@
           }
         ]
       }
-    ],
-    "UserPromptSubmit": []
+    ]
   },
   "ratio": 1.50,
   "theme": "mine"

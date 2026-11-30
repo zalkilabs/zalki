@@ -1,1 +1,1 @@
-{"hooks":{"Interrupt":[],"PermissionRequest":[],"PostToolUse":[],"SessionEnd":[],"SessionStart":[],"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}],"UserPromptSubmit":[]}}
+{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}

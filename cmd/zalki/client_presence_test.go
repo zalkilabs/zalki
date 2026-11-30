@@ -119,7 +119,7 @@ func TestUninstallRemovesWhatTheRecordNamesWhateverIsThere(t *testing.T) {
 	if _, _, err := executeBare(t, home, "", "install", "--state", state, "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := executeBare(t, home, "", "uninstall", "--state", state, "--yes")
+	out, _, err := executeBare(t, home, "", "uninstall", "--state", state, "--yes", "--json")
 	var report struct {
 		Paths []string `json:"paths"`
 	}

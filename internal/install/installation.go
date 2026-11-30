@@ -64,6 +64,9 @@ type Report struct {
 	// Clients names the client (its display name) of each path in Paths that
 	// belongs to a client. A path with no client is not in the map.
 	Clients map[string]string `json:"-"`
+	// Backups names the backup file of each path in Paths that had a file to
+	// keep. It is filled by a run that applied its changes.
+	Backups map[string]string `json:"-"`
 	// Login item inspect only (ManagedLoginItem); empty for native installs.
 	ManagedState     string `json:"managed_state,omitempty"`
 	ServiceState     string `json:"service_state,omitempty"`
@@ -103,7 +106,20 @@ func Manage(declare Declare, request Request) (Report, error) {
 	if err != nil {
 		return plan.report, err
 	}
-	return plan.report, plan.apply()
+	err = plan.apply()
+	plan.report.Backups = backupsOfPaths(plan.report.Paths, plan.edits)
+	return plan.report, err
+}
+
+// backupsOfPaths names the backup of each listed path that has one.
+func backupsOfPaths(paths []string, edits []configEdit) map[string]string {
+	backups := map[string]string{}
+	for _, edit := range edits {
+		if edit.backup != "" && slices.Contains(paths, edit.path) {
+			backups[edit.path] = edit.backup
+		}
+	}
+	return backups
 }
 
 // apply writes the pending list, then the client files and the record, and
@@ -386,7 +402,12 @@ func removeManagedMCPServer(current map[string]any, owned []any) ([]string, erro
 	if !ok {
 		return nil, nil // absent or null
 	}
-	return removeOwnedEntry(servers, zalkiMCPServer, owned, mcpEntryWording)
+	_, had := servers[zalkiMCPServer]
+	keys, err := removeOwnedEntry(servers, zalkiMCPServer, owned, mcpEntryWording)
+	if err == nil && had && len(servers) == 0 {
+		delete(current, "mcpServers") // emptied by this removal: not a list the user had
+	}
+	return keys, err
 }
 
 // removeOwnedEntry deletes container[name] when it equals one of the owned

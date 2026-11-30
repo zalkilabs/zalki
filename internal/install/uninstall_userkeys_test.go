@@ -175,7 +175,7 @@ func TestUninstallKeepsOtherContentInTheCodexFile(t *testing.T) {
 	}
 }
 
-func TestUninstallLeavesAnEmptyServersObjectWhenZalkiWasTheOnlyServer(t *testing.T) {
+func TestUninstallRemovesTheServersObjectWhenZalkiWasTheOnlyServer(t *testing.T) {
 	home, state := ukInstalled(t, "/old/zalki")
 	path := filepath.Join(home, ".claude.json")
 	doc := ukDoc(t, path)
@@ -186,8 +186,8 @@ func TestUninstallLeavesAnEmptyServersObjectWhenZalkiWasTheOnlyServer(t *testing
 	if _, err := uuUninstall(home, state, true); err != nil {
 		t.Fatal(err)
 	}
-	if servers := ukServers(t, ukDoc(t, path)); len(servers) != 0 {
-		t.Fatal("mcpServers is not an empty object", servers)
+	if doc := ukDoc(t, path); doc["mcpServers"] != nil {
+		t.Fatal("the empty mcpServers object Zalki made was left behind", doc["mcpServers"])
 	}
 }
 

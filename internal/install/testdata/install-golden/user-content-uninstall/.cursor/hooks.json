@@ -1,1 +1,1 @@
-{"version":1,"hooks":{"beforeSubmitPrompt":[],"postToolUse":[],"sessionEnd":[],"sessionStart":[],"stop":[{"command":"echo mine"}]}}
+{"version":1,"hooks":{"stop":[{"command":"echo mine"}]}}

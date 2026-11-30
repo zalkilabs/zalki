@@ -464,7 +464,11 @@ func hookDoc(entries ...any) map[string]any {
 	return map[string]any{"hooks": map[string]any{"Stop": entries}}
 }
 
-func hookStop(doc map[string]any) []any { return doc["hooks"].(map[string]any)["Stop"].([]any) }
+func hookStop(doc map[string]any) []any {
+	hooks, _ := doc["hooks"].(map[string]any)
+	stop, _ := hooks["Stop"].([]any)
+	return stop
+}
 
 const hkCommandText = "'/secret/home/zalki' '--config' 'c' '--state' 's' 'hook' '--agent' 'claude'"
 

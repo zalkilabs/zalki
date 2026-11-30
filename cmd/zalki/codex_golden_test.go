@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -20,9 +21,13 @@ var updateGolden = flag.Bool("update-golden", false, "rewrite the golden files i
 
 // checkGolden compares got with the golden file; home is replaced by $HOME so that the
 // temporary directory does not matter.
+// backupStampPattern matches the random stamp of a backup file name.
+var backupStampPattern = regexp.MustCompile(`zalki-backup-[0-9a-f]{32}`)
+
 func checkGolden(t *testing.T, name, home, got string) {
 	t.Helper()
 	got = strings.ReplaceAll(got, home, "$HOME")
+	got = backupStampPattern.ReplaceAllString(got, "zalki-backup-STAMP")
 	path := filepath.Join("testdata", "codex_golden", name)
 	if *updateGolden {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

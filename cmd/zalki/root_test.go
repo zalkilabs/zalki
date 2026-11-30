@@ -262,7 +262,7 @@ func TestUninstallCommandPreviewsAndApplies(t *testing.T) {
 	if _, _, err := execute(t, home, "", "install", "--state", state, "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"uninstall", "--state", state, "--dry-run"}
+	args := []string{"uninstall", "--state", state, "--dry-run", "--json"}
 	out, diagnostic, err := execute(t, home, "", args...)
 	var report install.Report
 	if err != nil || diagnostic != "" || json.Unmarshal([]byte(out), &report) != nil || !report.DryRun || report.Action != "uninstall" {
@@ -271,7 +271,7 @@ func TestUninstallCommandPreviewsAndApplies(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(state, "installation.json")); err != nil {
 		t.Fatal("preview removed record", err)
 	}
-	out, diagnostic, err = execute(t, home, "", "uninstall", "--state", state, "--yes")
+	out, diagnostic, err = execute(t, home, "", "uninstall", "--state", state, "--yes", "--json")
 	if err != nil || diagnostic != "" || json.Unmarshal([]byte(out), &report) != nil || report.DryRun {
 		t.Fatal("uninstall apply failed", err)
 	}
@@ -281,9 +281,9 @@ func TestUninstallCommandPreviewsAndApplies(t *testing.T) {
 // key and that no value reached the output.
 func uninstallListsKey(t *testing.T, home, state string, apply bool, secret string) {
 	t.Helper()
-	args := []string{"uninstall", "--state", state, "--dry-run"}
+	args := []string{"uninstall", "--state", state, "--dry-run", "--json"}
 	if apply {
-		args = []string{"uninstall", "--state", state, "--yes"}
+		args = []string{"uninstall", "--state", state, "--yes", "--json"}
 	}
 	out, diagnostic, err := execute(t, home, "", args...)
 	var report install.Report
