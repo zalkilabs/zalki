@@ -3,6 +3,7 @@ package adapters_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -20,12 +22,18 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
+const claudeSocketBindDenied = "bind denied: "
+
 func TestClaudeSocketHelper(t *testing.T) {
 	if os.Getenv("ZALKI_SOCKET_HELPER") != "1" {
 		t.Skip("subprocess helper")
 	}
 	path := filepath.Join(os.Getenv("ZALKI_SOCKET_DIR"), fmt.Sprintf("%d.sock", os.Getpid()))
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", path)
+	if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+		fmt.Printf("%s%v\n", claudeSocketBindDenied, err)
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,13 +173,31 @@ func claudeSocket(t *testing.T, clean bool) (*model.Endpoint, func()) {
 		})
 	}
 	t.Cleanup(stop)
+	endpoint := readClaudeSocketEndpoint(t, stdout, func() {
+		once.Do(func() {
+			_ = stdin.Close()
+			if err := cmd.Wait(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
+	return endpoint, stop
+}
+
+func readClaudeSocketEndpoint(t *testing.T, stdout io.Reader, reap func()) *model.Endpoint {
+	t.Helper()
 	line, err := bufio.NewReader(stdout).ReadString('\n')
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := agent.InspectEndpoint(strings.TrimSpace(line))
+	line = strings.TrimSpace(line)
+	if reason, denied := strings.CutPrefix(line, claudeSocketBindDenied); denied {
+		reap()
+		t.Skipf("execution sandbox forbids binding a Unix socket: %s", reason)
+	}
+	endpoint, err := agent.InspectEndpoint(line)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return endpoint, stop
+	return endpoint
 }

@@ -143,6 +143,52 @@ func TestAliasEarlyExitNotificationHasBoundedCleanup(t *testing.T) {
 	}
 }
 
+func TestAliasEarlyExitObservationUsesItsOwnDeadline(t *testing.T) {
+	source, err := procwatch.NewSource()
+	if errors.Is(err, procwatch.ErrUnsupported) {
+		t.Skip("process exit notifications are unavailable")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := source.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.CommandContext(t.Context(), "/bin/cat")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+	})
+	info, err := procwatch.Read(cmd.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The real watcher reports an exit for a stale incarnation. The poll
+	// keeps seeing that incarnation as alive, so only its deadline ends it.
+	info.Start += "-stale"
+	previous := readAliasProcess
+	t.Cleanup(func() { readAliasProcess = previous })
+	readAliasProcess = func(int) (procwatch.Info, error) { return info, nil }
+
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	ref, err := observeAliasChild(ctx, cmd.Process.Pid)
+	if ctx.Err() != nil || ref.valid(cmd.Process.Pid) || !errors.Is(err, context.DeadlineExceeded) ||
+		!strings.Contains(err.Error(), "child_exit_observation_failed") {
+		t.Fatalf("early-exit observation missed its own deadline: ref=%+v err=%v context=%v", ref, err, ctx.Err())
+	}
+}
+
 func TestAliasEarlyExitCancellationStopsGroup(t *testing.T) {
 	root := t.TempDir()
 	ready := filepath.Join(root, "ready")
