@@ -223,9 +223,15 @@ func TestUpgradeAcrossReleasesAndBackKeepsUserKeys(t *testing.T) {
 
 func ukHookEntries(t *testing.T, doc map[string]any, event string) []any {
 	t.Helper()
+	if doc["hooks"] == nil {
+		return nil // the last list went: nothing is left to list
+	}
 	hooks, ok := doc["hooks"].(map[string]any)
 	if !ok {
 		t.Fatal("hooks is not an object")
+	}
+	if hooks[event] == nil {
+		return nil // an emptied list is removed, not left behind
 	}
 	entries, ok := hooks[event].([]any)
 	if !ok {

@@ -209,7 +209,7 @@ func TestUninstallDryRunChangesNothing(t *testing.T) {
 	}
 	for _, args := range [][]string{{"--dry-run"}, {"--dry-run", "--yes"}} {
 		out, _, err := executeBare(t, home, "", append([]string{"uninstall", "--state", state}, args...)...)
-		if err != nil || !strings.Contains(out, `"dry_run":true`) || strings.Contains(out, "[y/N]") {
+		if err != nil || !strings.HasPrefix(out, "Preview only, nothing changed. It would remove Zalki from") || strings.Contains(out, "[y/N]") {
 			t.Fatalf("%v: error %v\n%s", args, err, out)
 		}
 		after, _ := os.ReadFile(filepath.Join(home, ".claude.json"))

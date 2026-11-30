@@ -1,1 +1,10 @@
-{"action":"uninstall","dry_run":false,"paths":["$HOME/.claude.json","$HOME/.claude/settings.json","$HOME/.codex/config.toml","$HOME/.codex/hooks.json","$HOME/.cursor/hooks.json","$HOME/.cursor/mcp.json","$HOME/.gemini/config/hooks.json","$HOME/.gemini/config/mcp_config.json"]}
+Done: removed Zalki from 8 files. Message history was kept.
+  Antigravity: ~/.gemini/config/hooks.json (backup: ~/.gemini/config/hooks.json.zalki-backup-STAMP)
+  Antigravity: ~/.gemini/config/mcp_config.json (backup: ~/.gemini/config/mcp_config.json.zalki-backup-STAMP)
+  Claude: ~/.claude.json (backup: ~/.claude.json.zalki-backup-STAMP)
+  Claude: ~/.claude/settings.json (backup: ~/.claude/settings.json.zalki-backup-STAMP)
+  Codex: ~/.codex/config.toml (backup: ~/.codex/config.toml.zalki-backup-STAMP)
+  Codex: ~/.codex/hooks.json (backup: ~/.codex/hooks.json.zalki-backup-STAMP)
+  Cursor: ~/.cursor/hooks.json (backup: ~/.cursor/hooks.json.zalki-backup-STAMP)
+  Cursor: ~/.cursor/mcp.json (backup: ~/.cursor/mcp.json.zalki-backup-STAMP)
+Next: restart your clients so they stop loading Zalki.

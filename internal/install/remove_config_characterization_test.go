@@ -106,7 +106,7 @@ func TestRemovalToleratesSectionsThatAreGone(t *testing.T) {
 // an empty list, and keeps entries the user added next to zalki's.
 // The empty lists are characterized, not endorsed; changing their retention
 // is a deliberate behavior change. Preserving the user's hooks remains required.
-func TestUninstallKeepsEmptiedHookEventsAndUserHooks(t *testing.T) {
+func TestUninstallRemovesEmptiedHookEventsAndKeepsUserHooks(t *testing.T) {
 	home, state := installedHome(t)
 	path := filepath.Join(home, ".cursor", "hooks.json")
 	var settings map[string]any
@@ -132,10 +132,8 @@ func TestUninstallKeepsEmptiedHookEventsAndUserHooks(t *testing.T) {
 	if after.Version != 1 {
 		t.Errorf("version = %d, want it kept: it is shared with the user's hooks", after.Version)
 	}
-	want := map[string][]any{
-		"beforeSubmitPrompt": {}, "postToolUse": {}, "sessionEnd": {}, "sessionStart": {},
-		"stop": {map[string]any{"command": "mine"}},
-	}
+	// The lists that Zalki's removal emptied are gone; the user's own stays.
+	want := map[string][]any{"stop": {map[string]any{"command": "mine"}}}
 	if !reflect.DeepEqual(after.Hooks, want) {
 		t.Errorf("hooks after uninstall = %v, want %v", after.Hooks, want)
 	}

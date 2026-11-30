@@ -233,8 +233,10 @@ func TestUninstallCommandReportsOwnedFilesAndHandlesNoRecord(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"uninstall", "--state", state, "--dry-run"}, `{"action":"uninstall","dry_run":true,"paths":[]}` + "\n"},
-		{[]string{"uninstall", "--state", state, "--yes"}, `{"action":"uninstall","dry_run":false,"paths":[]}` + "\n"},
+		{[]string{"uninstall", "--state", state, "--dry-run", "--json"}, `{"action":"uninstall","dry_run":true,"paths":[]}` + "\n"},
+		{[]string{"uninstall", "--state", state, "--yes", "--json"}, `{"action":"uninstall","dry_run":false,"paths":[]}` + "\n"},
+		{[]string{"uninstall", "--state", state, "--dry-run"}, "Nothing to remove: Zalki is not set up in your clients.\n"},
+		{[]string{"uninstall", "--state", state, "--yes"}, "Nothing to remove: Zalki is not set up in your clients.\n"},
 	} {
 		out, diagnostic, err := execute(t, home, "", tc.args...)
 		if err != nil || diagnostic != "" || out != tc.want {
@@ -251,12 +253,12 @@ func TestUninstallCommandReportsOwnedFilesAndHandlesNoRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := cliSnapshot(t, home)
-	out, _, err := execute(t, home, "", "uninstall", "--state", state, "--dry-run")
+	out, _, err := execute(t, home, "", "uninstall", "--state", state, "--dry-run", "--json")
 	wantPaths, _ := json.Marshal(configTargets(home))
 	if err != nil || out != `{"action":"uninstall","dry_run":true,"paths":`+string(wantPaths)+"}\n" || !reflect.DeepEqual(before, cliSnapshot(t, home)) {
 		t.Fatalf("preview: out %q err %v", out, err)
 	}
-	out, _, err = execute(t, home, "", "uninstall", "--state", state, "--yes")
+	out, _, err = execute(t, home, "", "uninstall", "--state", state, "--yes", "--json")
 	if err != nil || out != `{"action":"uninstall","dry_run":false,"paths":`+string(wantPaths)+"}\n" {
 		t.Fatalf("apply: out %q err %v", out, err)
 	}

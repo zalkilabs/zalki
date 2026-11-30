@@ -6112,5 +6112,75 @@
       }
     },
     "reason": "A client can now say that a chat keeps its registration when the earlier process of the chat is not known to run (a resume, or a start of a chat that Zalki already knows), in addition to the compaction rule. The only change of the public shape is the new field PreserveUnlessLive of the hook registration an adapter returns. No import, os call, receiver or export changes."
+  },
+  {
+    "base_commit": "62f444118de8fc6ecd17d0dac1a9b15d9e81df0d",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/install.Report": {
+            "before": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tSkipped\t\t\t[]SkippedClient\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}",
+            "after": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tSkipped\t\t\t[]SkippedClient\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tBackups\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "zalki uninstall prints its result in words, with the backup file of each changed file, so the install report carries a map from each changed path to its backup (Backups, not part of the JSON output). The only change is that new field of the exported Report type. No import, os call, receiver or export changes."
+  },
+  {
+    "base_commit": "62f444118de8fc6ecd17d0dac1a9b15d9e81df0d",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/install.Report": {
+            "before": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tSkipped\t\t\t[]SkippedClient\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}",
+            "after": "Report struct {\n\tAction\t\t\tstring\t\t\t`json:\"action\"`\n\tDryRun\t\t\tbool\t\t\t`json:\"dry_run\"`\n\tPaths\t\t\t[]string\t\t`json:\"paths\"`\n\tNotes\t\t\t[]string\t\t`json:\"notes,omitempty\"`\n\tConfigured\t\t[]string\t\t`json:\"-\"`\n\tSkipped\t\t\t[]SkippedClient\t\t`json:\"-\"`\n\tClients\t\t\tmap[string]string\t`json:\"-\"`\n\tBackups\t\t\tmap[string]string\t`json:\"-\"`\n\tManagedState\t\tstring\t\t\t`json:\"managed_state,omitempty\"`\n\tServiceState\t\tstring\t\t\t`json:\"service_state,omitempty\"`\n\tLoadedIdentity\t\tstring\t\t\t`json:\"loaded_identity,omitempty\"`\n\tOperationPending\tbool\t\t\t`json:\"operation_pending,omitempty\"`\n\tLoginItemLauncher\tstring\t\t\t`json:\"login_item_launcher,omitempty\"`\n\tLoginItemRecord\t\tstring\t\t\t`json:\"-\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "zalki uninstall prints its result in words, with the backup file of each changed file, so the install report carries a map from each changed path to its backup (Backups, not part of the JSON output). The only change is that new field of the exported Report type. No import, os call, receiver or export changes."
   }
 ]

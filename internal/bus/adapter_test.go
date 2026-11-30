@@ -289,8 +289,9 @@ func TestNewAdapterConfigurationUpgradeAndRemoval(t *testing.T) {
 	if _, err := install.Manage(installDeclare(registry), install.Request{Action: "uninstall", Binary: "", StateDir: state, HomeDir: home, Apply: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := readJSON(path, &settings); err != nil || settings["unrelated"] != "keep" || len(settings["mcpServers"].(map[string]any)) != 0 {
-		t.Fatal("new adapter removal changed unrelated settings", err)
+	var after map[string]any
+	if err := readJSON(path, &after); err != nil || after["unrelated"] != "keep" || after["mcpServers"] != nil {
+		t.Fatal("new adapter removal changed unrelated settings, or left the empty servers object", after, err)
 	}
 }
 
