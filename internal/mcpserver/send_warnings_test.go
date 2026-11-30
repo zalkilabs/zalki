@@ -197,15 +197,6 @@ func TestStaleBusyReceiverNote(t *testing.T) {
 			t.Errorf("%s: note %q, want it to start with %q", test.name, got, test.want)
 		}
 	}
-	got := staleBusyReceiptNote([]bus.AgentInfo{row(5*time.Hour+3*time.Minute, model.StateBusy)}, message, busyNote, now, limits)
-	if !strings.HasSuffix(got, " (5 h 3 min), so it may be idle. If it is idle, its client starts a new turn with the message.") {
-		t.Fatalf("note = %q", got)
-	}
-	noWake := row(time.Hour, model.StateBusy)
-	noWake.IdleWake = nil
-	if got := staleBusyReceiptNote([]bus.AgentInfo{noWake}, message, busyNote, now, limits); !strings.HasSuffix(got, "If it is idle, it reads the message at its next prompt.") {
-		t.Fatalf("a client that cannot wake: %q", got)
-	}
 	if got := staleBusyReceiptNote([]bus.AgentInfo{row(5*time.Hour, model.StateBusy)}, model.Message{To: "claude:one"}, "", now, limits); got != "" {
 		t.Fatalf("a message that was not delivered to a busy target got the note %q", got)
 	}
@@ -218,6 +209,35 @@ func TestStaleBusyReceiverNote(t *testing.T) {
 	}
 	if got := sendWarnings([]bus.AgentInfo{row(5*time.Hour, model.StateReady)}, "claude:one", now, bus.SessionLimits{BusyStaleAfter: limits.BusyStaleAfter}); len(got) != 0 {
 		t.Fatalf("the inactive warning is off at zero: %v", got)
+	}
+}
+
+func TestStaleBusyReceiverNoteIdleWake(t *testing.T) {
+	now := time.Date(2026, 11, 28, 18, 0, 0, 0, time.UTC)
+	updated := now.Add(-5*time.Hour - 3*time.Minute)
+	message := model.Message{To: "claude:one", BusyDelivery: model.DeliveryBetweenTools}
+	limits := bus.SessionLimits{BusyStaleAfter: 30 * time.Minute}
+	wake, noWake := true, false
+	intro := "worker shows busy, but has had no activity since " +
+		updated.Local().Format(time.RFC3339) + " (5 h 3 min), so it may be idle. "
+	const nextStep = " If it is in a long tool call, it gets the message at its next step."
+	for _, test := range []struct {
+		name     string
+		idleWake *bool
+		idle     string
+	}{
+		{"omitted", nil, "If it is idle, its client starts a new turn with the message."},
+		{"false", &noWake, "If it is idle, it reads the message at its next prompt."},
+		{"true", &wake, "If it is idle, its client starts a new turn with the message."},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			row := bus.AgentInfo{ID: message.To, Name: "worker", State: model.StateBusy,
+				IdleWake: test.idleWake, UpdatedAt: updated.Format(time.RFC3339)}
+			got := staleBusyReceiptNote([]bus.AgentInfo{row}, message, "Target busy; delivery between tool calls.", now, limits)
+			if want := intro + test.idle + nextStep; got != want {
+				t.Fatalf("stale busy note = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
