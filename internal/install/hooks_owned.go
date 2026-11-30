@@ -189,7 +189,7 @@ func removeRecordedHooks(current map[string]any, patches []map[string]any, unins
 			removed = append(removed, hookRemoval{event: event, keys: keys})
 		}
 	}
-	if uninstall && had > 0 && len(hooks) == 0 {
+	if had > 0 && len(hooks) == 0 {
 		delete(current, "hooks") // the last event went with its hooks
 	}
 	return removed, nil
@@ -218,7 +218,7 @@ func removeRecordedHooksOf(hooks map[string]any, event string, patches []map[str
 			return nil, err
 		}
 	}
-	if uninstall && len(entries) > 0 && len(kept) == 0 {
+	if len(entries) > 0 && len(kept) == 0 {
 		delete(hooks, event) // emptied by this removal: not a list the user had
 		return keys, nil
 	}
