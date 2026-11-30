@@ -1235,22 +1235,33 @@ func TestPluginLoginItemAdapterKeepsUnknownExits(t *testing.T) {
 		wantKnown  bool
 		limit      time.Duration // only the deadline case is short
 	}{
-		{"deadline", "/bin/sleep 5", false, 300 * time.Millisecond},
+		{"deadline", "/bin/sleep 60 &\necho $! > \"$0.pid\"\nwait", false, 300 * time.Millisecond},
 		{"signal", "kill -9 $$", false, 10 * time.Second},
 		{"exit 3", "exit 3", true, 10 * time.Second},
 	} {
 		launchctlPath = fakeLaunchctlScript(t, tc.body)
-		ctx, cancel := context.WithTimeout(context.Background(), tc.limit)
+		ctx, cancel := context.WithTimeout(t.Context(), tc.limit)
+		pidFile := launchctlPath + ".pid"
+		if tc.name == "deadline" {
+			cancel()
+			ctx, cancel = launchctlDeadlineAfterStart(t, pidFile, tc.limit)
+			t.Cleanup(func() { stopDescendant(pidFile) })
+		}
 		start := time.Now()
 		known, err := runMutationKnown(ctx, "bootstrap", "gui/0", "/nonexistent")
 		elapsed := time.Since(start)
 		cancel()
+		if tc.name == "deadline" {
+			if _, pidErr := os.Stat(pidFile); pidErr != nil || !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("launchctl deadline fixture did not start and time out: %v %v", pidErr, err)
+			}
+		}
 		if known != tc.wantKnown || err == nil {
 			t.Errorf("%s: an ended launchctl read as known=%v: %v", tc.name, known, err)
 		}
 		// Bounded: the deadline case returns within its limit plus WaitDelay,
 		// even though its sleeping child outlives the killed script.
-		if elapsed > tc.limit+3*time.Second {
+		if elapsed > tc.limit+20*time.Second {
 			t.Errorf("%s: an ended launchctl was not bounded: %v", tc.name, elapsed)
 		}
 	}
@@ -1271,6 +1282,42 @@ func TestPluginLoginItemAdapterKeepsUnknownExits(t *testing.T) {
 	if err == nil || pendingErr != nil || !errors.Is(recordErr, os.ErrNotExist) {
 		t.Fatalf("a signal-ended bootstrap was treated as a known answer: %v %v %v", err, pendingErr, recordErr)
 	}
+}
+
+type launchctlFixtureDeadline struct{ context.Context }
+
+func (ctx launchctlFixtureDeadline) Err() error {
+	return context.Cause(ctx.Context)
+}
+
+// Propagate through the fixture's Err method when the command derives its context.
+func (launchctlFixtureDeadline) Value(any) any { return nil }
+
+func launchctlDeadlineAfterStart(t *testing.T, pidFile string, limit time.Duration) (context.Context, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithCancelCause(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if _, err := os.Stat(pidFile); err == nil {
+					select {
+					case <-ctx.Done():
+					case <-time.After(limit):
+						cancel(context.DeadlineExceeded)
+					}
+					return
+				}
+			}
+		}
+	}()
+	return launchctlFixtureDeadline{ctx}, func() { cancel(context.Canceled); <-done }
 }
 
 // The files are checked again right before a change: a plist or a

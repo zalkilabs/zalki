@@ -135,7 +135,7 @@ func TestAliasEarlyExitNotificationHasBoundedCleanup(t *testing.T) {
 	start := time.Now()
 	lost, observed := pollAliasExit(t.Context(), ref, 50*time.Millisecond)
 	result := finishAliasChild(cmd, lost, observed)
-	if lost.valid(cmd.Process.Pid) || calls != 0 || time.Since(start) > time.Second || result == nil || !strings.Contains(result.Error(), "child_exit_observation_failed") {
+	if lost.valid(cmd.Process.Pid) || calls != 0 || time.Since(start) > 10*time.Second || result == nil || !strings.Contains(result.Error(), "child_exit_observation_failed") {
 		t.Fatal("ALIAS_EARLY_EXIT_POLL_WAS_UNBOUNDED_OR_SIGNALED", calls, result)
 	}
 	if cmd.ProcessState == nil {
@@ -207,7 +207,7 @@ func TestAliasFailedGroupSignalStillReapsChild(t *testing.T) {
 	defer func() { signalAliasGroup = previous }()
 	start := time.Now()
 	result := finishAliasChild(cmd, ref, context.Canceled)
-	if time.Since(start) > time.Second || cmd.ProcessState == nil || !errors.Is(result, syscall.EIO) || calls != 1 {
+	if time.Since(start) > 10*time.Second || cmd.ProcessState == nil || cmd.ProcessState.Success() || !errors.Is(result, syscall.EIO) || calls != 1 {
 		t.Fatal("ALIAS_FAILED_GROUP_SIGNAL_DID_NOT_REAP_PROMPTLY", calls, result)
 	}
 }

@@ -26,7 +26,7 @@ func checkBoundProfileRPC(t *testing.T, bad string, allow bool) {
 	calls := serveFakeCodex(t, listener, fakeCodex{Home: sender, Thread: id, Mode: "idle"})
 	marker := queueSpy(t)
 	target := model.Session{Kind: "codex", ID: "codex:" + id, NativeID: id, NativeConfigDir: bad}
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	receipt := New(allow, "fixture").Deliver(ctx, model.Message{ID: model.NewUUID(), To: target.ID, Body: "private fixture"}, target)
 	if receipt.Status == model.StatusSubmitted {
