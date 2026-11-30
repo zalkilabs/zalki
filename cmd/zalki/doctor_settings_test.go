@@ -268,6 +268,30 @@ func TestDoctorSaysTheCodexHooksAreNotTrustedRightAfterInstall(t *testing.T) {
 	}
 }
 
+func TestDoctorCodexGuidanceBeforeAndAfterInstall(t *testing.T) {
+	home := codexDiagnosticTestDir(t)
+	state := filepath.Join(home, "state")
+	for _, name := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, "")
+	}
+	addFakeClient(t, home, "codex", "codex-cli 0.171.0")
+	t.Setenv("PATH", filepath.Join(home, "bin"))
+
+	before, stderr, err := executeBare(t, home, "", "doctor", "--state", state)
+	wantBefore := "[note]    Codex: Zalki hooks are not installed\n          Next: run zalki install\n"
+	if !errors.Is(err, errReported) || stderr != "" || !strings.Contains(before, wantBefore) || strings.Contains(before, "/hooks") {
+		t.Fatalf("before install: %v, stderr=%q\n%s", err, stderr, before)
+	}
+	if _, stderr, err := executeBare(t, home, "", "install", "--yes", "--state", state); err != nil || stderr != "" {
+		t.Fatalf("install: %v, stderr=%q", err, stderr)
+	}
+	after, stderr, err := executeBare(t, home, "", "doctor", "--state", state)
+	wantAfter := "[problem] Codex: its 7 zalki hooks are not trusted yet\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
+	if !errors.Is(err, errReported) || stderr != "" || !strings.Contains(after, wantAfter) || strings.Contains(after, wantBefore) {
+		t.Fatalf("after install: %v, stderr=%q\n%s", err, stderr, after)
+	}
+}
+
 // A client that is on the machine but was never configured is a problem: Zalki
 // was installed when only Claude was there; later codex, agent (Cursor) and agy
 // (Antigravity) appear. Each is named, with the number of its settings files that

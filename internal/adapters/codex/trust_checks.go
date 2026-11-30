@@ -22,8 +22,13 @@ func (a Adapter) Checks(in agent.DiagnosticInput) []agent.Check {
 
 func codexHookChecks(d codexHooksDiagnostic) []agent.Check {
 	counts := map[string]int{}
+	missing := 0
 	for _, row := range d.Hooks {
 		counts[row.Status]++
+		// A missing trust file can leave installed hooks with known keys.
+		if row.Reason == "missing_file" && row.Key == "" {
+			missing++
+		}
 	}
 	total := len(d.Hooks)
 	var checks []agent.Check
@@ -36,7 +41,9 @@ func codexHookChecks(d codexHooksDiagnostic) []agent.Check {
 	if n := counts["disabled"]; n > 0 {
 		checks = append(checks, agent.Check{Name: hooksOf(n, total, "is turned off", "are turned off"), Status: "problem", Fix: "turn the zalki hooks on in /hooks in Codex"})
 	}
-	if total == 0 || counts["cannot_verify"] > 0 {
+	if missing > 0 && missing == total {
+		checks = append(checks, agent.Check{Name: "Codex: Zalki hooks are not installed", Status: "note", Fix: "run zalki install"})
+	} else if total == 0 || counts["cannot_verify"] > 0 {
 		checks = append(checks, agent.Check{Name: "Codex: hook trust could not be checked", Status: "note", Fix: "open /hooks in Codex and check that the zalki hooks are trusted"})
 	}
 	if total > 0 && counts["trusted"] == total {
