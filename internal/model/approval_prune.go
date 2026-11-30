@@ -28,6 +28,10 @@ func DecideApprovalHold(held, queued int, retired bool) ApprovalHoldDecision {
 	}
 }
 
+// IdleRetirementReason is the reason of a session that prune retired for having
+// shown no activity, while its liveness was unknown.
+const IdleRetirementReason = "idle_unknown"
+
 // PruneRetirementReason decides whether supplied evidence calls for retirement.
 // Explicit selection wins; unknown or live owner evidence does not retire.
 // The host avoids the liveness probe entirely when selection is explicit.

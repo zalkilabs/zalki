@@ -241,3 +241,124 @@ func TestConfigRuntimeBusyStaleAfter(t *testing.T) {
 		t.Fatalf("a recent busy session was shown as stale: %s", out)
 	}
 }
+
+// ageSession rewrites the time of the last activity in a session record, as if
+// the session had been quiet for that long.
+func ageSession(t *testing.T, state, id string, ago time.Duration) {
+	t.Helper()
+	path := filepath.Join(state, "sessions", strings.ReplaceAll(id, ":", "_")+".json")
+	record := sessionRecord(t, state, id)
+	record["updated_at"] = time.Now().Add(-ago).UTC().Format(time.RFC3339Nano)
+	raw, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// sessionRecord reads a session record as stored.
+func sessionRecord(t *testing.T, state, id string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(state, "sessions", strings.ReplaceAll(id, ":", "_")+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(raw, &record); err != nil {
+		t.Fatal(err)
+	}
+	return record
+}
+
+// idleFixture has one session that was quiet for five days and one that is fresh,
+// both of unknown owner. run runs a command on its state.
+type idleFixture struct {
+	t           *testing.T
+	home, state string
+	idle, fresh model.Session
+}
+
+func newIdleFixture(t *testing.T) idleFixture {
+	t.Helper()
+	home := configTestHome(t)
+	state := filepath.Join(home, "registry")
+	store, err := bus.NewStore(state, adapters.Builtin(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idle, _, err := store.Register("codex", model.NewUUID(), home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, _, err := store.Register("codex", model.NewUUID(), home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ageSession(t, state, idle.ID, 5*24*time.Hour)
+	return idleFixture{t: t, home: home, state: state, idle: idle, fresh: fresh}
+}
+
+func (f idleFixture) run(args ...string) (string, string) {
+	f.t.Helper()
+	out, diagnostic, err := execute(f.t, f.home, "", append([]string{"--state", f.state}, args...)...)
+	if err != nil {
+		f.t.Fatalf("%v: %v %q", args, err, diagnostic)
+	}
+	return out, diagnostic
+}
+
+func (f idleFixture) config(raw string) {
+	f.t.Helper()
+	writeConfigFixture(f.t, filepath.Join(f.home, ".config", "zalki", "config.json"), raw)
+}
+
+// The list hides sessions of unknown owner that were idle for days; the
+// configured time decides.
+func TestIdleSessionsAreHiddenFromTheList(t *testing.T) {
+	f := newIdleFixture(t)
+	f.config(`{"logging":{"level":"off"}}`)
+	out, note := f.run("list")
+	if strings.Contains(out, f.idle.ID) || !strings.Contains(out, f.fresh.ID) || !strings.Contains(note, "1 idle session is hidden (no activity for more than 3 days, owner not known).") {
+		t.Fatalf("default list:\n%s\nstderr %q", out, note)
+	}
+	if out, note := f.run("list", "--all"); !strings.Contains(out, f.idle.ID) || note != "" {
+		t.Fatalf("list --all:\n%s\nstderr %q", out, note)
+	}
+	for _, limit := range []string{"0", "200h"} {
+		f.config(`{"list":{"hide_idle_after":"` + limit + `"},"logging":{"level":"off"}}`)
+		if out, note := f.run("list"); !strings.Contains(out, f.idle.ID) || note != "" {
+			t.Fatalf("hide_idle_after %s:\n%s\nstderr %q", limit, out, note)
+		}
+	}
+}
+
+// prune --idle-older-than retires such sessions only when asked; the preview
+// changes nothing.
+func TestPruneRetiresIdleSessionsOnlyOnRequest(t *testing.T) {
+	f := newIdleFixture(t)
+	f.config(`{"logging":{"level":"off"}}`)
+	if out, _ := f.run("prune", "--dry-run"); out != "Nothing to clean up.\n" {
+		t.Fatalf("prune with no window: %q", out)
+	}
+	out, _ := f.run("prune", "--idle-older-than", "48h", "--dry-run")
+	if out != "Preview only, nothing changed. It would retire 1 idle session.\nNext: to apply, run the same command without --dry-run.\n" {
+		t.Fatalf("idle preview: %q", out)
+	}
+	if sessionRecord(t, f.state, f.idle.ID)["retired"] == true {
+		t.Fatal("the preview retired the session")
+	}
+	if out, _ := f.run("prune", "--idle-older-than", "48h"); out != "Done: retired 1 idle session. Message history was kept.\n" {
+		t.Fatalf("idle prune: %q", out)
+	}
+	if record := sessionRecord(t, f.state, f.idle.ID); record["retired"] != true || record["retired_reason"] != model.IdleRetirementReason {
+		t.Fatalf("the idle session was not retired: %v", record)
+	}
+	if sessionRecord(t, f.state, f.fresh.ID)["retired"] == true {
+		t.Fatal("the fresh session was retired")
+	}
+	if _, _, err := execute(t, f.home, "", "--state", f.state, "prune", "--idle-older-than", "-1h"); err == nil {
+		t.Fatal("a negative idle window was accepted")
+	}
+}

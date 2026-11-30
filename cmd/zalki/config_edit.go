@@ -61,6 +61,8 @@ func configEditOutput(snapshot config.Snapshot, key string) configEditResult {
 		result = editResult(key, output.Settings.Logging.File)
 	case "prune.retired_older_than":
 		result = editResult(key, output.Settings.Prune.RetiredOlderThan)
+	case "list.hide_idle_after":
+		result = editResult(key, output.Settings.List.HideIdleAfter)
 	case "sessions.busy_stale_after":
 		result = editResult(key, output.Settings.Sessions.BusyStaleAfter)
 	case "sessions.inactive_warning_after":

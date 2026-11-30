@@ -22,6 +22,7 @@ type toolArgs struct {
 	IncludeBody bool   `json:"include_body,omitempty"`
 	Cursor      string `json:"cursor,omitempty"`
 	Task        string `json:"task,omitempty"`
+	IncludeIdle bool   `json:"include_idle,omitempty"`
 }
 
 // Each declaration owns its advertised contract, argument conveniences, and
@@ -81,6 +82,22 @@ func stringField(description string) map[string]string {
 	return map[string]string{"type": "string", "description": description}
 }
 
+// withIncludeIdle adds the include_idle property of list_agents.
+func withIncludeIdle(properties map[string]any) map[string]any {
+	properties["include_idle"] = map[string]any{"type": "boolean"}
+	return properties
+}
+
+// listedAgents leaves out the idle sessions of unknown liveness unless the caller
+// asked for them, and counts what it left out.
+func listedAgents(service Bus, args toolArgs, rows []bus.AgentInfo, skipped int, err error) (discoveryResult, error) {
+	hidden := 0
+	if err == nil && !args.IncludeIdle {
+		rows, hidden = service.SessionLimits().HideIdleRows(rows, clock())
+	}
+	return discoveryResult{agents: rows, skipped: skipped, hidden: hidden}, err
+}
+
 func toolTable() []toolSpec {
 	identity := func() map[string]any {
 		return map[string]any{
@@ -113,8 +130,8 @@ func toolTable() []toolSpec {
 	return []toolSpec{
 		defineToolOutput(toolDefinition{
 			name:        "list_agents",
-			description: "Discover agents; registration does not prove a live terminal. Omitted state=ready, liveness=unknown, experimental=false; kind is ID prefix. delivery is busy timing; idle wake unless next_hook (idle_wake overrides). updated_at is last activity in local time with offset, not a heartbeat; busy with an old updated_at may be idle. state approval: a permission prompt is open; approval_since says since when. task: self-claimed. Optional actor+capability marks self; both must authenticate.",
-			input:       schema(identity()), readOnly: true,
+			description: "Discover agents; registration does not prove a live terminal. Omitted state=ready, liveness=unknown, experimental=false; kind is ID prefix. delivery is busy timing; idle wake unless next_hook (idle_wake overrides). updated_at is last activity in local time with offset, not a heartbeat; busy with an old updated_at may be idle. state approval: a permission prompt is open; approval_since says since when. task: self-claimed. Idle sessions of unknown liveness are hidden (hidden_idle); include_idle:true shows them. Optional actor+capability marks self; both must authenticate.",
+			input:       schema(withIncludeIdle(identity())), readOnly: true,
 			hint: " Omit credentials or provide actor and capability together to mark self.",
 			validate: func(arguments map[string]json.RawMessage) error {
 				_, actorGiven := arguments["actor"]
@@ -131,7 +148,7 @@ func toolTable() []toolSpec {
 			},
 		}, func(_ context.Context, service Bus, args toolArgs) (discoveryResult, error) {
 			rows, skipped, err := service.DiscoverWithWarnings(args.Actor, args.Capability)
-			return discoveryResult{agents: rows, skipped: skipped}, err
+			return listedAgents(service, args, rows, skipped, err)
 		}, discoveryOutput),
 		defineTool(toolDefinition{
 			name: "send_message", description: "Send a new agent message; never auto-resend. Needs actor, capability, to, body. message aliases body.",

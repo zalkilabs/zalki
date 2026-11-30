@@ -10,7 +10,7 @@ import (
 )
 
 func newListCommand(opts *commandOptions) *cobra.Command {
-	var asJSON bool
+	var asJSON, all bool
 	cmd := &cobra.Command{
 		Use: "list", Short: "List registered sessions", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -18,14 +18,15 @@ func newListCommand(opts *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runList(cmd, viewOf(service), asJSON)
+			return runList(cmd, viewOf(service), asJSON, all)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonFlagHelp)
+	cmd.Flags().BoolVar(&all, "all", false, "also list sessions that are hidden as idle")
 	return cmd
 }
 
-func runList(cmd *cobra.Command, port diagnosticsPort, asJSON bool) error {
+func runList(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) error {
 	sessions, skipped, err := port.ListWithWarnings()
 	if err != nil {
 		return failure("Zalki could not read the session records.", sessionRecordsNext, err)
@@ -40,7 +41,28 @@ func runList(cmd *cobra.Command, port diagnosticsPort, asJSON bool) error {
 	if asJSON {
 		return encodeOutput(cmd, sessions)
 	}
-	return printSessions(cmd, sessions, port.SessionLimits(), time.Now())
+	now := time.Now()
+	limits := port.SessionLimits()
+	hidden := 0
+	if !all {
+		sessions, hidden = limits.HideIdleSessions(sessions, now)
+	}
+	if len(sessions) == 0 && hidden > 0 {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "No sessions have shown activity lately."); err != nil {
+			return err
+		}
+	} else if err := printSessions(cmd, sessions, limits, now); err != nil {
+		return err
+	}
+	if hidden > 0 {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\nNext: zalki list --all shows them; zalki prune --idle-older-than 336h retires the ones you do not need.\n", markText(cmd.ErrOrStderr(), markNote), hiddenIdleLine(hidden, limits.HideIdleAfter))
+	}
+	return nil
+}
+
+// hiddenIdleLine says how many sessions the list leaves out and why.
+func hiddenIdleLine(n int, after time.Duration) string {
+	return fmt.Sprintf("%s hidden (no activity for more than %s, owner not known).", countOf(n, "idle session is", "idle sessions are"), bus.AgeWords(after))
 }
 
 // sessionRecordsNext is the one next step when the session records cannot be
@@ -113,12 +135,16 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 func newPruneCommand(opts *commandOptions) *cobra.Command {
 	var dryRun, asJSON bool
 	var selected []string
+	var idleOlderThan time.Duration
 	retiredOlderThan := bus.DefaultRetiredRetention
 	cmd := &cobra.Command{
 		Use: "prune", Short: "Retire stale registrations and delete old retired records, keeping message history", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if retiredOlderThan < 0 {
 				return errors.New("retired retention window must not be negative")
+			}
+			if idleOlderThan < 0 {
+				return errors.New("idle window must not be negative")
 			}
 			service, err := opts.service()
 			if err != nil {
@@ -128,18 +154,23 @@ func newPruneCommand(opts *commandOptions) *cobra.Command {
 			if cmd.Flags().Changed("retired-older-than") {
 				retention = retiredOlderThan
 			}
-			return runPrune(cmd, viewOf(service), dryRun, selected, retention, asJSON)
+			return runPrune(cmd, viewOf(service), dryRun, selected, pruneWindows{retired: retention, idle: idleOlderThan}, asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonFlagHelp)
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "preview confirmed stale sessions, exited runtimes, and expired retired records without changing them")
 	cmd.Flags().StringArrayVar(&selected, "session", nil, "explicitly retire this exact kind:UUID, even if owner liveness is unknown; repeatable")
+	cmd.Flags().DurationVar(&idleOlderThan, "idle-older-than", 0, "also retire sessions of unknown owner with no activity for longer than this, such as 336h; 0 (the default) retires none; message history is kept")
 	cmd.Flags().DurationVar(&retiredOlderThan, "retired-older-than", bus.DefaultRetiredRetention, "delete retired session records older than this duration; 0 deletes every retired record; message history is kept")
 	return cmd
 }
 
-func runPrune(cmd *cobra.Command, port diagnosticsPort, dryRun bool, selected []string, retention time.Duration, asJSON bool) error {
-	report, err := port.PruneRetired(dryRun, selected, retention)
+// pruneWindows are the two ages of prune: retired records older than retired
+// are deleted; sessions of unknown owner idle longer than idle (if not zero) are retired.
+type pruneWindows struct{ retired, idle time.Duration }
+
+func runPrune(cmd *cobra.Command, port diagnosticsPort, dryRun bool, selected []string, windows pruneWindows, asJSON bool) error {
+	report, err := port.PruneIdle(dryRun, selected, windows.retired, windows.idle)
 	if err != nil {
 		return failure("Zalki could not clean up the session records.", sessionRecordsNext, err)
 	}

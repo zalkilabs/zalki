@@ -29,7 +29,7 @@ type sessionPort interface {
 type diagnosticsPort interface {
 	ListWithWarnings() ([]model.Session, int, error)
 	Diagnostics(ctx context.Context) (bus.DiagnosticReport, error)
-	PruneRetired(dryRun bool, selected []string, retiredOlderThan time.Duration) (bus.PruneReport, error)
+	PruneIdle(dryRun bool, selected []string, retiredOlderThan, idleOlderThan time.Duration) (bus.PruneReport, error)
 	NoticeExitedSessions(ctx context.Context) error
 	SessionLimits() bus.SessionLimits
 	Dir() string

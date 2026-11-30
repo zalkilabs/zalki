@@ -45,6 +45,8 @@ type Settings struct {
 	// is said to show no activity. Zero turns them off.
 	BusyStaleAfter       Value[time.Duration]
 	InactiveWarningAfter Value[time.Duration]
+	// HideIdleAfter is the idle time after which the lists leave out a session of unknown liveness.
+	HideIdleAfter Value[time.Duration]
 }
 
 // Snapshot owns resolved values without retaining environment or flag maps.

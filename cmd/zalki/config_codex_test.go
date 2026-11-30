@@ -129,7 +129,7 @@ func TestConfigSessionTimesReachTheService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := bus.SessionLimits{BusyStaleAfter: 7 * time.Minute, InactiveWarningAfter: 3 * time.Hour}
+	want := bus.SessionLimits{BusyStaleAfter: 7 * time.Minute, InactiveWarningAfter: 3 * time.Hour, HideIdleAfter: bus.DefaultHideIdleAfter}
 	if got := service.SessionLimits(); got != want {
 		t.Fatalf("limits = %+v, want %+v", got, want)
 	}

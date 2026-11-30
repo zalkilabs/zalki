@@ -5788,5 +5788,173 @@
       }
     },
     "reason": "Zalki now says when a busy session has had no activity for a long time (zalki list, and the note of a send). The two times are new settings with defaults. New in internal/bus: the SessionLimits type with its Store and Service accessors, WithSessionLimits, the two default constants, BusyStaleFor and AgeWords (the age text that mcpserver already used). The cmd serviceView declares SessionLimits because the store and the service both have it. No import or os call changes."
+  },
+  {
+    "base_commit": "8dac1f2c55c3e1470ec004eb288379ed5264cdf7",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.DefaultHideIdleAfter",
+          "internal/bus.SessionLimits.HideIdleRows",
+          "internal/bus.SessionLimits.HideIdleSessions",
+          "internal/bus.Store.PruneIdle",
+          "internal/model.IdleRetirementReason"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/bus.DefaultHideIdleAfter": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n\tDefaultHideIdleAfter\t\t= 72 * time.Hour\n)",
+          "const:internal/model.IdleRetirementReason": "const IdleRetirementReason = \"idle_unknown\"",
+          "function:internal/bus.SessionLimits.HideIdleRows": "func(SessionLimits) func(rows []AgentInfo, now time.Time) (shown []AgentInfo, hidden int)",
+          "function:internal/bus.SessionLimits.HideIdleSessions": "func(SessionLimits) func(sessions []model.Session, now time.Time) (shown []model.Session, hidden int)",
+          "function:internal/bus.Store.PruneIdle": "func(Store) func(dryRun bool, selected []string, retiredOlderThan, idleOlderThan time.Duration) (PruneReport, error)"
+        },
+        "removed": {},
+        "changed": {
+          "const:internal/bus.DefaultBusyStaleAfter": {
+            "before": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n)",
+            "after": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n\tDefaultHideIdleAfter\t\t= 72 * time.Hour\n)"
+          },
+          "const:internal/bus.DefaultInactiveWarningAfter": {
+            "before": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n)",
+            "after": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n\tDefaultHideIdleAfter\t\t= 72 * time.Hour\n)"
+          },
+          "type:internal/bus.SessionLimits": {
+            "before": "SessionLimits struct {\n\tBusyStaleAfter\t\ttime.Duration\n\tInactiveWarningAfter\ttime.Duration\n}",
+            "after": "SessionLimits struct {\n\tBusyStaleAfter\t\ttime.Duration\n\tInactiveWarningAfter\ttime.Duration\n\tHideIdleAfter\t\ttime.Duration\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n}",
+            "after": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n}"
+          },
+          "type:internal/mcpserver.DiscoveryOutput": {
+            "before": "DiscoveryOutput struct {\n\tData\t\t[]bus.AgentInfo\t\t`json:\"data\"`\n\tSkippedSessions\tint\t\t\t`json:\"skipped_sessions,omitempty\"`\n\tRuntime\t\t*bus.RuntimeStatus\t`json:\"runtime,omitempty\"`\n\tError\t\t*ToolError\t\t`json:\"error,omitempty\"`\n}",
+            "after": "DiscoveryOutput struct {\n\tData\t\t[]bus.AgentInfo\t\t`json:\"data\"`\n\tSkippedSessions\tint\t\t\t`json:\"skipped_sessions,omitempty\"`\n\tHiddenIdle\tint\t\t\t`json:\"hidden_idle,omitempty\"`\n\tRuntime\t\t*bus.RuntimeStatus\t`json:\"runtime,omitempty\"`\n\tError\t\t*ToolError\t\t`json:\"error,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.SessionLimits": {
+            "before": {
+              "Methods": 1,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 3,
+              "Files": 1
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 77,
+              "Files": 24
+            },
+            "after": {
+              "Methods": 78,
+              "Files": 24
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The lists now leave out old idle sessions of unknown owner and say how many (zalki list, list_agents), and zalki prune can retire them on request. New in internal/bus: HideIdleRows and HideIdleSessions on SessionLimits, the DefaultHideIdleAfter constant, Store.PruneIdle (PruneRetired now calls it), and the idle window of the session limits. New in internal/model: IdleRetirementReason. The list_agents output gets the hidden_idle count and its input include_idle. No import or os call changes."
+  },
+  {
+    "base_commit": "8dac1f2c55c3e1470ec004eb288379ed5264cdf7",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.DefaultHideIdleAfter",
+          "internal/bus.SessionLimits.HideIdleRows",
+          "internal/bus.SessionLimits.HideIdleSessions",
+          "internal/bus.Store.PruneIdle",
+          "internal/model.IdleRetirementReason"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/bus.DefaultHideIdleAfter": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n\tDefaultHideIdleAfter\t\t= 72 * time.Hour\n)",
+          "const:internal/model.IdleRetirementReason": "const IdleRetirementReason = \"idle_unknown\"",
+          "function:internal/bus.SessionLimits.HideIdleRows": "func(SessionLimits) func(rows []AgentInfo, now time.Time) (shown []AgentInfo, hidden int)",
+          "function:internal/bus.SessionLimits.HideIdleSessions": "func(SessionLimits) func(sessions []model.Session, now time.Time) (shown []model.Session, hidden int)",
+          "function:internal/bus.Store.PruneIdle": "func(Store) func(dryRun bool, selected []string, retiredOlderThan, idleOlderThan time.Duration) (PruneReport, error)"
+        },
+        "removed": {},
+        "changed": {
+          "const:internal/bus.DefaultBusyStaleAfter": {
+            "before": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n)",
+            "after": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n\tDefaultHideIdleAfter\t\t= 72 * time.Hour\n)"
+          },
+          "const:internal/bus.DefaultInactiveWarningAfter": {
+            "before": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n)",
+            "after": "const (\n\tDefaultBusyStaleAfter\t\t= 30 * time.Minute\n\tDefaultInactiveWarningAfter\t= 4 * time.Hour\n\tDefaultHideIdleAfter\t\t= 72 * time.Hour\n)"
+          },
+          "type:internal/bus.SessionLimits": {
+            "before": "SessionLimits struct {\n\tBusyStaleAfter\t\ttime.Duration\n\tInactiveWarningAfter\ttime.Duration\n}",
+            "after": "SessionLimits struct {\n\tBusyStaleAfter\t\ttime.Duration\n\tInactiveWarningAfter\ttime.Duration\n\tHideIdleAfter\t\ttime.Duration\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n}",
+            "after": "Settings struct {\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n}"
+          },
+          "type:internal/mcpserver.DiscoveryOutput": {
+            "before": "DiscoveryOutput struct {\n\tData\t\t[]bus.AgentInfo\t\t`json:\"data\"`\n\tSkippedSessions\tint\t\t\t`json:\"skipped_sessions,omitempty\"`\n\tRuntime\t\t*bus.RuntimeStatus\t`json:\"runtime,omitempty\"`\n\tError\t\t*ToolError\t\t`json:\"error,omitempty\"`\n}",
+            "after": "DiscoveryOutput struct {\n\tData\t\t[]bus.AgentInfo\t\t`json:\"data\"`\n\tSkippedSessions\tint\t\t\t`json:\"skipped_sessions,omitempty\"`\n\tHiddenIdle\tint\t\t\t`json:\"hidden_idle,omitempty\"`\n\tRuntime\t\t*bus.RuntimeStatus\t`json:\"runtime,omitempty\"`\n\tError\t\t*ToolError\t\t`json:\"error,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.SessionLimits": {
+            "before": {
+              "Methods": 1,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 3,
+              "Files": 1
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 77,
+              "Files": 24
+            },
+            "after": {
+              "Methods": 78,
+              "Files": 24
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The lists now leave out old idle sessions of unknown owner and say how many (zalki list, list_agents), and zalki prune can retire them on request. New in internal/bus: HideIdleRows and HideIdleSessions on SessionLimits, the DefaultHideIdleAfter constant, Store.PruneIdle (PruneRetired now calls it), and the idle window of the session limits. New in internal/model: IdleRetirementReason. The list_agents output gets the hidden_idle count and its input include_idle. No import or os call changes."
   }
 ]

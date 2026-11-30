@@ -57,3 +57,24 @@ func TestSessionTimesCanBeSetAndUnset(t *testing.T) {
 		t.Fatal("a negative time was stored")
 	}
 }
+
+func TestHideIdleAfterDefaultFileAndBadValues(t *testing.T) {
+	input := fixtureInput(t, nil)
+	snapshot, err := Load(input)
+	hide := snapshot.Settings.HideIdleAfter
+	if err != nil || hide.Value != 72*time.Hour || hide.Source != "default" || hide.Origin != "default list.hide_idle_after" {
+		t.Fatalf("default: %+v, %v", hide, err)
+	}
+	path := fixtureFile(t, input, `{"list":{"hide_idle_after":"0"}}`)
+	snapshot, err = Load(input)
+	hide = snapshot.Settings.HideIdleAfter
+	if err != nil || hide.Value != 0 || hide.Source != "file" || hide.Origin != path+"#list.hide_idle_after" {
+		t.Fatalf("file: %+v, %v", hide, err)
+	}
+	for _, raw := range []string{`{"list":{"hide_idle_after":"-1h"}}`, `{"list":{"hide_idle_after":"3 days"}}`} {
+		fixtureFile(t, input, raw)
+		if _, err := Load(input); err == nil || !strings.Contains(err.Error(), `key "list.hide_idle_after": invalid time`) {
+			t.Errorf("%s: error %v", raw, err)
+		}
+	}
+}

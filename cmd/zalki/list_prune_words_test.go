@@ -18,7 +18,7 @@ func TestListWordsShowOneLinePerSessionAndNoRawControlText(t *testing.T) {
 		{ID: "claude:dddd", Name: "Gone", State: model.StateReady, Retired: true},
 	}}
 	cmd, out, _ := portCommand()
-	if err := runList(cmd, fake, false); err != nil {
+	if err := runList(cmd, fake, false, false); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
@@ -43,7 +43,7 @@ func TestListWordsShowOneLinePerSessionAndNoRawControlText(t *testing.T) {
 
 func TestListWordsForNoSessionsSayWhatToDoNext(t *testing.T) {
 	cmd, out, _ := portCommand()
-	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{}}, false); err != nil {
+	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{}}, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := out.String(); !strings.HasPrefix(got, "No sessions are registered.\nNext: ") || strings.Count(got, "\n") != 2 {
@@ -54,7 +54,7 @@ func TestListWordsForNoSessionsSayWhatToDoNext(t *testing.T) {
 func TestListFailureIsTwoLinesWithTheCauseBehindIt(t *testing.T) {
 	fake := &fakeDiagnostics{listErr: errors.New("/very/private/path broke")}
 	cmd, out, _ := portCommand()
-	err := runList(cmd, fake, false)
+	err := runList(cmd, fake, false, false)
 	if !errors.Is(err, fake.listErr) || out.Len() != 0 || strings.Contains(errorLines(err), "private") || !strings.HasPrefix(errorLines(err), "Failed: ") || !strings.Contains(errorLines(err), "\nNext: ") {
 		t.Fatalf("error %v output %q", err, out.String())
 	}
@@ -63,7 +63,7 @@ func TestListFailureIsTwoLinesWithTheCauseBehindIt(t *testing.T) {
 func TestListSkippedRecordsWarnWithAMarkAndANextLine(t *testing.T) {
 	for n, want := range map[int]string{1: "[note] 1 session record cannot be read, so it is not listed.\n", 3: "[note] 3 session records cannot be read, so they are not listed.\n"} {
 		cmd, _, errOut := portCommand()
-		if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{}, skipped: n}, false); err != nil {
+		if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{}, skipped: n}, false, false); err != nil {
 			t.Fatal(err)
 		}
 		if got := errOut.String(); got != want+"Next: run zalki doctor to see why.\n" {
@@ -101,7 +101,7 @@ func withDryRun(report bus.PruneReport) bus.PruneReport {
 func TestPruneFailureIsTwoLinesAndPrintsNothing(t *testing.T) {
 	fake := &fakeDiagnostics{pruneErr: errors.New("/very/private/path locked")}
 	cmd, out, _ := portCommand()
-	err := runPrune(cmd, fake, false, nil, time.Hour, false)
+	err := runPrune(cmd, fake, false, nil, pruneWindows{retired: time.Hour}, false)
 	if !errors.Is(err, fake.pruneErr) || out.Len() != 0 || strings.Contains(errorLines(err), "private") || !strings.HasPrefix(errorLines(err), "Failed: ") {
 		t.Fatalf("error %v output %q", err, out.String())
 	}
@@ -126,7 +126,7 @@ func TestShortenCutsAtExactlySixtyCharacters(t *testing.T) {
 	}
 	fake := &fakeDiagnostics{sessions: []model.Session{{ID: "claude:aaaa", State: model.StateBusy, Task: strings.Repeat("b", 80)}}}
 	cmd, out, _ := portCommand()
-	if err := runList(cmd, fake, false); err != nil || !strings.Contains(out.String(), "  "+strings.Repeat("b", 57)+"...\n") {
+	if err := runList(cmd, fake, false, false); err != nil || !strings.Contains(out.String(), "  "+strings.Repeat("b", 57)+"...\n") {
 		t.Fatalf("list output %q err %v", out.String(), err)
 	}
 }
@@ -156,11 +156,70 @@ func TestListSaysHowLongABusySessionHasShownNoActivity(t *testing.T) {
 	}
 	old := model.Session{ID: "claude:aaaa", State: model.StateBusy, UpdatedAt: time.Now().Add(-5 * time.Hour).Format(time.RFC3339Nano)}
 	cmd, out, _ := portCommand()
-	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{old}}, false); err != nil || !strings.Contains(out.String(), "busy (no activity for 5 h") {
+	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{old}}, false, false); err != nil || !strings.Contains(out.String(), "busy (no activity for 5 h") {
 		t.Fatalf("list output %q err %v", out.String(), err)
 	}
 	cmd, out, _ = portCommand()
-	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{old}}, true); err != nil || !strings.Contains(out.String(), `"state":"busy"`) || strings.Contains(out.String(), "no activity") {
+	if err := runList(cmd, &fakeDiagnostics{sessions: []model.Session{old}}, true, false); err != nil || !strings.Contains(out.String(), `"state":"busy"`) || strings.Contains(out.String(), "no activity") {
 		t.Fatalf("the JSON list changed: %q err %v", out.String(), err)
+	}
+}
+
+// zalki list leaves out sessions of unknown owner that were idle for days, and
+// says so on stderr with the way to show them. --all and --json show every row.
+func TestListHidesIdleSessionsAndSaysHowToSeeThem(t *testing.T) {
+	old := time.Now().Add(-100 * time.Hour).UTC().Format(time.RFC3339Nano)
+	recent := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+	sessions := []model.Session{
+		{ID: "claude:recent", State: model.StateReady, UpdatedAt: recent},
+		{ID: "codex:idle1", State: model.StateReady, UpdatedAt: old},
+		{ID: "codex:idle2", State: model.StateBusy, UpdatedAt: old},
+		{ID: "codex:prompt", State: model.StateApproval, UpdatedAt: old},
+	}
+	run := func(asJSON, all bool) (string, string) {
+		cmd, out, errOut := portCommand()
+		if err := runList(cmd, &fakeDiagnostics{sessions: sessions}, asJSON, all); err != nil {
+			t.Fatal(err)
+		}
+		return out.String(), errOut.String()
+	}
+	out, errOut := run(false, false)
+	if strings.Contains(out, "codex:idle") || !strings.Contains(out, "claude:recent") || !strings.Contains(out, "codex:prompt") {
+		t.Fatalf("list output:\n%s", out)
+	}
+	wantNote := "[note] 2 idle sessions are hidden (no activity for more than 3 days, owner not known).\nNext: zalki list --all shows them; zalki prune --idle-older-than 336h retires the ones you do not need.\n"
+	if !strings.HasSuffix(errOut, wantNote) {
+		t.Fatalf("stderr %q, want it to end with %q", errOut, wantNote)
+	}
+	if out, errOut := run(false, true); !strings.Contains(out, "codex:idle1") || !strings.Contains(out, "codex:idle2") || strings.Contains(errOut, "hidden") {
+		t.Fatalf("--all output:\n%s\nstderr %q", out, errOut)
+	}
+	if out, errOut := run(true, false); strings.Count(out, `"id"`) != 4 || strings.Contains(errOut, "hidden") {
+		t.Fatalf("--json output %s stderr %q", out, errOut)
+	}
+	only := []model.Session{{ID: "codex:idle1", UpdatedAt: old}}
+	cmd, out2, errOut2 := portCommand()
+	if err := runList(cmd, &fakeDiagnostics{sessions: only}, false, false); err != nil || out2.String() != "No sessions have shown activity lately.\n" || !strings.Contains(errOut2.String(), "1 idle session is hidden") {
+		t.Fatalf("all hidden: %q %q %v", out2.String(), errOut2.String(), err)
+	}
+}
+
+// prune names the idle sessions it retires apart from stale ones.
+func TestPruneSaysWhichSessionsWereIdle(t *testing.T) {
+	report := bus.PruneReport{DryRun: true, Sessions: []bus.PruneItem{
+		{ID: "claude:a", Reason: "owner_exited"}, {ID: "codex:b", Reason: model.IdleRetirementReason}, {ID: "codex:c", Reason: model.IdleRetirementReason},
+	}}
+	cmd, out, _ := portCommand()
+	if err := printPrune(cmd, report); err != nil {
+		t.Fatal(err)
+	}
+	want := "Preview only, nothing changed. It would retire 1 stale session and 2 idle sessions.\nNext: to apply, run the same command without --dry-run.\n"
+	if out.String() != want {
+		t.Fatalf("preview %q, want %q", out.String(), want)
+	}
+	report.DryRun = false
+	cmd, out, _ = portCommand()
+	if err := printPrune(cmd, report); err != nil || out.String() != "Done: retired 1 stale session and 2 idle sessions. Message history was kept.\n" {
+		t.Fatalf("done %q %v", out.String(), err)
 	}
 }

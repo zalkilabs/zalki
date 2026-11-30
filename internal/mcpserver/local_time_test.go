@@ -33,7 +33,12 @@ func TestMCPOutputShowsLocalTimeWithOffset(t *testing.T) {
 	client, ctx := fakeClient(t, timeBus{&fakeBus{}})
 	call := func(tool string) map[string]any {
 		t.Helper()
-		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"actor": "a", "capability": "k"}})
+		// The row is days old: list it even though it is idle.
+		arguments := map[string]any{"actor": "a", "capability": "k"}
+		if tool == "list_agents" {
+			arguments["include_idle"] = true
+		}
+		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: arguments})
 		if err != nil || result.IsError {
 			t.Fatalf("%s: %+v %v", tool, result, err)
 		}

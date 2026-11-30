@@ -165,18 +165,18 @@ func messagePage(batch bus.MessageBatch, exact bool, actor string, names map[str
 	return page
 }
 
-// DiscoveryOutput adds one warning count to discovery, keeping healthy data
-// arrays and all other tools' envelopes byte-identical.
+// DiscoveryOutput adds warning counts to discovery, keeping healthy data arrays and all other tools' envelopes byte-identical.
 type DiscoveryOutput struct {
 	Data            []bus.AgentInfo    `json:"data"`
 	SkippedSessions int                `json:"skipped_sessions,omitempty"`
+	HiddenIdle      int                `json:"hidden_idle,omitempty"`
 	Runtime         *bus.RuntimeStatus `json:"runtime,omitempty"`
 	Error           *ToolError         `json:"error,omitempty"`
 }
 
 type discoveryResult struct {
-	agents  []bus.AgentInfo
-	skipped int
+	agents          []bus.AgentInfo
+	skipped, hidden int
 }
 
 func toolOutput[T any](service Bus, value T, err error) Output[T] {
@@ -189,7 +189,7 @@ func toolOutput[T any](service Bus, value T, err error) Output[T] {
 
 func discoveryOutput(service Bus, value discoveryResult, err error) DiscoveryOutput {
 	output := toolOutput(service, localAgents(value.agents), err)
-	return DiscoveryOutput{Data: output.Data, SkippedSessions: value.skipped, Runtime: output.Runtime, Error: output.Error}
+	return DiscoveryOutput{Data: output.Data, SkippedSessions: value.skipped, HiddenIdle: value.hidden, Runtime: output.Runtime, Error: output.Error}
 }
 
 func addToolOutput[T, O any](server *mcp.Server, service Bus, tool *mcp.Tool, call func(context.Context, toolArgs) (T, error), wrap func(Bus, T, error) O) {
