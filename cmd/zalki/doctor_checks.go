@@ -129,17 +129,41 @@ func sessionChecks(report bus.DiagnosticReport) []doctorCheck {
 	return checks
 }
 
-// listenerChecks is one note per client whose live sessions have no running
-// listener: they still get messages at their next step, but an idle chat is not
-// woken. The fix is the client's own recovery hint for such a session.
+// listenerChecks groups live sessions that need the same recovery action.
 func listenerChecks(report bus.DiagnosticReport) []doctorCheck {
-	type group struct {
-		n    int
-		hint string
+	groups := groupListenerChecks(report.Sessions)
+	groupsPerKind := make(map[string]int)
+	for _, group := range groups {
+		groupsPerKind[group.kind]++
 	}
-	byKind := map[string]*group{}
-	var order []string
-	for _, s := range report.Sessions {
+	labels := make(map[string]string)
+	for _, client := range report.Agents {
+		if client.Label != "" {
+			labels[client.Kind] = client.Label
+		}
+	}
+	checks := make([]doctorCheck, 0, len(groups))
+	for _, group := range groups {
+		label := orDefault(labels[group.kind], group.kind)
+		if groupsPerKind[group.kind] > 1 {
+			label += " (" + strings.Join(group.sessions, ", ") + ")"
+		}
+		name := label + ": " + countOf(len(group.sessions), "session has", "sessions have") + " no running listener, so an idle chat is not woken"
+		checks = append(checks, doctorCheck{Name: name, Status: checkNote, Fix: group.fix})
+	}
+	return checks
+}
+
+type listenerCheckGroup struct {
+	kind, fix string
+	sessions  []string
+}
+
+func groupListenerChecks(sessions []model.SessionDiagnostic) []listenerCheckGroup {
+	type key struct{ kind, fix string }
+	index := make(map[key]int)
+	var groups []listenerCheckGroup
+	for _, s := range sessions {
 		if s.Retired || s.Liveness == model.LivenessExited {
 			continue
 		}
@@ -148,28 +172,17 @@ func listenerChecks(report bus.DiagnosticReport) []doctorCheck {
 		default:
 			continue
 		}
-		g := byKind[s.Kind]
-		if g == nil {
-			g = &group{hint: s.RecoveryHint}
-			byKind[s.Kind] = g
-			order = append(order, s.Kind)
+		fix := orDefault(plainText(s.RecoveryHint), "see the recovery hint of each session in zalki doctor --json")
+		k := key{s.Kind, fix}
+		i, exists := index[k]
+		if !exists {
+			i = len(groups)
+			index[k] = i
+			groups = append(groups, listenerCheckGroup{kind: s.Kind, fix: fix})
 		}
-		g.n++
+		groups[i].sessions = append(groups[i].sessions, plainText(s.ID))
 	}
-	checks := make([]doctorCheck, 0, len(order))
-	for _, kind := range order {
-		g := byKind[kind]
-		label := kind
-		for _, client := range report.Agents {
-			if client.Kind == kind && client.Label != "" {
-				label = client.Label
-			}
-		}
-		fix := orDefault(plainText(g.hint), "see the recovery hint of each session in zalki doctor --json")
-		name := label + ": " + countOf(g.n, "session has", "sessions have") + " no running listener, so an idle chat is not woken"
-		checks = append(checks, doctorCheck{Name: name, Status: checkNote, Fix: fix})
-	}
-	return checks
+	return groups
 }
 
 // noSessionsNext is the step after a setup with no session: the user is between
