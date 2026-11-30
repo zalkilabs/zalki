@@ -60,7 +60,7 @@ func newUncertainNativeFixture(t *testing.T, mode string, allow bool, startDeadl
 }
 
 func TestCodexUncertainDeliveryNeverReplays(t *testing.T) {
-	for _, mode := range []string{"dropped", "hang", "empty-turn"} {
+	for _, mode := range []string{"dropped", "hang", "empty-turn", "internal"} {
 		for _, allow := range []bool{false, true} {
 			name := mode + map[bool]string{false: "/queue-off", true: "/queue-on"}[allow]
 			t.Run(name, func(t *testing.T) { checkUncertainNativeDelivery(t, mode, allow) })
