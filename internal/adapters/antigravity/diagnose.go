@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -233,6 +234,9 @@ func holdsAll(have, want any) bool {
 // permissionRulesPath is where agy keeps the permission rules the user saved.
 const permissionRulesPath = ".gemini/config/config.json"
 
+// replyTool is the Zalki tool that answers a message.
+const replyTool = "reply_message"
+
 // toolPermissionNote says when no allow rule covers the Zalki tools. agy denies a
 // tool the user has not allowed, in a headless run at once. The note is quiet when
 // the file is missing or has a shape this code does not know, because the rule may
@@ -247,15 +251,7 @@ func toolPermissionNote(home string) string {
 // toolPermissionMissing is true only when the rules file has a shape this code
 // knows and no allow rule covers the Zalki tools.
 func toolPermissionMissing(home string) bool {
-	raw, err := statefile.ReadBytes(filepath.Join(home, filepath.FromSlash(permissionRulesPath)), maxClientFile)
-	if err != nil {
-		return false
-	}
-	var top map[string]any
-	if json.Unmarshal(raw, &top) != nil || top == nil {
-		return false
-	}
-	allow, known := allowRules(top)
+	allow, known := knownAllowRules(home)
 	if !known {
 		return false
 	}
@@ -265,6 +261,33 @@ func toolPermissionMissing(home string) bool {
 		}
 	}
 	return true
+}
+
+// replyPermissionMissing is true only when the rules file has a shape this code
+// knows and no allow rule covers reply_message: a rule for send_message alone does
+// not let a chat answer a message.
+func replyPermissionMissing(home string) bool {
+	allow, known := knownAllowRules(home)
+	if !known {
+		return false
+	}
+	return !slices.ContainsFunc(allow, func(rule string) bool {
+		return rule == "mcp(*)" || rule == "mcp("+ownedEntry+"/*)" || rule == "mcp("+ownedEntry+"/"+replyTool+")"
+	})
+}
+
+// knownAllowRules reads the allow rules of the rules file. known is false when
+// the file is missing, cannot be read or has a shape this code does not know.
+func knownAllowRules(home string) (allow []string, known bool) {
+	raw, err := statefile.ReadBytes(filepath.Join(home, filepath.FromSlash(permissionRulesPath)), maxClientFile)
+	if err != nil {
+		return nil, false
+	}
+	var top map[string]any
+	if json.Unmarshal(raw, &top) != nil || top == nil {
+		return nil, false
+	}
+	return allowRules(top)
 }
 
 // allowRules returns the allow rules of a settings object. known is false when

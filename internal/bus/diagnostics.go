@@ -31,6 +31,8 @@ type AgentDiagnostic struct {
 	Binary        string                    `json:"binary,omitempty"`
 	Found         bool                      `json:"found"`
 	Receive       model.ReceiveCapabilities `json:"receive"`
+	// Wake says whether an idle chat of the client without a session can be woken now.
+	Wake model.WakeState `json:"wake"`
 }
 
 func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
@@ -76,7 +78,8 @@ func (s Store) diagnoseAgents(ctx context.Context, report *DiagnosticReport) {
 		d := adapter.Descriptor()
 		diagnoseNativeProfile(report, adapter)
 		binary, err := exec.LookPath(d.Executable)
-		diagnostic := AgentDiagnostic{Kind: kind, Label: d.Label, Binary: binary, Found: err == nil, Receive: adapter.ReceiveCapabilities(model.Session{})}
+		receive := adapter.ReceiveCapabilities(model.Session{})
+		diagnostic := AgentDiagnostic{Kind: kind, Label: d.Label, Binary: binary, Found: err == nil, Receive: receive, Wake: wakeState(receive)}
 		annotateClientCompatibility(ctx, &diagnostic)
 		report.Agents = append(report.Agents, diagnostic)
 		report.Notes = append(report.Notes, d.Notes...)

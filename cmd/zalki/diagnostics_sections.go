@@ -44,7 +44,10 @@ func adapterSections(opts *commandOptions, report bus.DiagnosticReport, doctor m
 			}
 		}
 		if checker, ok := adapter.(agent.CheckAdapter); ok {
-			checks = append(checks, adapterChecks(checker.Checks(input))...)
+			for _, check := range adapterChecks(checker.Checks(input)) {
+				check.Kind = kind
+				checks = append(checks, check)
+			}
 		}
 	}
 	return checks

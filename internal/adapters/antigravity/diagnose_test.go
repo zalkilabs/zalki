@@ -404,6 +404,40 @@ func TestChecksNoteAMissingToolPermissionRule(t *testing.T) {
 	}
 }
 
+// Reply support needs a rule that covers reply_message: a rule for send_message
+// alone gets its own line, the empty list keeps its old line, and a file this code
+// does not know says nothing.
+func TestChecksReplyNeedsItsOwnAllowRule(t *testing.T) {
+	for name, test := range map[string]struct {
+		config string
+		name   string // start of the one check, "" = none
+	}{
+		"empty list":     {`{"permissions":{"allow":[]}}`, "Antigravity: no allow rule for the Zalki tools"},
+		"send only":      {`{"permissions":{"allow":["mcp(zalki/send_message)"]}}`, "Antigravity: no allow rule for reply_message"},
+		"other tools":    {`{"permissions":{"allow":["mcp(zalki/list_agents)","mcp(zalki/send_message)"]}}`, "Antigravity: no allow rule for reply_message"},
+		"lookalike":      {`{"permissions":{"allow":["mcp(zalki/reply_message_x)"]}}`, "Antigravity: no allow rule for reply_message"},
+		"reply only":     {`{"permissions":{"allow":["mcp(zalki/reply_message)"]}}`, ""},
+		"every Zalki":    {`{"permissions":{"allow":["mcp(zalki/*)"]}}`, ""},
+		"every mcp tool": {`{"permissions":{"allow":["mcp(*)"]}}`, ""},
+		"unknown shape":  {`{"permissions":{"allow":"mcp(*)"}}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDiagnoseFixture(t)
+			f.writeRaw(t, permissionRulesPath, test.config)
+			got := New().Checks(f.input)
+			if test.name == "" {
+				if len(got) != 0 {
+					t.Fatalf("checks = %+v, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].Name != test.name || got[0].Status != "note" || !got[0].Reply || !strings.Contains(got[0].Fix, "mcp(zalki/") {
+				t.Fatalf("checks = %+v, want one note %q that limits replies", got, test.name)
+			}
+		})
+	}
+}
+
 // A settings file is one complete JSON document: a second document after it is
 // invalid data, while spaces after it and keys Zalki does not know are fine.
 func TestDiagnoseRequiresOneCompleteJSONDocument(t *testing.T) {
