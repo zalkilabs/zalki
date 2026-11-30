@@ -57,3 +57,18 @@ func TestMCPConfigCopiesArgsAndTypesOnRequest(t *testing.T) {
 		t.Fatal("untyped server has a type")
 	}
 }
+
+func TestListenCommandIsTheHookCommandWithOtherWords(t *testing.T) {
+	binary, args := "/opt/my zalki", []string{"--config", "c f", "--state", "it's"}
+	got := clientconfig.ListenCommand(binary, args, "agy-listen", "--start")
+	want := `'/opt/my zalki' '--config' 'c f' '--state' 'it'"'"'s' 'agy-listen' '--start'`
+	if got != want {
+		t.Fatalf("ListenCommand = %s, want %s", got, want)
+	}
+	if hook, same := clientconfig.HookCommand(binary, args, "antigravity"), clientconfig.ListenCommand(binary, args, "hook", "--agent", "antigravity"); hook != same {
+		t.Fatalf("the hook command %s differs from the same words through ListenCommand %s", hook, same)
+	}
+	if clientconfig.ListenCommand(binary, args, "agy-listen", "--start") != got {
+		t.Fatal("two builds of the same command differ")
+	}
+}

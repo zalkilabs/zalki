@@ -46,6 +46,16 @@ func ownerRecordPath(dir, kind string, owner model.ProcessRef) string {
 // a hook finds its owner. Tests replace it.
 var observeCallerOwner = func(s Store, kind string) *model.ProcessRef { return s.nativeOwner(kind) }
 
+// CallerOwner is the client process above the caller of kind, found the way a
+// hook finds its owner, or nil when there is none.
+func (s Store) CallerOwner(kind string) *model.ProcessRef { return observeCallerOwner(s, kind) }
+
+// OwnerAlive reports whether the client process owner still runs. A process that
+// cannot be inspected counts as alive: only proof of an exit says it has gone.
+func (s Store) OwnerAlive(owner model.ProcessRef) bool {
+	return processLiveness(&owner) != model.LivenessExited
+}
+
 // isOwnerProcess says whether two owner records name one process.
 func isOwnerProcess(a, b *model.ProcessRef) bool {
 	return a != nil && b != nil && a.PID == b.PID && a.Start == b.Start && a.Start != ""

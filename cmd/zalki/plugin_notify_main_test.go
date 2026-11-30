@@ -22,6 +22,9 @@ const notifyHelperEnv = "ZALKI_NOTIFY_FENCE_HELPER"
 func TestMain(m *testing.M) {
 	notifyExecutable = noNotifier
 	guardNotifySignals()
+	if code, handled := runAgyTestRole(); handled {
+		os.Exit(code)
+	}
 	if dir := os.Getenv(notifyHelperEnv); dir != "" {
 		os.Exit(runNotifyHelper(dir))
 	}

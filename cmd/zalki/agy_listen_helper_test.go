@@ -1,0 +1,314 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/zalkilabs/zalki/internal/adapters"
+	"github.com/zalkilabs/zalki/internal/bus"
+)
+
+// The test binary plays the Antigravity command, as the Antigravity test of the
+// MCP server does: a copy of it named agy is the client process of a chat, runs
+// the commands that the test sends it (the hooks and the helper of the chat) and
+// answers the agentapi calls of the helper.
+const agyRoleEnv = "ZALKI_AGY_ROLE"
+
+// runAgyTestRole runs one of the roles of the test binary. It reports whether
+// this process was started for a role.
+func runAgyTestRole() (code int, handled bool) {
+	switch os.Getenv(agyRoleEnv) {
+	case "client":
+		return runFakeAgyClient(), true
+	case "offer":
+		return runFakeAgyOffer(), true
+	}
+	if len(os.Args) > 2 && os.Args[1] == "agentapi" && filepath.Base(os.Args[0]) == "agy" {
+		return runFakeAgentAPI(), true
+	}
+	return 0, false
+}
+
+// agyCommandLine is one line the test sends to the client process.
+type agyCommandLine struct {
+	Argv  []string `json:"argv"`
+	Stdin string   `json:"stdin"`
+	Env   []string `json:"env"`
+}
+
+type agyCommandResult struct {
+	Code int    `json:"code"`
+	Out  string `json:"out"`
+}
+
+func runFakeAgyClient() int {
+	lines := bufio.NewScanner(os.Stdin)
+	lines.Buffer(make([]byte, 1<<20), 1<<20)
+	for lines.Scan() {
+		var line agyCommandLine
+		if json.Unmarshal(lines.Bytes(), &line) != nil || len(line.Argv) == 0 {
+			return 2
+		}
+		cmd := exec.CommandContext(context.Background(), line.Argv[0], line.Argv[1:]...)
+		cmd.Env = line.Env
+		cmd.Stdin = strings.NewReader(line.Stdin)
+		var out bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &out
+		code := 0
+		if err := cmd.Run(); err != nil {
+			code = 1
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				code = exit.ExitCode()
+			}
+		}
+		raw, _ := json.Marshal(agyCommandResult{Code: code, Out: out.String()})
+		fmt.Println(string(raw))
+	}
+	return 0
+}
+
+// runFakeAgyOffer is the hook of a chat that offers its helper: it runs under the
+// client process, as a hook does.
+func runFakeAgyOffer() int {
+	store := bus.StoreAt(os.Getenv("ZALKI_AGY_STATE"), bus.WithRegistry(adapters.Builtin()))
+	if err := store.RecordListenOffer(os.Getenv("ZALKI_AGY_ACTOR")); err != nil {
+		fmt.Print(err)
+		return 1
+	}
+	return 0
+}
+
+// runFakeAgentAPI answers "agentapi ...". The test passes a file prefix as the
+// server address: the call log and the wanted answer live in files next to it.
+func runFakeAgentAPI() int {
+	address, token := os.Getenv("ANTIGRAVITY_LS_ADDRESS"), os.Getenv("ANTIGRAVITY_CSRF_TOKEN")
+	names := make([]string, 0, len(os.Environ()))
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	record, _ := json.Marshal(map[string]any{"args": os.Args[2:], "env": names})
+	if file, err := os.OpenFile(address+".calls", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		_, _ = file.Write(append(record, '\n'))
+		_ = file.Close()
+	}
+	// The real client prints its own address and token when it fails.
+	fmt.Println("server", address, token)
+	if token == "" {
+		fmt.Fprintln(os.Stderr, "missing CSRF token", address, token)
+		return 1
+	}
+	mode, _ := os.ReadFile(address + ".mode")
+	switch strings.TrimSpace(string(mode)) {
+	case "refused":
+		fmt.Fprintln(os.Stderr, "dial tcp "+address+": connect: connection refused", token)
+		return 1
+	case "sandbox":
+		fmt.Fprintln(os.Stderr, "operation not permitted", address, token)
+		return 1
+	}
+	return 0
+}
+
+// fakeAgy is a client process of a chat.
+type fakeAgy struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	out *bufio.Reader
+	exe string
+}
+
+// copyAsAgy copies this test binary to a file named agy.
+func copyAsAgy(t *testing.T) string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.Open(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	path := filepath.Join(t.TempDir(), "agy")
+	dst, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func startFakeAgy(ctx context.Context, t *testing.T, exe string) *fakeAgy {
+	t.Helper()
+	cmd := exec.CommandContext(ctx, exe)
+	cmd.Env = []string{agyRoleEnv + "=client", "PATH=" + os.Getenv("PATH")}
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	a := &fakeAgy{cmd: cmd, in: in, out: bufio.NewReader(out), exe: exe}
+	t.Cleanup(func() { _ = in.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	return a
+}
+
+// run runs one command under the client process, as its tool shell does.
+func (a *fakeAgy) run(t *testing.T, env []string, stdin string, argv ...string) agyCommandResult {
+	t.Helper()
+	line, err := json.Marshal(agyCommandLine{Argv: argv, Stdin: stdin, Env: env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.in.Write(append(line, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	answer := make(chan string, 1)
+	go func() { text, _ := a.out.ReadString('\n'); answer <- text }()
+	select {
+	case text := <-answer:
+		var result agyCommandResult
+		if json.Unmarshal([]byte(text), &result) != nil {
+			t.Fatalf("the client process answered %q", text)
+		}
+		return result
+	case <-time.After(60 * time.Second):
+		t.Fatal("the client process did not answer")
+	}
+	return agyCommandResult{}
+}
+
+// stop ends the client process, as a quit of agy does.
+func (a *fakeAgy) stop(t *testing.T) {
+	t.Helper()
+	_ = a.in.Close()
+	if err := a.cmd.Wait(); err != nil {
+		t.Fatalf("agy process: %v", err)
+	}
+}
+
+func agyHookPayload(event, conversation string) string {
+	payload := map[string]any{
+		"hookEventName": event, "conversationId": conversation, "cwd": "/fixture", "workspacePaths": []string{"/fixture"},
+		"transcriptPath": "/fixture/t.jsonl", "artifactDirectoryPath": "/fixture/a", "modelName": "m", "lastUserInput": "hi",
+	}
+	if event == "PreInvocation" {
+		payload["invocationNum"], payload["initialNumSteps"] = 0, 0
+	}
+	raw, _ := json.Marshal(payload)
+	return string(raw)
+}
+
+// agyWorld is a state folder, a config file and the zalki binary.
+type agyWorld struct {
+	binary, config, state, home string
+	pinned                      []string
+}
+
+func newAgyWorld(t *testing.T) *agyWorld {
+	t.Helper()
+	dir := t.TempDir()
+	w := &agyWorld{binary: checkRealBinary(t), config: filepath.Join(dir, "config.json"), state: filepath.Join(dir, "state"), home: dir}
+	w.pinned = []string{"--config", w.config, "--state", w.state}
+	return w
+}
+
+// zalki is the command line of a zalki command with the pinned arguments.
+func (w *agyWorld) zalki(words ...string) []string {
+	return append(append([]string{w.binary}, w.pinned...), words...)
+}
+
+func (w *agyWorld) hook(t *testing.T, a *fakeAgy, event, conversation string) {
+	t.Helper()
+	env := []string{"HOME=" + w.home, "PATH=" + os.Getenv("PATH")}
+	if r := a.run(t, env, agyHookPayload(event, conversation), w.zalki("hook", "--agent", "antigravity")...); r.Code != 0 {
+		t.Fatalf("hook %s: exit %d: %s", event, r.Code, r.Out)
+	}
+}
+
+func (w *agyWorld) offer(t *testing.T, a *fakeAgy, conversation string) agyCommandResult {
+	t.Helper()
+	env := []string{agyRoleEnv + "=offer", "ZALKI_AGY_STATE=" + w.state, "ZALKI_AGY_ACTOR=antigravity:" + conversation, "HOME=" + w.home}
+	return a.run(t, env, "", a.exe)
+}
+
+// shellEnv is the environment of the chat's tool shell.
+func (w *agyWorld) shellEnv(a *fakeAgy, address, token string) []string {
+	return []string{
+		"HOME=" + w.home, "PATH=" + os.Getenv("PATH"),
+		"ANTIGRAVITY_CONVERSATION_ID=" + agyTestChat, "ANTIGRAVITY_LS_ADDRESS=" + address, "ANTIGRAVITY_CSRF_TOKEN=" + token, "ANTIGRAVITY_AGENTAPI_EXE=" + a.exe,
+	}
+}
+
+func (w *agyWorld) start(t *testing.T, a *fakeAgy, env []string, extra ...string) agyCommandResult {
+	t.Helper()
+	return a.run(t, env, "", w.zalki(append([]string{"agy-listen", "--start"}, extra...)...)...)
+}
+
+func callsOf(t *testing.T, address string) []map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(address + ".calls")
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var call map[string]any
+		if json.Unmarshal([]byte(line), &call) != nil {
+			t.Fatalf("a call line %q", line)
+		}
+		calls = append(calls, call)
+	}
+	return calls
+}
+
+// wakeCallsOf counts the send-message calls.
+func wakeCallsOf(t *testing.T, address string) int {
+	t.Helper()
+	count := 0
+	for _, call := range callsOf(t, address) {
+		if args, _ := call["args"].([]any); len(args) > 0 && args[0] == "send-message" {
+			count++
+		}
+	}
+	return count
+}
+
+func processGoneWithin(pid int, limit time.Duration) bool {
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if errors.Is(unix.Kill(pid, 0), unix.ESRCH) {
+			return true
+		}
+	}
+	return false
+}
