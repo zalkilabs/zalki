@@ -198,8 +198,8 @@ func (q approvalQueue) approvalHolds() (map[string]int, []string, error) {
 	return counts, unreadable, nil
 }
 
-// reconcileApprovalHolds repairs a count an older build dropped when it rewrote
-// a session. Retired targets are settled, because no later hook will release them.
+// reconcileApprovalHolds repairs stored counts from the message journal
+// and settles queued messages for retired or missing targets.
 // The caller holds the journal lock. Decisions are reported in this order:
 // unreadable messages, sessions in scan order, then targets with no session
 // record in ID order. Each decision is reported before a dry run stops.

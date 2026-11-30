@@ -125,7 +125,7 @@ func TestCursorDoctorReportsAPreLeaseListener(t *testing.T) {
 	}
 	for _, d := range report.Sessions {
 		if d.ID == target.ID {
-			if d.ListenerHealth != "legacy_running" || !strings.Contains(d.RecoveryHint, "earlier Zalki build or registration") {
+			if d.ListenerHealth != "legacy_running" || !strings.Contains(d.RecoveryHint, "It cannot receive messages for this session. Then arm one new task") {
 				t.Fatalf("pre-lease listener was not reported: %+v", d)
 			}
 			return

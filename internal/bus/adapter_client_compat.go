@@ -68,8 +68,8 @@ func recoveryHint(diagnostic model.SessionDiagnostic, adapter agent.Adapter) str
 	if diagnostic.Retired || diagnostic.Liveness == "exited" {
 		return "Start or resume the client session; do not resend messages already submitted."
 	}
-	// A listener that is missing, stale or from an older build has its own fix.
-	// It comes before the older-build advice, which would hide it.
+	// Listener recovery takes precedence over advice to restart a session
+	// that is using an outdated build.
 	if listenerNeedsAction(diagnostic.ListenerHealth) {
 		if hint := adapterRecoveryHint(diagnostic, adapter); hint != "" {
 			return hint

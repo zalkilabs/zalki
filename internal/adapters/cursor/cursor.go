@@ -226,7 +226,7 @@ func (Adapter) Health(s agent.HealthHost, v model.Session) (string, string) {
 
 func (Adapter) RecoveryHint(d model.SessionDiagnostic) string {
 	if d.ListenerHealth == "legacy_running" {
-		return "Cancel this conversation's running cursor-listen task; it is from an earlier Zalki build or registration and cannot receive. Then arm one new task using its private startup guidance."
+		return "Cancel this conversation's running cursor-listen task. It cannot receive messages for this session. Then arm one new task using the session's private startup guidance."
 	}
 	if d.ListenerHealth == "stale" || d.ListenerHealth == "not_armed" {
 		return "In this Cursor session, arm one native Shell cursor-listen task using its private startup guidance. If setup instructions did not arrive, start a new chat to retry setup. If the command was denied, keep deferred delivery; do not retry it."
