@@ -220,8 +220,7 @@ func TestErrReportedExitsWithoutPrintingAnything(t *testing.T) {
 	}
 }
 
-// A client's live sessions without a running listener get one note with the
-// client's own recovery hint; exited or retired sessions and running listeners do not.
+// Live sessions that share a client and recovery hint get one listener note.
 func TestListenerNotesAreOnePerClientWithItsOwnHint(t *testing.T) {
 	facts := healthyFacts()
 	facts.report.Agents = append(facts.report.Agents, bus.AgentDiagnostic{Kind: "cursor", Label: "Cursor", Found: true})
