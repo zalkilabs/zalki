@@ -81,7 +81,10 @@ func (Adapter) RegisterHook(event agent.HookInput) (agent.HookRegistration, erro
 		return agent.HookRegistration{}, errors.New("hook session/environment identity mismatch")
 	}
 	endpoint, err := agent.InspectEndpoint(os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"))
-	return agent.HookRegistration{Endpoint: endpoint}, err
+	// A compaction is the same conversation in the same process: it keeps the
+	// registration, with its held and pending messages. Every other start is a new
+	// registration (a new conversation, or a process that could still be running).
+	return agent.HookRegistration{Endpoint: endpoint, PreserveGeneration: event.Source == "compact"}, err
 }
 
 func (Adapter) Health(_ agent.HealthHost, v model.Session) (string, string) {
