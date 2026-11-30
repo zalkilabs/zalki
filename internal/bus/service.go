@@ -87,10 +87,16 @@ func (s *Service) deliverReserved(ctx context.Context, msg model.Message, target
 		return s.holdTransportApproval(msg)
 	}
 	result, err := s.Store.Finish(id, receipt)
-	if err == nil && target.State == model.StateBusy {
+	if err != nil {
+		return result, err
+	}
+	if target.State == model.StateBusy {
 		result.BusyDelivery = target.Receive.BusyDelivery
 	}
-	return result, err
+	if result.Status == model.StatusPendingActivity {
+		result.Wake = wakeState(target.Receive)
+	}
+	return result, nil
 }
 
 // revalidateTarget rechecks the destination under the journal lock, since the

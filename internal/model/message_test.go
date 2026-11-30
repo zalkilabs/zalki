@@ -15,7 +15,7 @@ func TestMessageJSONOmissions(t *testing.T) {
 		want  string
 	}{
 		{"zero", Message{}, messageZeroJSON},
-		{"render only", Message{BusyDelivery: "next_turn", BodyPreview: "private preview"}, messageZeroJSON},
+		{"render only", Message{BusyDelivery: "next_turn", Wake: WakeNoListener, BodyPreview: "private preview"}, messageZeroJSON},
 		{"receipt pointer", Message{Receipt: &Receipt{}}, `{"schema":0,"id":"","from":"","to":"","body":"","target_generation":"","created_at":"","status":"","receipt":{"at":"","status":""}}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -129,7 +129,10 @@ func sentReceipt(service Bus, args toolArgs) func(model.Message, error) (Deliver
 			if err == nil {
 				limits := service.SessionLimits()
 				receipt.Warnings = sendWarnings(rows, message.To, clock(), limits)
-				receipt.Note = staleBusyReceiptNote(rows, message, receipt.Note, clock(), limits)
+				if (receipt.State == stateQueued || receipt.State == stateDelivered) &&
+					!message.IsQueuedForApproval() && !strings.HasPrefix(message.To, "plugin:") {
+					receipt.Note = staleBusyReceiptNote(rows, message, receipt.Note, clock(), limits)
+				}
 			}
 		}
 		return receipt, err
@@ -165,6 +168,29 @@ func sentNames(service Bus, args toolArgs, messages []model.Message) map[string]
 		}
 	}
 	return nil
+}
+
+func pendingActivityNote(message model.Message) string {
+	if message.BusyDelivery != "" {
+		return "The chat is busy. The message waits for its next step."
+	}
+	switch message.Wake {
+	case model.WakeNoListener:
+		return "The chat has no active listener. The message waits for its next step."
+	case model.WakeNextHook, model.WakeUnavailable:
+		return "The chat cannot be woken while idle. The message waits for its next step."
+	}
+	return "The message waits for the chat's next step."
+}
+
+func wakeDeliveryNote(message model.Message) string {
+	if message.BusyDelivery == model.DeliveryNotification {
+		return "Target busy; native notification delivery."
+	}
+	if message.Status == model.StatusWakeWritten {
+		return "Wake sent. The message waits for the chat's next step."
+	}
+	return ""
 }
 
 // staleBusyReceiptNote replaces the "Target busy" note when the receiver shows

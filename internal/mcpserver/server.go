@@ -61,7 +61,7 @@ func messageReceipt(message model.Message, err error, notes uncertainNotes) (Mes
 	case model.StatusApprovalBlocked:
 		receipt.Note = "Not sent: target awaiting approval; no automatic retry."
 	case model.StatusPendingActivity:
-		receipt.Note = "Deferred until the next delivery hook."
+		receipt.Note = pendingActivityNote(message)
 	case model.StatusSubmitted, model.StatusTransportWritten, model.StatusWakeWritten:
 		switch message.BusyDelivery {
 		case model.DeliveryBetweenTools:
@@ -70,8 +70,8 @@ func messageReceipt(message model.Message, err error, notes uncertainNotes) (Mes
 			receipt.Note = "Target busy; delivery at the next turn."
 		case model.DeliveryNextHook:
 			receipt.Note = "Target busy; delivery at the next hook."
-		case model.DeliveryNotification:
-			receipt.Note = "Target busy; native notification delivery."
+		case model.DeliveryNotification, "":
+			receipt.Note = wakeDeliveryNote(message)
 		}
 	}
 	return receipt, err

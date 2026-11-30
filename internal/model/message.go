@@ -12,6 +12,9 @@ type Message struct {
 	// BusyDelivery describes the target at this delivery attempt, not the
 	// current state of a historical message. It is never persisted.
 	BusyDelivery DeliveryTiming `json:"-"`
+	// Wake records the target's idle wake state for a pending result.
+	// It is never serialized.
+	Wake WakeState `json:"-"`
 	// BodyPreview is opt-in sent history metadata, never journal content.
 	BodyPreview string `json:"-"`
 	Schema      int    `json:"schema"`
