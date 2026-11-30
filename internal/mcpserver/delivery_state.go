@@ -179,6 +179,8 @@ func pendingActivityNote(message model.Message) string {
 		return "The chat has no active listener. The message waits for its next step."
 	case model.WakeNextHook, model.WakeUnavailable:
 		return "The chat cannot be woken while idle. The message waits for its next step."
+	case model.WakeReady:
+		// A pending result alone does not confirm a wake.
 	}
 	return "The message waits for the chat's next step."
 }
