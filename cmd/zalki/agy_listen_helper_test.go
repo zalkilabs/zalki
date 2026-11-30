@@ -312,3 +312,41 @@ func processGoneWithin(pid int, limit time.Duration) bool {
 	}
 	return false
 }
+
+// hookOutput runs the model-call hook of the test chat and returns what it wrote
+// to the client.
+func (w *agyWorld) hookOutput(t *testing.T, a *fakeAgy) string {
+	t.Helper()
+	env := []string{"HOME=" + w.home, "PATH=" + os.Getenv("PATH")}
+	r := a.run(t, env, agyHookPayload("PreInvocation", agyTestChat), w.zalki("hook", "--agent", "antigravity")...)
+	if r.Code != 0 {
+		t.Fatalf("the model-call hook: exit %d: %s", r.Code, r.Out)
+	}
+	return r.Out
+}
+
+// shellWords splits a command that was quoted by clientconfig.ShellQuote: each
+// word in single quotes, a single quote inside a word as '"'"'.
+func shellWords(t *testing.T, command string) []string {
+	t.Helper()
+	var words []string
+	for rest := strings.TrimSpace(command); rest != ""; {
+		var word strings.Builder
+		for strings.HasPrefix(rest, "'") || strings.HasPrefix(rest, `"'"`) {
+			if strings.HasPrefix(rest, `"'"`) {
+				word.WriteByte('\'')
+				rest = rest[3:]
+				continue
+			}
+			end := strings.Index(rest[1:], "'")
+			if end < 0 {
+				t.Fatalf("unterminated quote in %q", command)
+			}
+			word.WriteString(rest[1 : 1+end])
+			rest = rest[end+2:]
+		}
+		words = append(words, word.String())
+		rest = strings.TrimLeft(rest, " ")
+	}
+	return words
+}

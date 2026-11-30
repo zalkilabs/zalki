@@ -26,7 +26,8 @@ type stubHost struct {
 	retired    bool     // the view the policies see
 	grant      agent.RecoveryGrant
 	claimErr   error
-	claimed    bool // a claim policy asked for a recovery
+	claimed    bool                // a claim policy asked for a recovery
+	offer      agent.ListenerOffer // what core says to a hook that asks for an offer
 }
 
 func (h *stubHost) ClaimRecovery(policy func(model.SessionView) (agent.RecoveryDecision, error)) (agent.RecoveryGrant, error) {

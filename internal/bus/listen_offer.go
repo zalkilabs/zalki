@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/fsutil"
 	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/statefile"
@@ -164,7 +165,7 @@ func takeListenOffer(s Store, actor string) (listenOffer, error) {
 	case errors.Is(err, errRecordExpired):
 		return record, model.NewError(model.CodeUnauthorized, "the offer to start the listener has expired; the chat offers it again at its next hook")
 	case err != nil:
-		return record, model.NewError(model.CodeUnauthorized, "this chat has no offer to start the listener: the chat offers it itself, once")
+		return record, model.NewError(model.CodeUnauthorized, "this chat has no offer to start the listener; its next hook leaves a new one")
 	case record.Actor != actor:
 		return record, model.NewError(model.CodeUnauthorized, "the offer to start the listener belongs to another chat")
 	}
@@ -202,4 +203,75 @@ func trimOffersOfOwner(dir string, owner model.ProcessRef, path string, limit in
 		_ = os.Remove(mine[0].path)
 		mine = mine[1:]
 	}
+}
+
+// offeredDir keeps one small record per chat that says for which registration
+// the helper was offered. The chat is asked in words once for each registration,
+// so a refusal is not asked again. The one-use offer for the helper itself is
+// renewed quietly by later hooks while no helper runs, so that the command can
+// still be started by hand, for example after a refusal or a slow answer.
+const (
+	offeredDir     = "listen-offered"
+	offeredKeep    = 30 * 24 * time.Hour
+	maxOfferedFile = 256
+)
+
+func offeredPath(dir, actor string) string {
+	sum := sha256.Sum256([]byte(actor))
+	return filepath.Join(dir, offeredDir, hex.EncodeToString(sum[:16])+".json")
+}
+
+// offeredFor says whether the chat was already offered the helper in this
+// registration. A record that cannot be read counts as "not offered".
+func offeredFor(s Store, actor, generation string) bool {
+	raw, err := statefile.ReadBytes(offeredPath(s.dir, actor), callRecordSize)
+	var record struct {
+		Generation string `json:"generation"`
+	}
+	return err == nil && statefile.DecodeStrictRecordJSON(raw, &record) == nil && record.Generation == generation
+}
+
+// markOffered records that the chat was offered the helper in this registration.
+// A failure is not an error: the chat is then offered once more at most.
+func markOffered(s Store, actor, generation string) {
+	dir := filepath.Join(s.dir, offeredDir)
+	if privateDir(dir) != nil {
+		return
+	}
+	trimRecords(dir, time.Now(), offeredKeep, maxOfferedFile)
+	encoded, err := json.Marshal(map[string]string{"generation": generation})
+	if err == nil {
+		_ = fsutil.WriteAtomic(offeredPath(s.dir, actor), append(encoded, '\n'))
+	}
+}
+
+// OfferListener is for a client's hook: it leaves the chat's one-use offer when
+// the chat should be asked to start its helper, and says so, once for each
+// registration. In the rest of the registration it renews the offer without
+// saying so. Nothing is offered while the chat's helper runs. It never fails the
+// hook: when there is nothing to offer, or the offer is refused, it says no.
+func (h hookRuntime) OfferListener() agent.ListenerOffer {
+	var running bool
+	var generation string
+	err := h.store.readLocked(func() error {
+		v, err := h.store.session(h.actor)
+		if err != nil {
+			return err
+		}
+		running = v.Retired || listeners(h.store).listenerStatus(v) == model.ListenerRunning
+		generation = v.Generation
+		return nil
+	})
+	if err != nil || running {
+		return agent.ListenerOffer{}
+	}
+	if offeredFor(h.store, h.actor, generation) {
+		_ = h.store.RecordListenOffer(h.actor) // renewed without a word to the chat
+		return agent.ListenerOffer{}
+	}
+	if h.store.RecordListenOffer(h.actor) != nil {
+		return agent.ListenerOffer{}
+	}
+	markOffered(h.store, h.actor, generation)
+	return agent.ListenerOffer{Offered: true, ConfigFile: h.store.configFile, StateDir: h.store.dir}
 }

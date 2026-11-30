@@ -3,6 +3,7 @@ package antigravity
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/zalkilabs/zalki/internal/agent"
@@ -104,9 +105,15 @@ func TestStateCountsContinuesAndRefusesNonsense(t *testing.T) {
 
 // The one line the install command prints for Antigravity.
 func TestInstallNoticeIsOneLineThatNamesTheRule(t *testing.T) {
-	const want = "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions."
-	if got := New(true).Descriptor().InstallNotice; got != want {
-		t.Fatalf("install notice = %q, want %q", got, want)
+	const base = "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions."
+	if got := New(false).Descriptor().InstallNotice; got != base {
+		t.Fatalf("install notice with idle wake off = %q, want %q", got, base)
+	}
+	// With idle wake on, the same line also says how idle chats are woken.
+	want := base + " " + idleWakeFact
+	got := New(true).Descriptor().InstallNotice
+	if got != want || strings.Contains(got, "\n") {
+		t.Fatalf("install notice = %q, want one line %q", got, want)
 	}
 }
 

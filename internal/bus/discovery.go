@@ -63,6 +63,7 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 	}
 	info := make([]AgentInfo, 0, len(sessions))
 	for _, v := range sessions {
+		v = withScreenView(s, v)
 		row := AgentInfo{ID: v.ID, Name: v.Name, Self: v.ID == actor, Task: v.Task, CWD: v.CWD, State: v.State,
 			Liveness: v.Liveness, UpdatedAt: v.UpdatedAt}
 		row = withApprovalView(row, v, approvalSince[v.ID])
@@ -123,4 +124,19 @@ func withApprovalView(row AgentInfo, v model.Session, since string) AgentInfo {
 		row.State, row.ApprovalSince, row.ApprovalHeld = model.StateApproval, since, v.ApprovalHeld
 	}
 	return row
+}
+
+// withScreenView says that a session cannot be woken now when its client keeps
+// several chats in one process and this one is not the chat on screen: a message
+// to it waits for its next model call. The caller holds no lock.
+func withScreenView(s Store, v model.Session) model.Session {
+	if !v.Receive.IdleWake {
+		return v
+	}
+	adapter, err := s.registry.Lookup(v.Kind)
+	if err != nil || !adapter.Descriptor().Lifecycle.TracksActiveChat || s.IsActiveChat(v.ID) {
+		return v
+	}
+	v.Receive.IdleWake = false
+	return v
 }

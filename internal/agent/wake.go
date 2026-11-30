@@ -60,3 +60,20 @@ func (e *StopError) Error() string { return "wake helper stopped: " + e.Reason }
 type WakeListener interface {
 	ListenWake(ctx context.Context, acquire func() (WakeLease, error), opts WakeOptions) error
 }
+
+// ListenerOffer is the answer to a hook that asks whether its chat should be
+// asked to start the wake helper now. When Offered is true, core has left the
+// one-use offer for the chat, and the hook builds the command from the paths of
+// this Zalki installation.
+type ListenerOffer struct {
+	Offered              bool
+	ConfigFile, StateDir string
+}
+
+// ListenerOfferHost is the hook host of a client that can offer its chat a wake
+// helper. A hook asks at most once per interval for each chat: core says no while
+// a helper runs, while an offer is still open, for a client that takes no
+// helper, and when the hook does not run under the chat's own client process.
+type ListenerOfferHost interface {
+	OfferListener() ListenerOffer
+}

@@ -17,6 +17,7 @@ import (
 	"github.com/zalkilabs/zalki/internal/adapters"
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/bus"
+	"github.com/zalkilabs/zalki/internal/config"
 	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/platform"
 )
@@ -359,6 +360,76 @@ func checkAgyRefusal(t *testing.T, test agyRefusal) {
 	}
 }
 
+// The hook offers the helper to a chat with the one exact command, and that
+// command, run as the chat runs it, starts the helper: the text of the hook and
+// the helper's own check cannot differ. The offer is made once.
+func TestBinaryTheOfferOfTheHookStartsTheHelper(t *testing.T) {
+	w := newAgyWorld(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	a := startFakeAgy(ctx, t, copyAsAgy(t))
+	address := filepath.Join(t.TempDir(), "ls")
+	w.hook(t, a, "SessionStart", agyTestChat)
+	words := offeredCommand(t, w.hookOutput(t, a))
+	if len(words) != 7 || words[0] != w.binary || words[5] != "agy-listen" || words[6] != "--start" {
+		t.Fatalf("the command is %q", words)
+	}
+	// A second model call does not offer again while the offer is open.
+	if again := w.hookOutput(t, a); strings.Contains(again, "agy-listen") {
+		t.Fatalf("the offer was made twice: %s", again)
+	}
+	w.hook(t, a, "Stop", agyTestChat)
+	startByHand(t, w, a, address, words)
+}
+
+// offeredCommand returns the words of the command that the model call of a chat
+// asks the chat to run.
+func offeredCommand(t *testing.T, out string) []string {
+	t.Helper()
+	var reply struct {
+		InjectSteps []struct {
+			SystemMessage struct {
+				SystemMessage string `json:"systemMessage"`
+			} `json:"systemMessage"`
+		} `json:"injectSteps"`
+	}
+	if err := json.Unmarshal([]byte(out), &reply); err != nil || len(reply.InjectSteps) != 1 {
+		t.Fatalf("the model call wrote %q (%v)", out, err)
+	}
+	text := reply.InjectSteps[0].SystemMessage.SystemMessage
+	const lead, tail = "outside the terminal sandbox: ", " If agy asks the user"
+	i, j := strings.Index(text, lead), strings.Index(text, tail)
+	if i < 0 || j < i {
+		t.Fatalf("the text names no command: %s", text)
+	}
+	return shellWords(t, text[i+len(lead):j])
+}
+
+// startByHand loses the chat's offer (it was used up or ran out: a refusal, a slow
+// answer), makes another model call, which says nothing but leaves a new offer,
+// and starts the helper with the same command by hand. With the helper running,
+// the chat is offered nothing.
+func startByHand(t *testing.T, w *agyWorld, a *fakeAgy, address string, words []string) {
+	t.Helper()
+	records, err := filepath.Glob(filepath.Join(w.state, "listen-records", "*.json"))
+	if err != nil || len(records) != 1 {
+		t.Fatalf("the offer records are %v (%v)", records, err)
+	}
+	if err := os.Remove(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	if later := w.hookOutput(t, a); strings.Contains(later, "agy-listen") {
+		t.Fatalf("a chat that was asked once was asked again: %s", later)
+	}
+	started := a.run(t, w.shellEnv(a, address, agyToken), "", words...)
+	if started.Code != 0 || started.Out != agyReadyLine+"\n" {
+		t.Fatalf("the command of the hook did not start the helper after a lost offer: %+v", started)
+	}
+	if again := w.hookOutput(t, a); strings.Contains(again, "agy-listen") {
+		t.Fatalf("a chat with a helper was offered one: %s", again)
+	}
+}
+
 func TestBinaryAgyListenNeedsAClientProcessAboveIt(t *testing.T) {
 	w := newAgyWorld(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
@@ -388,7 +459,9 @@ func TestBinaryAgyListenRefusesAHelperWithoutAStartAndAChatWithoutAnOffer(t *tes
 	defer cancel()
 	exe := copyAsAgy(t)
 	address := filepath.Join(t.TempDir(), "ls")
-	a := chatUnder(ctx, t, w, exe)
+	// Register the chat before its first PreInvocation hook can offer the helper.
+	a := startFakeAgy(ctx, t, exe)
+	w.hook(t, a, "SessionStart", agyTestChat)
 	if r := w.start(t, a, w.shellEnv(a, address, agyToken)); r.Code != 1 || r.Out != agyFailedLine+" "+agyReasonNoOffer+"\n" {
 		t.Fatalf("a start without an offer: %+v", r)
 	}
@@ -640,5 +713,86 @@ func TestAHelperThatIsNotReadyIsKilledAndOneThatIsReadyIsNot(t *testing.T) {
 		if gone := processGoneWithin(helper.Process.Pid, time.Second); gone == test.ready {
 			t.Fatalf("%s: the helper is gone %v, want gone %v", test.name, gone, !test.ready)
 		}
+	}
+}
+
+// The helper reports once, and then points its output at the null device.
+func TestTheHelperReportsOnceAndThenSilencesItsOutput(t *testing.T) {
+	var out strings.Builder
+	silenced := 0
+	report := newAgyReporter(&out, func() error {
+		if out.String() != "armed\n" {
+			t.Fatalf("the output was silenced before the report: %q", out.String())
+		}
+		silenced++
+		return nil
+	})
+	report("armed")
+	report("failed something")
+	if out.String() != "armed\n" || silenced != 1 {
+		t.Fatalf("output %q, silenced %d times", out.String(), silenced)
+	}
+}
+
+// The helper that --start launches carries the minimal environment, not the
+// environment of the chat's shell: that holds the keys of other tools. The test
+// reads the names only and never prints a value.
+func TestTheLaunchedHelperCarriesOnlyTheMinimalEnvironment(t *testing.T) {
+	t.Setenv("HOME", "/home/x")
+	t.Setenv("ANTHROPIC_API_KEY", "sentinel-api-key")
+	t.Setenv("ZALKI_CAPABILITY", "sentinel-capability")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "sentinel-aws")
+	w := newAgyWorld(t)
+	opts := &commandOptions{snapshot: &config.Snapshot{Paths: config.Paths{
+		ConfigFile: config.Value[string]{Value: w.config}, StateDir: config.Value[string]{Value: w.state},
+	}}}
+	chat := agyEnv{conversationID: "c", address: "a", csrf: "t", exe: "/e"}
+	helper := agyHelperCommand(t.Context(), opts, "/bin/zalki", chat)
+	names := make([]string, 0, len(helper.Env))
+	for _, entry := range helper.Env {
+		name, _, _ := strings.Cut(entry, "=")
+		names = append(names, name)
+	}
+	want := []string{"HOME", envConversation, envAddress, envCSRF, envAgentAPIExe}
+	if !slices.Equal(names, want) {
+		t.Fatalf("the helper has the environment variables %v, want %v", names, want)
+	}
+	if !slices.Equal(helper.Args[1:], agyCommand(opts, "--serve")) || helper.Dir != "/" {
+		t.Fatalf("the helper command is %q in %q", helper.Args, helper.Dir)
+	}
+	if helper.SysProcAttr == nil || !helper.SysProcAttr.Setsid {
+		t.Fatal("the helper is not started in a session of its own")
+	}
+}
+
+// The helper outlives the command that starts it: ending the start command's
+// context must not end the helper. The stand-in program only waits.
+func TestTheLaunchedHelperDoesNotEndWithTheContextOfTheStartCommand(t *testing.T) {
+	w := newAgyWorld(t)
+	opts := &commandOptions{snapshot: &config.Snapshot{Paths: config.Paths{
+		ConfigFile: config.Value[string]{Value: w.config}, StateDir: config.Value[string]{Value: w.state},
+	}}}
+	waiter := filepath.Join(t.TempDir(), "waiter")
+	if err := os.WriteFile(waiter, []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	helper := agyHelperCommand(ctx, opts, waiter, agyEnv{conversationID: "c", address: "a", csrf: "t", exe: "/e"})
+	if err := helper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- helper.Wait() }()
+	t.Cleanup(func() {
+		_ = unix.Kill(-helper.Process.Pid, unix.SIGKILL)
+		<-ended
+	})
+	cancel()
+	// A helper that follows its context is killed within milliseconds.
+	select {
+	case err := <-ended:
+		ended <- err
+		t.Fatalf("the helper ended with the context of the start command: %v", err)
+	case <-time.After(300 * time.Millisecond):
 	}
 }

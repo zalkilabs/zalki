@@ -24,3 +24,6 @@ func OwnedByUser(os.FileInfo) bool { return false }
 
 // FDIsPipe is not supported on this operating system.
 func FDIsPipe(int) bool { return false }
+
+// SilenceStdout is not supported on this operating system.
+func SilenceStdout() error { return errNoProcessGroups }

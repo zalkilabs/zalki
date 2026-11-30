@@ -245,8 +245,20 @@ func agyHelperEnv(home string, env agyEnv) []string {
 	return []string{"HOME=" + home, envConversation + "=" + env.conversationID, envAddress + "=" + env.address, envCSRF + "=" + env.csrf, envAgentAPIExe + "=" + env.exe}
 }
 
+// agyHelperCommand is the helper's process before it starts: this program with
+// the fixed arguments of its own command line, the minimal environment, in a
+// session of its own. It outlives the command that starts it and that command's
+// context. The caller gives it its standard output and starts it.
+func agyHelperCommand(ctx context.Context, opts *commandOptions, self string, env agyEnv) *exec.Cmd {
+	helper := exec.CommandContext(context.WithoutCancel(ctx), self, agyCommand(opts, "--serve")...) //nolint:gosec // G204: this program with the fixed arguments of its own command line.
+	helper.Env = agyHelperEnv(os.Getenv("HOME"), env)
+	helper.Dir = "/"
+	platform.DetachChild(helper)
+	return helper
+}
+
 // startAgyHelper starts "--serve" in a session of its own. It gets the four
-// variables of the chat and a pipe on descriptor 3, and nothing else.
+// variables of the chat and a pipe as its standard output, and nothing else.
 func startAgyHelper(ctx context.Context, opts *commandOptions, env agyEnv) (*os.File, *exec.Cmd, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -256,12 +268,8 @@ func startAgyHelper(ctx context.Context, opts *commandOptions, env agyEnv) (*os.
 	if err != nil {
 		return nil, nil, err
 	}
-	// The helper outlives this command and its context.
-	helper := exec.CommandContext(context.WithoutCancel(ctx), self, agyCommand(opts, "--serve")...) //nolint:gosec // G204: this program with the fixed arguments of its own command line.
-	helper.Env = agyHelperEnv(os.Getenv("HOME"), env)
-	helper.Dir = "/"
+	helper := agyHelperCommand(ctx, opts, self, env)
 	helper.Stdout = write
-	platform.DetachChild(helper)
 	err = helper.Start()
 	_ = write.Close()
 	if err != nil {
@@ -271,7 +279,22 @@ func startAgyHelper(ctx context.Context, opts *commandOptions, env agyEnv) (*os.
 	return read, helper, nil
 }
 
-// runAgyServe is the helper. It reports once to --start on descriptor 3.
+// newAgyReporter returns the function that reports once to --start. After the
+// line it calls silence: nothing reads the pipe any more, and a later write to it
+// would end the helper with a signal.
+func newAgyReporter(out io.Writer, silence func() error) func(line string) {
+	reported := false
+	return func(line string) {
+		if reported {
+			return
+		}
+		reported = true
+		_, _ = fmt.Fprintln(out, line)
+		_ = silence()
+	}
+}
+
+// runAgyServe is the helper. It reports once to --start on its standard output.
 func runAgyServe(opts *commandOptions, cmd *cobra.Command) error {
 	// The helper reports to --start on its standard output, which --start made a
 	// pipe. Descriptors above 2 are not used for this: a process that was not given
@@ -279,14 +302,7 @@ func runAgyServe(opts *commandOptions, cmd *cobra.Command) error {
 	if !platform.FDIsPipe(int(os.Stdout.Fd())) {
 		return errors.New("agy-listen --serve is started by agy-listen --start, with its output to a pipe")
 	}
-	reply := os.Stdout
-	reported := false
-	report := func(line string) {
-		if !reported {
-			reported = true
-			_, _ = fmt.Fprintln(reply, line)
-		}
-	}
+	report := newAgyReporter(os.Stdout, platform.SilenceStdout)
 	checked, reason := checkAgyStart(opts, "--serve")
 	if reason != "" {
 		report("failed " + reason)
