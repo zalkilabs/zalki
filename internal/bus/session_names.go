@@ -67,7 +67,43 @@ func (s Store) resolve(destination string) (model.Session, error) {
 	if starts := sessionsStartingWith(s, destination); len(starts) > 0 {
 		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; %s", destination, startOfIDHint(starts))
 	}
+	if ended := endedSessions(s, name, kind); len(ended) > 0 {
+		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; it has ended (%s) and takes no messages; use list_agents for live sessions", destination, endedList(ended))
+	}
 	return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; use list_agents for names and exact IDs", destination)
+}
+
+// endedSessions returns the retired sessions that had this name, and the kind
+// when the address gave one. It only chooses the text of a refusal; it never
+// resolves.
+func endedSessions(s Store, name, kind string) []model.Session {
+	all, _, err := s.scanSessions()
+	if err != nil {
+		return nil
+	}
+	var ended []model.Session
+	for _, session := range all {
+		if session.Retired && session.Name == name && (kind == "" || session.Kind == kind) {
+			ended = append(ended, session)
+		}
+	}
+	return ended
+}
+
+// endedList names the retired sessions by ID, at most maxAmbiguousListed of them.
+func endedList(ended []model.Session) string {
+	listed := ended[:min(len(ended), maxAmbiguousListed)]
+	ids := make([]string, 0, len(listed)+1)
+	for _, session := range listed {
+		ids = append(ids, session.ID)
+	}
+	if left := len(ended) - len(listed); left > 0 {
+		ids = append(ids, fmt.Sprintf("and %d more", left))
+	}
+	if len(ended) == 1 {
+		return "retired session " + ids[0]
+	}
+	return "retired sessions " + strings.Join(ids, ", ")
 }
 
 // sessionsStartingWith returns the sessions, retired ones too, whose ID starts
