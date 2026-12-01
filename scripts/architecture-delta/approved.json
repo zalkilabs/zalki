@@ -6436,5 +6436,73 @@
       }
     },
     "reason": "The doctor now says, for each client that is found, whether its chats can reply, when a message reaches a busy chat and what happens to an idle chat. Two public shapes change by one field each: the check an adapter reports (agent.Check) gets Reply, which says that a finding can stop the tools of its chats, and the client report of the doctor (bus.AgentDiagnostic) gets Wake, the idle wake state of the client. No import, os call, receiver or export changes."
+  },
+  {
+    "base_commit": "9c728413d710e792c45cea9e4bd94d43a8a739ab",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ShortFolder"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.ShortFolder": "func(cwd, home string) string"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "zalki list now shows the folder of each session, and it uses the same shortening as the MCP session list (home folder as ~). That helper moves from internal/mcpserver (unexported) to internal/bus as ShortFolder so both views share one rule. The only change is that one new exported function. No import, os call or receiver changes."
+  },
+  {
+    "base_commit": "9c728413d710e792c45cea9e4bd94d43a8a739ab",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ShortFolder"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.ShortFolder": "func(cwd, home string) string"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "zalki list now shows the folder of each session, and it uses the same shortening as the MCP session list (home folder as ~). That helper moves from internal/mcpserver (unexported) to internal/bus as ShortFolder so both views share one rule. The only change is that one new exported function. No import, os call or receiver changes."
   }
 ]
