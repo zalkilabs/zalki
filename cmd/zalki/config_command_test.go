@@ -116,7 +116,7 @@ func TestConfigDefaultReviewFixture(t *testing.T) {
 	home := configTestHome(t)
 	path := filepath.Join(home, ".config", "zalki", "config.json")
 	state := filepath.Join(home, ".local", "state", "zalki")
-	out, diagnostic, err := execute(t, home, "", "config", "show")
+	out, diagnostic, err := execute(t, home, "", "config", "show", "--json")
 	want := fmt.Sprintf(defaultConfigShow, path, state, filepath.Join(state, "logs", "zalki.jsonl"))
 	if err != nil || diagnostic != "" || out != want {
 		t.Fatalf("default review fixture: err=%v stderr=%q stdout=%s", err, diagnostic, out)
@@ -140,7 +140,7 @@ func TestConfigSelectionAndSources(t *testing.T) {
 	t.Setenv("ZALKI_LOG_FILE", log)
 	t.Setenv("ZALKI_MAX_MESSAGE_BODY_BYTES", "invalid")
 	t.Setenv("ZALKI_RETIRED_OLDER_THAN", "invalid")
-	out, diagnostic, err := execute(t, home, "", "config", "show", "--state", state, "--log-level", "off")
+	out, diagnostic, err := execute(t, home, "", "config", "show", "--json", "--state", state, "--log-level", "off")
 	var show configShowOutput
 	if err != nil || diagnostic != "" || json.Unmarshal([]byte(out), &show) != nil {
 		t.Fatalf("selected show: %v, %q, %s", err, diagnostic, out)
@@ -159,15 +159,25 @@ func TestConfigSelectionAndSources(t *testing.T) {
 	}
 }
 
+// checkBadFile checks the refusal of a config file with an unknown key: the two
+// lines, and under them the exact text that scripts saw before.
+func checkBadFile(t *testing.T, err error, printed, want string) {
+	t.Helper()
+	if err == nil || errors.Unwrap(err) == nil || errors.Unwrap(err).Error() != want || printed != "" {
+		t.Fatalf("bad-file fixture: %v, %q", err, printed)
+	}
+	if got := errorLines(err); got != "Failed: the setting logging.lvl cannot be used: unknown key.\nNext: remove it or check the spelling. Allowed keys are file, level." {
+		t.Fatalf("bad-file words: %q", got)
+	}
+}
+
 func TestConfigBadFileAndRecovery(t *testing.T) {
 	home := configTestHome(t)
 	path := filepath.Join(home, ".config", "zalki", "config.json")
 	writeConfigFixture(t, path, "{\n  \"logging\": {\n    \"lvl\": \"debug\"\n  }\n}\n")
 	want := path + " line 3, key \"logging.lvl\": unknown key. Remove it or check the spelling. Allowed keys are file, level"
 	out, diagnostic, err := execute(t, home, "", "config", "show", "--log-level", "debug", "--log-file", "-")
-	if err == nil || err.Error() != want || out != "" || diagnostic != "" {
-		t.Fatalf("bad-file fixture: %v, %q, %q", err, out, diagnostic)
-	}
+	checkBadFile(t, err, out+diagnostic, want)
 	for _, command := range [][]string{{"config", "path"}, {"version"}, {"--help"}} {
 		out, diagnostic, err = execute(t, home, "", command...)
 		if err != nil || diagnostic != "" || out == "" {
@@ -282,7 +292,7 @@ func TestConfigActualCLI(t *testing.T) {
 		err := cmd.Run()
 		return output.String(), diagnostic.String(), err
 	}
-	out, diagnostic, err := run("config", "show")
+	out, diagnostic, err := run("config", "show", "--json")
 	if err != nil || diagnostic != "" || !json.Valid([]byte(out)) || !strings.Contains(out, path) {
 		t.Fatalf("actual default show: %v %q %q", err, out, diagnostic)
 	}
@@ -291,8 +301,8 @@ func TestConfigActualCLI(t *testing.T) {
 		t.Fatalf("actual version baseline: %v %q %q", err, version, diagnostic)
 	}
 	writeConfigFixture(t, path, "{\n  \"logging\": {\n    \"lvl\": \"debug\"\n  }\n}\n")
-	out, diagnostic, err = run("config", "show")
-	want := "zalki: " + path + " line 3, key \"logging.lvl\": unknown key. Remove it or check the spelling. Allowed keys are file, level\n"
+	out, diagnostic, err = run("config", "show", "--json")
+	want := "Failed: the setting logging.lvl cannot be used: unknown key.\nNext: remove it or check the spelling. Allowed keys are file, level.\n"
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 || out != "" || diagnostic != want {
 		t.Fatalf("actual bad-file show: %v %q %q", err, out, diagnostic)
@@ -374,7 +384,7 @@ func checkControlSelectorDiagnostic(t *testing.T, binary, flag, variable, source
 	home := configTestHome(t)
 	t.Setenv("HOME", home)
 	path := filepath.Join(home, "bad"+control+"path")
-	args := []string{"config", "show"}
+	args := []string{"config", "show", "--json"}
 	if source == "flag" {
 		args = append(args, "--"+flag, path)
 	} else {
@@ -387,7 +397,11 @@ func checkControlSelectorDiagnostic(t *testing.T, binary, flag, variable, source
 	cmd.Stdout, cmd.Stderr = &output, &diagnostic
 	err := cmd.Run()
 	text := diagnostic.String()
-	if err == nil || output.Len() != 0 || strings.Count(text, "\n") != 1 || strings.Contains(text, "\x1b") || !strings.Contains(text, "without control characters (including newlines)") {
+	// One line, or the two lines "Failed: ..." and "Next: ..." and nothing else;
+	// the control characters of the selector never reach the terminal.
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	shaped := len(lines) == 1 || (len(lines) == 2 && strings.HasPrefix(lines[0], "Failed: ") && strings.HasPrefix(lines[1], "Next: "))
+	if err == nil || output.Len() != 0 || !shaped || !strings.HasSuffix(text, "\n") || strings.Contains(text, "\x1b") || !strings.Contains(text, "without control characters (including newlines)") {
 		t.Fatalf("unsafe selector diagnostic: stdout=%q stderr=%q err=%v", output.String(), text, err)
 	}
 	entries, err := os.ReadDir(home)

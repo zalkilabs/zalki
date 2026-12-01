@@ -6182,5 +6182,87 @@
       }
     },
     "reason": "zalki uninstall prints its result in words, with the backup file of each changed file, so the install report carries a map from each changed path to its backup (Backups, not part of the JSON output). The only change is that new field of the exported Report type. No import, os call, receiver or export changes."
+  },
+  {
+    "base_commit": "ca98892825ee95928162b5a7e3e7969c05c5ad49",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/config.SettingError",
+          "internal/config.SettingError.Error"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/config.SettingError.Error": "func(*SettingError) func() string",
+          "type:internal/config.SettingError": "SettingError struct {\n\tKey\t\tstring\n\tProblem, Fix\tstring\n\tFile\t\tstring\n\tLine\t\tint\n\tValidKeys\t[]string\n\ttext\t\tstring\n}"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/config.SettingError": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A setting problem now carries its parts (the setting, what is wrong, what to do, the file and line) so that zalki config show, set and unset can print the common Failed and Next lines without parsing text. New exported type internal/config.SettingError with an Error method; Error returns the exact text the command line printed before. No import or os call changes."
+  },
+  {
+    "base_commit": "ca98892825ee95928162b5a7e3e7969c05c5ad49",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/config.SettingError",
+          "internal/config.SettingError.Error"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/config.SettingError.Error": "func(*SettingError) func() string",
+          "type:internal/config.SettingError": "SettingError struct {\n\tKey\t\tstring\n\tProblem, Fix\tstring\n\tFile\t\tstring\n\tLine\t\tint\n\tValidKeys\t[]string\n\ttext\t\tstring\n}"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/config.SettingError": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A setting problem now carries its parts (the setting, what is wrong, what to do, the file and line) so that zalki config show, set and unset can print the common Failed and Next lines without parsing text. New exported type internal/config.SettingError with an Error method; Error returns the exact text the command line printed before. No import or os call changes."
   }
 ]

@@ -30,7 +30,7 @@ func TestConfigCodexShowSourcesAndExposure(t *testing.T) {
 				writeConfigFixture(t, path, test.raw)
 			}
 			t.Setenv("ZALKI_CODEX_ALLOW_QUEUE_FALLBACK", "invalid")
-			out, diagnostic, err := execute(t, home, "", "config", "show")
+			out, diagnostic, err := execute(t, home, "", "config", "show", "--json")
 			var show configShowOutput
 			if err != nil || diagnostic != "" || json.Unmarshal([]byte(out), &show) != nil {
 				t.Fatalf("Codex inspection: err=%v diagnostic=%q", err, diagnostic)

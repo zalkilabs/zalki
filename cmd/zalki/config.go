@@ -64,19 +64,30 @@ func newConfigCommand(opts *commandOptions) *cobra.Command {
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), paths.ConfigFile.Value)
 			return err
 		},
-	}, &cobra.Command{
+	}, newConfigShowCommand(opts))
+	group.AddCommand(newConfigEditCommand(opts, false), newConfigEditCommand(opts, true))
+	return group
+}
+
+func newConfigShowCommand(opts *commandOptions) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use: "show", Short: "Print resolved settings with their sources", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := opts.loadConfig(); err != nil {
-				return err
+				return configFailure(err, false)
+			}
+			output := configOutput(*opts.snapshot)
+			if !asJSON {
+				return printConfigShow(cmd, output)
 			}
 			encoder := json.NewEncoder(cmd.OutOrStdout())
 			encoder.SetIndent("", "  ")
-			return encoder.Encode(configOutput(*opts.snapshot))
+			return encoder.Encode(output)
 		},
-	})
-	group.AddCommand(newConfigEditCommand(opts, false), newConfigEditCommand(opts, true))
-	return group
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonFlagHelp)
+	return cmd
 }
 
 type configShowOutput struct {

@@ -168,5 +168,5 @@ func settingError(content fileContent, key string, value Value[string], problem,
 	if value.Source == "file" {
 		return content.atKey(key, problem, fix)
 	}
-	return fmt.Errorf("%s, key %s: %s. %s", value.Origin, key, problem, fix)
+	return &SettingError{Key: key, Problem: problem, Fix: fix, text: fmt.Sprintf("%s, key %s: %s. %s", value.Origin, key, problem, fix)}
 }

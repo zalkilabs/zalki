@@ -12,7 +12,8 @@ func newConfigEditCommand(opts *commandOptions, unset bool) *cobra.Command {
 	if unset {
 		verb, usage, arity = "unset", "unset KEY", 1
 	}
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use: usage, Short: verb + " one private JSON setting; print its effective value and source",
 		Long: "Edit one supported JSON setting atomically. String values are literal shell arguments. " +
 			"Boolean and integer values use JSON syntax. Existing client commands keep their pinned --config path. " +
@@ -20,7 +21,7 @@ func newConfigEditCommand(opts *commandOptions, unset bool) *cobra.Command {
 			"After selecting another config path, refresh client commands with upgrade --config-only.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != arity {
-				return fmt.Errorf("use: zalki config %s", usage)
+				return failure(fmt.Sprintf("config %s needs %s.", verb, editNeeds(unset)), fmt.Sprintf("zalki config %s (zalki config show lists the keys).", usage), nil)
 			}
 			return nil
 		},
@@ -29,13 +30,34 @@ func newConfigEditCommand(opts *commandOptions, unset bool) *cobra.Command {
 			if !unset {
 				value = &args[1]
 			}
+			var before configEditResult
+			if earlier, err := config.Load(opts.configInputs()); err == nil {
+				before = configEditOutput(earlier, args[0])
+			}
 			snapshot, err := config.Update(opts.configInputs(), args[0], value)
 			if err != nil {
-				return err
+				return configFailure(err, true)
 			}
-			return encodeOutput(cmd, configEditOutput(snapshot, args[0]))
+			after := configEditOutput(snapshot, args[0])
+			switch {
+			case asJSON:
+				return encodeOutput(cmd, after)
+			case unset:
+				return printConfigUnset(cmd.OutOrStdout(), before, after)
+			}
+			return printConfigSet(cmd.OutOrStdout(), cmd.ErrOrStderr(), before, after, args[1])
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonFlagHelp)
+	return cmd
+}
+
+// editNeeds says what config set or unset has to be given.
+func editNeeds(unset bool) string {
+	if unset {
+		return "a key"
+	}
+	return "a key and a value"
 }
 
 type configEditResult struct {
