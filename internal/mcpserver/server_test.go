@@ -382,6 +382,7 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 	if err != nil || result.IsError {
 		t.Fatalf("%+v %v", result, err)
 	}
+	assertBinarySendWaitNote(t, result)
 	items, err := store.Messages(to.ID, toKey)
 	if err != nil || len(items) != 1 || items[0].Status != "pending_next_activity" || items[0].To != to.ID || items[0].RequestedTo != "cursor:fixture receiver" {
 		t.Fatalf("%+v %v", items, err)
@@ -463,7 +464,11 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 		}
 	}
 	var replyID string
-	for range 2 {
+	wantNotes := []string{
+		"The chat has no active listener. The message waits for its next step.",
+		"The message waits for the chat's next step.",
+	}
+	for _, wantNote := range wantNotes {
 		result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "reply_message", Arguments: map[string]any{
 			"actor": to.ID, "capability": toKey, "message_id": id, "body": "fixture reply",
 		}})
@@ -474,7 +479,7 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 		var value struct {
 			Data map[string]any `json:"data"`
 		}
-		if err := json.Unmarshal(encoded, &value); err != nil || !isQueuedReplyReceipt(value.Data, from.ID) || value.Data["status"] != nil || value.Data["acknowledged"] != false || value.Data["note"] != "Deferred until the next delivery hook." {
+		if err := json.Unmarshal(encoded, &value); err != nil || !isQueuedReplyReceipt(value.Data, from.ID) || value.Data["status"] != nil || value.Data["acknowledged"] != false || value.Data["note"] != wantNote {
 			t.Fatalf("reply must return a compact outgoing receipt: %s %v", encoded, err)
 		}
 		currentID, ok := value.Data["id"].(string)
@@ -495,6 +500,22 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("reply lost its exact routing or correlation")
+	}
+}
+
+func assertBinarySendWaitNote(t *testing.T, result *mcp.CallToolResult) {
+	t.Helper()
+	encoded, err := json.Marshal(result.StructuredContent)
+	var value Output[DeliveryReceipt]
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(encoded, &value); err != nil {
+		t.Fatal(err)
+	}
+	const note = "The chat has no active listener. The message waits for its next step."
+	if got := value.Data; got.State != stateQueued || got.Acknowledged || got.Note != note {
+		t.Fatalf("send must return an unacknowledged queued receipt with the listener note: %+v", got)
 	}
 }
 

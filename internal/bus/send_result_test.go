@@ -65,3 +65,36 @@ func TestBusyDeliveryObservationIsNotPersisted(t *testing.T) {
 		t.Fatal("delivery observation leaked into CLI/journal JSON")
 	}
 }
+
+func TestPendingWakeObservationIsNotPersisted(t *testing.T) {
+	service := newTestService(t)
+	from, key, to, _ := registerPair(t, service.Store, "codex", "cursor")
+	request := SendRequest{Actor: from.ID, Capability: key, To: to.ID, MessageID: newID(), Body: "review"}
+	first, err := service.Send(t.Context(), request)
+	if err != nil || first.Status != model.StatusPendingActivity || first.Wake != model.WakeNoListener {
+		t.Fatalf("pending send did not carry the wake observation: %q, %v", first.Wake, err)
+	}
+	again, err := service.Send(t.Context(), request)
+	if err != nil || again.Status != first.Status || again.ID != first.ID || again.Wake != "" {
+		t.Fatalf("retry did not return the stored message without a wake observation: %v", err)
+	}
+}
+
+func TestWakeStateUsesAdapterCapabilities(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		receive model.ReceiveCapabilities
+		want    model.WakeState
+	}{
+		{"ready", model.ReceiveCapabilities{IdleWake: true, RequiresListener: true, HookDelivery: true}, model.WakeReady},
+		{"no listener", model.ReceiveCapabilities{RequiresListener: true, HookDelivery: true}, model.WakeNoListener},
+		{"next hook", model.ReceiveCapabilities{HookDelivery: true}, model.WakeNextHook},
+		{"unavailable", model.ReceiveCapabilities{}, model.WakeUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := wakeState(test.receive); got != test.want {
+				t.Fatalf("wake state = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
