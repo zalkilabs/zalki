@@ -68,7 +68,7 @@ const idleWakeFact = "Idle Antigravity chats are woken through Antigravity's int
 
 const idleWakeNote = "Antigravity CLI: with the Zalki helper running, an idle chat that is open on screen is woken when a message arrives; otherwise the message waits for the chat's next model call."
 
-const reopenedChatNote = "A chat that is opened again in a new agy process has no wake helper until the chat starts one: Antigravity asks for it again once for each start of agy. If agy's permission rules or its auto mode allow the command, the helper starts without a question."
+const reopenedChatNote = "A chat that is opened again in a new agy process has no wake helper until the chat starts one: the chat is asked to start it again once for each start of agy. If agy's permission rules or its auto mode allow the command, the helper starts without a question to you."
 
 func (a Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
 	c := model.ReceiveCapabilities{
@@ -105,12 +105,12 @@ func (a Adapter) Health(host agent.HealthHost, v model.Session) (string, string)
 var _ agent.RecoveryHintAdapter = Adapter{}
 
 // RecoveryHint is the doctor's next step for a chat with no running helper. The
-// chat is asked at its next reply; there is nothing to start by hand.
+// chat is asked to start it once each time Antigravity starts; there is nothing to start by hand.
 func (Adapter) RecoveryHint(d model.SessionDiagnostic) string {
 	if d.ListenerHealth != "not_armed" {
 		return ""
 	}
-	return "no wake helper runs yet; Antigravity will ask to start it at the chat's next reply. To turn idle wake off: zalki config set antigravity.idle_wake false"
+	return "no wake helper runs yet; the chat is asked to start it once each time Antigravity starts (you may be asked to allow it; after a refusal it asks again at the next start). To turn idle wake off: zalki config set antigravity.idle_wake false"
 }
 
 // StartupOutput gives the new conversation its Zalki instructions as a system message.

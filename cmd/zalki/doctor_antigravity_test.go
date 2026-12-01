@@ -26,7 +26,7 @@ func TestDoctorNamesAnAntigravityChatWithoutAWakeHelper(t *testing.T) {
 	if len(got) != 1 || got[0].Status != checkNote || !strings.HasPrefix(got[0].Name, "Antigravity: 1 session has no running listener") {
 		t.Fatalf("notes = %+v", got)
 	}
-	for _, want := range []string{"no wake helper runs yet", "ask to start it at the chat's next reply", "zalki config set antigravity.idle_wake false"} {
+	for _, want := range []string{"no wake helper runs yet", "once each time Antigravity starts", "after a refusal it asks again at the next start", "zalki config set antigravity.idle_wake false"} {
 		if !strings.Contains(got[0].Fix, want) {
 			t.Errorf("next step %q lacks %q", got[0].Fix, want)
 		}

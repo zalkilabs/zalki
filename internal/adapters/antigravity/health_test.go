@@ -42,7 +42,7 @@ func TestHealthNamesAChatWithoutARunningHelper(t *testing.T) {
 // not armed only.
 func TestRecoveryHintIsForAChatThatIsNotArmedOnly(t *testing.T) {
 	hint := New(true).RecoveryHint(model.SessionDiagnostic{ListenerHealth: "not_armed"})
-	for _, want := range []string{"no wake helper", "ask to start it at the chat's next reply", "zalki config set antigravity.idle_wake false"} {
+	for _, want := range []string{"no wake helper", "once each time Antigravity starts", "after a refusal it asks again at the next start", "zalki config set antigravity.idle_wake false"} {
 		if !strings.Contains(hint, want) {
 			t.Errorf("hint %q lacks %q", hint, want)
 		}
