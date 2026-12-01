@@ -796,3 +796,36 @@ func TestTheLaunchedHelperDoesNotEndWithTheContextOfTheStartCommand(t *testing.T
 	case <-time.After(300 * time.Millisecond):
 	}
 }
+
+// A chat that is opened again in a new agy process is offered the helper once
+// more at its first model call, with the same command; a second model call in
+// that process says nothing. A second agy that runs the same conversation while
+// the first one lives does not move the chat and is offered nothing.
+func TestBinaryAChatOpenedAgainInANewAgyProcessIsOfferedTheHelperAgain(t *testing.T) {
+	w := newAgyWorld(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	first := startFakeAgy(ctx, t, copyAsAgy(t))
+	w.hook(t, first, "SessionStart", agyTestChat)
+	words := offeredCommand(t, w.hookOutput(t, first))
+	if again := w.hookOutput(t, first); strings.Contains(again, "agy-listen") {
+		t.Fatalf("the first process offered twice: %s", again)
+	}
+	first.stop(t)
+
+	second := startFakeAgy(ctx, t, copyAsAgy(t))
+	reopened := offeredCommand(t, w.hookOutput(t, second))
+	if strings.Join(reopened, " ") != strings.Join(words, " ") {
+		t.Fatalf("the reopened chat was offered %q, want %q", reopened, words)
+	}
+	if again := w.hookOutput(t, second); strings.Contains(again, "agy-listen") {
+		t.Fatalf("the new process offered twice: %s", again)
+	}
+
+	third := startFakeAgy(ctx, t, copyAsAgy(t))
+	if other := w.hookOutput(t, third); strings.Contains(other, "agy-listen") {
+		t.Fatalf("a second live agy was offered the helper for the same chat: %s", other)
+	}
+	third.stop(t)
+	second.stop(t)
+}
