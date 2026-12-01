@@ -221,7 +221,7 @@ func (s PluginFeed) attemptStreamPart(ctx context.Context, step *streamStep, par
 	if err := fsutil.SyncDir(s.pluginDir()); err != nil {
 		return err
 	}
-	current, err := s.pendingStreamCurrent(ctx, step.view, step.owner, pending, step.budget)
+	current, err := pendingStreamCurrent(ctx, step.view, step.owner, pending, step.budget)
 	if err != nil {
 		return s.streamResourceFailure(step, err)
 	}

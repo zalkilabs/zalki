@@ -6504,5 +6504,95 @@
       }
     },
     "reason": "zalki list now shows the folder of each session, and it uses the same shortening as the MCP session list (home folder as ~). That helper moves from internal/mcpserver (unexported) to internal/bus as ShortFolder so both views share one rule. The only change is that one new exported function. No import, os call or receiver changes."
+  },
+  {
+    "base_commit": "1159840990b42739319cc4248db117d2d8e9a4a1",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": [
+          "internal/model.Transition"
+        ]
+      },
+      "shapes": {
+        "added": {},
+        "removed": {
+          "function:internal/model.Transition": "func(from, to DeliveryStatus, held bool) (DeliveryStatus, error)"
+        },
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/pluginfeed.PluginFeed": {
+            "before": {
+              "Methods": 66,
+              "Files": 19
+            },
+            "after": {
+              "Methods": 64,
+              "Files": 19
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The delivery transition rule is used only inside the model package, so internal/model.Transition is no longer exported (it is now the private transition, split into two small helpers to pass the complexity limit). Two PluginFeed methods that did not use their receiver, pendingStreamCurrent and projectStreamEvent, become plain functions, so the PluginFeed method count goes from 66 to 64. Only removals; no behavior change."
+  },
+  {
+    "base_commit": "1159840990b42739319cc4248db117d2d8e9a4a1",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": [
+          "internal/model.Transition"
+        ]
+      },
+      "shapes": {
+        "added": {},
+        "removed": {
+          "function:internal/model.Transition": "func(from, to DeliveryStatus, held bool) (DeliveryStatus, error)"
+        },
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/pluginfeed.PluginFeed": {
+            "before": {
+              "Methods": 66,
+              "Files": 19
+            },
+            "after": {
+              "Methods": 64,
+              "Files": 19
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The delivery transition rule is used only inside the model package, so internal/model.Transition is no longer exported (it is now the private transition, split into two small helpers to pass the complexity limit). Two PluginFeed methods that did not use their receiver, pendingStreamCurrent and projectStreamEvent, become plain functions, so the PluginFeed method count goes from 66 to 64. Only removals; no behavior change."
   }
 ]

@@ -35,7 +35,7 @@ func TestMessageTransitionOrder(t *testing.T) {
 		{"held flag alone insufficient", "submitted", "pending_next_activity", true, "submitted", `invalid_transition: cannot change delivery status from "submitted" to "pending_next_activity"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			next, err := Transition(test.from, test.to, test.held)
+			next, err := transition(test.from, test.to, test.held)
 			if next != test.want {
 				t.Fatalf("next=%q, want %q", next, test.want)
 			}

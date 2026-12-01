@@ -1,11 +1,11 @@
 package model
 
-// Transition evaluates a delivery transition without changing a message.
+// transition evaluates a delivery transition without changing a message.
 // Attempts accept delivery receipts; pending states may emit hook context.
 // Emitted context wins a racing wake receipt. Only a held approval may return
 // to attempting/pending or settle not-sent; legacy refusals cannot reopen.
-func Transition(from, to DeliveryStatus, held bool) (DeliveryStatus, error) {
-	if held && from == StatusApprovalBlocked && (to == StatusAttempting || to == StatusPendingActivity || to == StatusNotSent) {
+func transition(from, to DeliveryStatus, held bool) (DeliveryStatus, error) {
+	if releasesHold(from, to, held) {
 		return to, nil
 	}
 	if !to.Valid() || to == StatusAttempting {
@@ -15,10 +15,23 @@ func Transition(from, to DeliveryStatus, held bool) (DeliveryStatus, error) {
 	if from == StatusContextEmitted && (HookPendingStatus(to) || to == from) {
 		return from, nil
 	}
-	if from == to || from == StatusAttempting || (HookPendingStatus(from) && (HookPendingStatus(to) || to == StatusContextEmitted)) {
+	if movesOn(from, to) {
 		return to, nil
 	}
 	return from, NewError(CodeInvalidTransition, "cannot change delivery status from %q to %q", from, to)
+}
+
+// releasesHold says that a held approval returns to attempting or pending, or
+// settles as not sent.
+func releasesHold(from, to DeliveryStatus, held bool) bool {
+	return held && from == StatusApprovalBlocked && (to == StatusAttempting || to == StatusPendingActivity || to == StatusNotSent)
+}
+
+// movesOn says that a status may change to the next one: the same status, any
+// move out of attempting, and the moves between the pending states and emitted
+// context.
+func movesOn(from, to DeliveryStatus) bool {
+	return from == to || from == StatusAttempting || (HookPendingStatus(from) && (HookPendingStatus(to) || to == StatusContextEmitted))
 }
 
 // ApprovalQueuedNote is the persisted public explanation for a held message.
@@ -34,7 +47,7 @@ func (msg Message) IsQueuedForApproval() bool {
 // history entry when the status changed. wasHeld says the message is released
 // from a held approval; nowHeld is the held mark after the move.
 func (msg *Message) move(to DeliveryStatus, wasHeld, nowHeld bool) error {
-	next, err := Transition(msg.Status, to, wasHeld)
+	next, err := transition(msg.Status, to, wasHeld)
 	if err != nil {
 		return err
 	}

@@ -56,7 +56,7 @@ func (s PluginFeed) scanStream(ctx context.Context, step *streamStep) error {
 			return err
 		}
 		input += len(raw)
-		pending, reset, err := s.projectStreamEvent(ctx, step, event, pluginPosition{Epoch: step.head.Epoch, Sequence: sequence})
+		pending, reset, err := projectStreamEvent(ctx, step, event, pluginPosition{Epoch: step.head.Epoch, Sequence: sequence})
 		if err != nil {
 			s.noteStreamIntegrity(event.ID, "membership_unavailable", err)
 			return err
@@ -73,7 +73,7 @@ func (s PluginFeed) scanStream(ctx context.Context, step *streamStep) error {
 	return nil
 }
 
-func (s PluginFeed) projectStreamEvent(ctx context.Context, step *streamStep, event model.Event, position pluginPosition) (*streamPending, bool, error) {
+func projectStreamEvent(ctx context.Context, step *streamStep, event model.Event, position pluginPosition) (*streamPending, bool, error) {
 	collection, err := collectStreamMembers(ctx, step.view, step.owner, streamEventTargets(event, step.state), step.budget)
 	if err != nil {
 		return nil, false, err

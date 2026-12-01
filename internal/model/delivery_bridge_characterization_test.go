@@ -20,7 +20,7 @@ func TestDeliveryTransitionsPreserveCompletedAndUncertainAttempts(t *testing.T) 
 		{StatusApprovalBlocked, StatusSubmitted, StatusApprovalBlocked, true},
 		{StatusSubmitted, DeliveryStatus("unknown"), StatusSubmitted, true},
 	} {
-		next, err := Transition(test.from, test.to, false)
+		next, err := transition(test.from, test.to, false)
 		if next != test.want || (err != nil) != test.rejected {
 			t.Fatalf("%s -> %s = %s: %v", test.from, test.to, next, err)
 		}
@@ -34,17 +34,17 @@ func TestQueuedApprovalViewCannotBePersisted(t *testing.T) {
 	if StatusQueuedForApproval.Valid() || StatusQueuedForApproval.CanAcknowledge() {
 		t.Fatal("derived approval view was accepted as a persisted status")
 	}
-	if _, err := Transition(StatusAttempting, StatusQueuedForApproval, false); ErrorCodeOf(err) != CodeInvalidTransition {
+	if _, err := transition(StatusAttempting, StatusQueuedForApproval, false); ErrorCodeOf(err) != CodeInvalidTransition {
 		t.Fatal("derived approval view became a journal transition", err)
 	}
 }
 
 func TestHeldApprovalTransitionsDoNotReopenLegacyRefusals(t *testing.T) {
 	for _, to := range []DeliveryStatus{StatusAttempting, StatusPendingActivity, StatusNotSent} {
-		if _, err := Transition(StatusApprovalBlocked, to, false); ErrorCodeOf(err) != CodeInvalidTransition {
+		if _, err := transition(StatusApprovalBlocked, to, false); ErrorCodeOf(err) != CodeInvalidTransition {
 			t.Fatalf("legacy refusal reopened to %s: %v", to, err)
 		}
-		if got, err := Transition(StatusApprovalBlocked, to, true); err != nil || got != to {
+		if got, err := transition(StatusApprovalBlocked, to, true); err != nil || got != to {
 			t.Fatalf("held transition to %s rejected: %v", to, err)
 		}
 	}

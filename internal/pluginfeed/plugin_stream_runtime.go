@@ -74,7 +74,7 @@ func (state *pluginStreamState) queueGap(reason string, position pluginPosition)
 	return nil
 }
 
-func (s PluginFeed) pendingStreamCurrent(ctx context.Context, view bus.JournalView, owner pluginRecord, pending *streamPending, budget *streamBudget) (bool, error) {
+func pendingStreamCurrent(ctx context.Context, view bus.JournalView, owner pluginRecord, pending *streamPending, budget *streamBudget) (bool, error) {
 	if pending == nil || pending.Kind == "gap" {
 		return true, nil
 	}

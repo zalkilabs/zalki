@@ -45,7 +45,7 @@ func (s PluginFeed) ackStreamStep(step *streamStep, id string, features streamFe
 	if !matchingAttemptedStreamAck(pending, id) {
 		return "", streamAckError()
 	}
-	current, err := s.pendingStreamCurrent(context.Background(), step.view, step.owner, pending, step.budget)
+	current, err := pendingStreamCurrent(context.Background(), step.view, step.owner, pending, step.budget)
 	if err != nil {
 		return "", err
 	}
