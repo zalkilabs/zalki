@@ -73,7 +73,7 @@ func coreChecks(f doctorFacts) []doctorCheck {
 	checks = append(checks, runtimeChecks(f.report)...)
 	for _, note := range f.report.Notes {
 		if isFindingNote(note) {
-			checks = append(checks, doctorCheck{Name: plainText(note), Status: checkNote})
+			checks = append(checks, doctorNoteCheck(note))
 		}
 	}
 	return append(checks, pluginChecks(f.background)...)
@@ -229,9 +229,27 @@ func pluginChecks(background doctorBackgroundView) []doctorCheck {
 		checks = append(checks, doctorCheck{Name: "Plugins: " + countOf(background.EnabledPlugins, "enabled", "enabled"), Status: checkOK})
 	}
 	for _, note := range background.Notes {
-		checks = append(checks, doctorCheck{Name: plainText(note), Status: checkNote})
+		checks = append(checks, doctorNoteCheck(note))
 	}
 	return checks
+}
+
+// doctorNoteCheck shows the next step for notes that already carry instructions.
+func doctorNoteCheck(note string) doctorCheck {
+	check := doctorCheck{Name: plainText(note), Status: checkNote}
+	switch {
+	case strings.HasPrefix(note, "Skipped ") && strings.HasSuffix(note, " unsupported runtime records; stop the old clients."):
+		check.Fix = "stop the old clients"
+	case note == noteBrewUninstall:
+		check.Fix = "run zalki uninstall"
+	case note == loginItemDisabledLine:
+		check.Fix = "check System Settings > General > Login Items & Extensions > Allow in the Background"
+	case strings.HasPrefix(note, "To resume notifications, reset them offline, "):
+		check.Fix = "follow the offline reset steps above if you want to resume notifications"
+	case strings.HasPrefix(note, "plugin ") && strings.HasSuffix(note, ". If it is not yours to keep, move it out of the data folder"):
+		check.Fix = "if it is not yours to keep, move it out of the data folder"
+	}
+	return check
 }
 
 func orDefault(value, fallback string) string {
