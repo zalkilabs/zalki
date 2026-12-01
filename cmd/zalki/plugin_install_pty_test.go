@@ -276,7 +276,7 @@ func TestPluginReviewScreensRealBinary(t *testing.T) {
 				session := startPTYInstall(t, binary, store.Dir(), folder, term)
 				want := fmt.Sprintf(`Preparing...
 Install "demo" (local/demo 0.1.0, author's claim) from %s
-It runs as you, with no sandbox. It can do anything your user can do.
+It runs as you, with no sandbox. It can do anything your user can do; the access below limits only what it can do through Zalki.
 Ready-made artifact; runs: ["bin/plugin"]
 In Zalki it will:
   see the status of all sessions, now and later
