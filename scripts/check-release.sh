@@ -86,20 +86,5 @@ mv "$task_tmp/zalki.rb" "$release_dir/zalki.rb"
   shasum -a 256 --check checksums.txt
 )
 
-if [ "$(uname -s)" = Darwin ]; then
-  case "$(uname -m)" in
-    arm64) native_arch=arm64 ;;
-    x86_64) native_arch=amd64 ;;
-    *) echo 'Unsupported macOS test architecture' >&2; exit 1 ;;
-  esac
-  tar -xzf "$release_dir/zalki_${release_version}_darwin_${native_arch}.tar.gz" -C "$task_tmp" zalki
-  actual_version=$(ZALKI_LOG_LEVEL=off "$task_tmp/zalki" version)
-  case "$actual_version" in
-    "$release_version"|"$release_version"+*) ;;
-    *) echo 'Packaged binary reports the wrong version' >&2; exit 1 ;;
-  esac
-  ZALKI_LOG_LEVEL=off "$task_tmp/zalki" --help > "$task_tmp/help"
-  grep -Fq 'Local messaging' "$task_tmp/help"
-  echo "Native macOS $native_arch package smoke check passed."
-fi
+sh "$repo_root/scripts/package-smoke.sh" "$release_dir" "$release_version"
 echo "Release $release_version archives, checksums, and cask verified."
