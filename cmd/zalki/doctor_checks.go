@@ -22,6 +22,10 @@ type doctorCheck struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Fix    string `json:"fix,omitempty"`
+	// Kind is the client an adapter's check is about, and Reply says that the
+	// finding can stop the tools of its chats. Neither is printed.
+	Kind  string `json:"-"`
+	Reply bool   `json:"-"`
 }
 
 type doctorSummary struct {
@@ -56,6 +60,9 @@ func coreChecks(f doctorFacts) []doctorCheck {
 		checks = append(checks, check)
 		if present {
 			found++
+			if support, ok := supportCheck(client, repliesLimited(f.clientChecks, client.Kind)); ok {
+				checks = append(checks, support)
+			}
 		}
 	}
 	if found > 0 {
@@ -243,7 +250,7 @@ func adapterChecks(checks []agent.Check) []doctorCheck {
 		if status != checkOK && status != checkNote {
 			status = checkProblem
 		}
-		out = append(out, doctorCheck{Name: plainText(c.Name), Status: status, Fix: plainText(c.Fix)})
+		out = append(out, doctorCheck{Name: plainText(c.Name), Status: status, Fix: plainText(c.Fix), Reply: c.Reply})
 	}
 	return out
 }

@@ -6358,5 +6358,83 @@
       }
     },
     "reason": "Share idle wake states and carry the current state in pending send receipts in memory."
+  },
+  {
+    "base_commit": "e93db7b09a3fdc31a12997f7f98d347423495a08",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.Check": {
+            "before": "Check struct{ Name, Status, Fix string }",
+            "after": "Check struct {\n\tName, Status, Fix\tstring\n\tReply\t\t\tbool\n}"
+          },
+          "type:internal/bus.AgentDiagnostic": {
+            "before": "AgentDiagnostic struct {\n\tVersion\t\tstring\t\t\t\t`json:\"installed_version,omitempty\"`\n\tCompatibility\tstring\t\t\t\t`json:\"compatibility\"`\n\tRecoveryHint\tstring\t\t\t\t`json:\"recovery_hint,omitempty\"`\n\tKind\t\tstring\t\t\t\t`json:\"kind\"`\n\tLabel\t\tstring\t\t\t\t`json:\"label\"`\n\tBinary\t\tstring\t\t\t\t`json:\"binary,omitempty\"`\n\tFound\t\tbool\t\t\t\t`json:\"found\"`\n\tReceive\t\tmodel.ReceiveCapabilities\t`json:\"receive\"`\n}",
+            "after": "AgentDiagnostic struct {\n\tVersion\t\tstring\t\t\t\t`json:\"installed_version,omitempty\"`\n\tCompatibility\tstring\t\t\t\t`json:\"compatibility\"`\n\tRecoveryHint\tstring\t\t\t\t`json:\"recovery_hint,omitempty\"`\n\tKind\t\tstring\t\t\t\t`json:\"kind\"`\n\tLabel\t\tstring\t\t\t\t`json:\"label\"`\n\tBinary\t\tstring\t\t\t\t`json:\"binary,omitempty\"`\n\tFound\t\tbool\t\t\t\t`json:\"found\"`\n\tReceive\t\tmodel.ReceiveCapabilities\t`json:\"receive\"`\n\tWake\t\tmodel.WakeState\t\t\t`json:\"wake\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The doctor now says, for each client that is found, whether its chats can reply, when a message reaches a busy chat and what happens to an idle chat. Two public shapes change by one field each: the check an adapter reports (agent.Check) gets Reply, which says that a finding can stop the tools of its chats, and the client report of the doctor (bus.AgentDiagnostic) gets Wake, the idle wake state of the client. No import, os call, receiver or export changes."
+  },
+  {
+    "base_commit": "e93db7b09a3fdc31a12997f7f98d347423495a08",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.Check": {
+            "before": "Check struct{ Name, Status, Fix string }",
+            "after": "Check struct {\n\tName, Status, Fix\tstring\n\tReply\t\t\tbool\n}"
+          },
+          "type:internal/bus.AgentDiagnostic": {
+            "before": "AgentDiagnostic struct {\n\tVersion\t\tstring\t\t\t\t`json:\"installed_version,omitempty\"`\n\tCompatibility\tstring\t\t\t\t`json:\"compatibility\"`\n\tRecoveryHint\tstring\t\t\t\t`json:\"recovery_hint,omitempty\"`\n\tKind\t\tstring\t\t\t\t`json:\"kind\"`\n\tLabel\t\tstring\t\t\t\t`json:\"label\"`\n\tBinary\t\tstring\t\t\t\t`json:\"binary,omitempty\"`\n\tFound\t\tbool\t\t\t\t`json:\"found\"`\n\tReceive\t\tmodel.ReceiveCapabilities\t`json:\"receive\"`\n}",
+            "after": "AgentDiagnostic struct {\n\tVersion\t\tstring\t\t\t\t`json:\"installed_version,omitempty\"`\n\tCompatibility\tstring\t\t\t\t`json:\"compatibility\"`\n\tRecoveryHint\tstring\t\t\t\t`json:\"recovery_hint,omitempty\"`\n\tKind\t\tstring\t\t\t\t`json:\"kind\"`\n\tLabel\t\tstring\t\t\t\t`json:\"label\"`\n\tBinary\t\tstring\t\t\t\t`json:\"binary,omitempty\"`\n\tFound\t\tbool\t\t\t\t`json:\"found\"`\n\tReceive\t\tmodel.ReceiveCapabilities\t`json:\"receive\"`\n\tWake\t\tmodel.WakeState\t\t\t`json:\"wake\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The doctor now says, for each client that is found, whether its chats can reply, when a message reaches a busy chat and what happens to an idle chat. Two public shapes change by one field each: the check an adapter reports (agent.Check) gets Reply, which says that a finding can stop the tools of its chats, and the client report of the doctor (bus.AgentDiagnostic) gets Wake, the idle wake state of the client. No import, os call, receiver or export changes."
   }
 ]

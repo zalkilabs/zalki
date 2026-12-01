@@ -34,7 +34,12 @@ type DiagnosticsAdapter interface {
 // "problem": a problem means messaging cannot work for this client; a note is
 // advice. Fix is the one next step and is empty for "ok". Any other Status is
 // shown as a problem.
-type Check struct{ Name, Status, Fix string }
+type Check struct {
+	Name, Status, Fix string
+	// Reply is true when this finding can stop the tools of the client's chats,
+	// so that a chat cannot send or reply. The doctor reads this field, not the text.
+	Reply bool
+}
 
 // CheckAdapter optionally reports the doctor's checklist lines for its
 // client. It sees the same input as Diagnose, must not start another process
