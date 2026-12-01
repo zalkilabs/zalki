@@ -194,6 +194,9 @@ func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 			t.Errorf("%s got no PreToolUse hook", name)
 		}
 	}
+	if !strings.Contains(got[".claude/settings.json"], `"StopFailure"`) {
+		t.Error(".claude/settings.json got no StopFailure hook")
+	}
 	got = withoutCodexChanges(t, got)
 	for _, name := range sortedNames(want) {
 		if got[name] != want[name] {
@@ -206,7 +209,7 @@ func TestInstallWritesTheBytesRC8Wrote(t *testing.T) {
 }
 
 // An installation made by rc.8 is read by the current installer: an upgrade to
-// the same binary adds the Codex hook titles and the PreToolUse hook of Claude and Codex and nothing else, a second
+// the same binary adds the Codex hook titles, the PreToolUse hook of Claude and Codex and the StopFailure hook of Claude, and nothing else, a second
 // upgrade changes nothing, an upgrade to another binary and an uninstall give the
 // same files as for an installation made now.
 func TestUpgradeAndUninstallReadAnRC8Installation(t *testing.T) {
@@ -215,8 +218,8 @@ func TestUpgradeAndUninstallReadAnRC8Installation(t *testing.T) {
 	before := snapshotHome(t, home)
 	mustManage(t, home, "upgrade")
 	added := snapshotHome(t, home)
-	if !strings.Contains(added[".codex/hooks.json"], `"PreToolUse"`) || !strings.Contains(added[".claude/settings.json"], `"PreToolUse"`) || !equalFiles(before, withoutCodexChanges(t, added)) {
-		t.Fatalf("an upgrade to the same binary changed more than the Codex hook titles and the PreToolUse hook of Claude and Codex: before %v, after %v", sortedNames(before), sortedNames(added))
+	if !strings.Contains(added[".codex/hooks.json"], `"PreToolUse"`) || !strings.Contains(added[".claude/settings.json"], `"PreToolUse"`) || !strings.Contains(added[".claude/settings.json"], `"StopFailure"`) || !equalFiles(before, withoutCodexChanges(t, added)) {
+		t.Fatalf("an upgrade to the same binary changed more than the Codex hook titles and the new hooks: before %v, after %v", sortedNames(before), sortedNames(added))
 	}
 	if !strings.Contains(added[".codex/hooks.json"], `"statusMessage": "Zalki SessionStart"`) {
 		t.Fatal("the upgrade did not give the Codex hooks their titles")
@@ -268,8 +271,8 @@ func TestUpgradeOfAnEarlierInstallationKeepsAClientThatIsGone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".cursor")); !os.IsNotExist(err) {
 		t.Fatalf("the directory of a client that is gone was made again (%v)", err)
 	}
-	if after, err := os.ReadFile(filepath.Join(home, "state", "installation.json")); err != nil || withoutPreToolUse(t, "state/installation.json", codexNames.ReplaceAllString(string(after), "")) != string(record) {
-		t.Fatalf("the record changed more than the Codex hook titles and the PreToolUse hook (%v)", err)
+	if after, err := os.ReadFile(filepath.Join(home, "state", "installation.json")); err != nil || withoutNewHooks(t, "state/installation.json", codexNames.ReplaceAllString(string(after), "")) != string(record) {
+		t.Fatalf("the record changed more than the Codex hook titles and the new hooks (%v)", err)
 	}
 }
 
@@ -286,7 +289,7 @@ func TestUpgradeOfAnInstallationOfThreeClientsAddsAntigravity(t *testing.T) {
 	if _, err := install.Manage(clientAwareDeclare, goldenRequest(home, "upgrade", goldenBinary)); err != nil {
 		t.Fatal(err)
 	}
-	after := withoutPreToolUseAll(t, snapshotHome(t, home))
+	after := withoutNewHooksAll(t, snapshotHome(t, home))
 	plain := withoutCodexNames(after)
 	for name, content := range before {
 		if name != "state/installation.json" && plain[name] != content {
@@ -339,12 +342,12 @@ func requireSameRaw(t *testing.T, kind string, was, now map[string]json.RawMessa
 	}
 }
 
-// withoutPreToolUse removes the PreToolUse hook that Claude and Codex get now from
-// their hook files and from the installation record, so that a file can be compared with
-// what rc.8 wrote. It works on the text, so the order of the keys stays as it is:
+// withoutNewHooks removes the hooks that rc.8 did not install (PreToolUse of Claude
+// and Codex, StopFailure of Claude) from the hook files and from the installation
+// record, so that a file can be compared with what rc.8 wrote. It works on the text, so the order of the keys stays as it is:
 // the hook list of an event ends at the first line that closes it at the same
 // indent. Other files are returned as they are.
-func withoutPreToolUse(t *testing.T, name, content string) string {
+func withoutNewHooks(t *testing.T, name, content string) string {
 	t.Helper()
 	if name != ".codex/hooks.json" && name != ".claude/settings.json" && name != "state/installation.json" {
 		return content
@@ -357,7 +360,7 @@ func withoutPreToolUse(t *testing.T, name, content string) string {
 		case skipping && (line == indent+"]," || line == indent+"]"):
 			skipping = false
 		case skipping:
-		case strings.HasPrefix(trimmed, `"PreToolUse": [`) && strings.HasSuffix(trimmed, "["):
+		case (strings.HasPrefix(trimmed, `"PreToolUse": [`) || strings.HasPrefix(trimmed, `"StopFailure": [`)) && strings.HasSuffix(trimmed, "["):
 			skipping, indent = true, line[:len(line)-len(trimmed)]
 		default:
 			kept = append(kept, line)
@@ -366,18 +369,18 @@ func withoutPreToolUse(t *testing.T, name, content string) string {
 	return strings.Join(kept, "\n")
 }
 
-// withoutPreToolUseAll applies withoutPreToolUse to every file of a snapshot.
-// withoutCodexChanges removes both the Codex hook titles and the PreToolUse hook of Codex.
+// withoutCodexChanges removes the Codex hook titles and the hooks that rc.8 did not install.
 func withoutCodexChanges(t *testing.T, files map[string]string) map[string]string {
 	t.Helper()
-	return withoutPreToolUseAll(t, withoutCodexNames(files))
+	return withoutNewHooksAll(t, withoutCodexNames(files))
 }
 
-func withoutPreToolUseAll(t *testing.T, files map[string]string) map[string]string {
+// withoutNewHooksAll applies withoutNewHooks to every file of a snapshot.
+func withoutNewHooksAll(t *testing.T, files map[string]string) map[string]string {
 	t.Helper()
 	stripped := make(map[string]string, len(files))
 	for name, content := range files {
-		stripped[name] = withoutPreToolUse(t, name, content)
+		stripped[name] = withoutNewHooks(t, name, content)
 	}
 	return stripped
 }

@@ -86,6 +86,17 @@
             ]
           }
         ],
+        "StopFailure": [
+          {
+            "hooks": [
+              {
+                "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'claude'",
+                "timeout": 5,
+                "type": "command"
+              }
+            ]
+          }
+        ],
         "UserPromptSubmit": [
           {
             "hooks": [
