@@ -18,7 +18,7 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     # Keep existing required check names authoritative for the new coverage.
-    needs: [test-alias, windows-vet, unraced-linux, unraced-darwin, fault-controls-linux, fault-controls-darwin]
+    needs: [test-alias, windows-vet, unraced-linux, unraced-darwin, fault-controls-linux, fault-controls-darwin, packaging]
     if: always()
     strategy:
       fail-fast: false
@@ -53,6 +53,19 @@ jobs:
         run: |
           ruby -c packaging/homebrew/zalki.rb.tmpl
           sh -n scripts/*.sh
+      # Packaging runs on Linux, so the packaged macOS binary is run here. A
+      # missing archive or a binary that does not run fails this job.
+      - name: Download the packaged macOS archive
+        if: runner.os == 'macOS'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-smoke
+          path: ${{ runner.temp }}/package-smoke
+      - name: Run the packaged macOS binary
+        if: runner.os == 'macOS'
+        env:
+          PACKAGE_SMOKE_DIR: ${{ runner.temp }}/package-smoke
+        run: sh scripts/package-smoke.sh "$PACKAGE_SMOKE_DIR"
 
   test-alias:
     name: Alias tests (${{ matrix.os }})
@@ -392,7 +405,7 @@ jobs:
 
   packaging:
     name: Packaging
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -410,3 +423,12 @@ jobs:
       - run: make completions release-check
       - run: goreleaser release --snapshot --clean --skip=publish
       - run: make package-check
+      - name: Keep the macOS archive for the native smoke check
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-smoke
+          path: dist/zalki_*_darwin_arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+          compression-level: 0
