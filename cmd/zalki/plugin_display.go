@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
+	"github.com/zalkilabs/zalki/internal/pluginui"
 )
 
 // This is a same-user terminal convention, not proof of a biological human.
@@ -38,7 +39,7 @@ func pluginInstallerText(receipt *pluginfeed.PluginInstallReceipt) string {
 		if label == "" {
 			label = receipt.InstalledBy
 		}
-		if !simplePluginReviewName(label) {
+		if !pluginui.SimpleTargetName(label) {
 			label = strconv.QuoteToASCII(label)
 		}
 		return "session " + label

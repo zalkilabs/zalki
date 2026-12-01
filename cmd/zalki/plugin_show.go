@@ -9,6 +9,7 @@ import (
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
+	"github.com/zalkilabs/zalki/internal/pluginui"
 )
 
 func newPluginShowCommand(opts *commandOptions) *cobra.Command {
@@ -55,8 +56,8 @@ func pluginShowLines(store bus.Store, status pluginfeed.PluginFeedStatus, detail
 		updateStartHint(status.Name, status.Enabled, ""),
 		"Standard: "+pluginStandardText(status.Access),
 		"Scope: "+pluginScopeText(status.Scope)+"; "+pluginEligibleSnapshot(store, status),
-		"SEND: "+pluginExactTargets(status.Access.Send),
-		"READ: "+pluginExactTargets(status.Access.Read),
+		"SEND: "+pluginui.ExactTargets(status.Access.Send),
+		"READ: "+pluginui.ExactTargets(status.Access.Read),
 		"Installed by: "+pluginInstallerText(status.Install),
 	)
 	if status.Install != nil {
@@ -79,13 +80,6 @@ func pluginAddress(status pluginfeed.PluginFeedStatus) string {
 		return ""
 	}
 	return "plugin:" + status.ID
-}
-
-func pluginExactTargets(ids []string) string {
-	if len(ids) == 0 {
-		return "nobody"
-	}
-	return strings.Join(ids, ", ") // validated canonical IDs; no name re-resolution
 }
 
 // No source folder, retained stage, tool or plugin is opened/executed here.

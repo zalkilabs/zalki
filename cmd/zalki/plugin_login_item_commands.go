@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/install"
+	"github.com/zalkilabs/zalki/internal/pluginui"
 )
 
 // enabledPlugins counts the enabled plugins. A record that cannot be read counts
@@ -113,7 +114,7 @@ func askOnce(ctx context.Context, cmd *cobra.Command, raw bool, question string)
 		if _, err := fmt.Fprint(cmd.OutOrStdout(), question+" "); err != nil {
 			return false, err
 		}
-		answer, err := readPluginReviewAnswer(keys, raw)
+		answer, err := pluginui.ReadInstallAnswer(keys, raw)
 		if err != nil {
 			return false, err // an interrupted question changes nothing
 		}
@@ -121,11 +122,11 @@ func askOnce(ctx context.Context, cmd *cobra.Command, raw bool, question string)
 			return false, err
 		}
 		switch answer {
-		case pluginReviewAccept:
+		case pluginui.Accept:
 			return true, nil
-		case pluginReviewCancel:
+		case pluginui.Cancel:
 			return false, nil
-		case pluginReviewInvalid:
+		case pluginui.Invalid:
 		}
 	}
 	return false, nil

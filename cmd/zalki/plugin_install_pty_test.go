@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/zalkilabs/zalki/internal/plugins"
 )
 
 // ptyShell is the owner's shell on the terminal: it runs zalki, reports its
@@ -233,6 +235,11 @@ func holdStoreLock(t *testing.T, state string) *os.File {
 // session's process group and waits for it, so an early failure leaves no orphan.
 func startPTYInstall(t *testing.T, binary, state, folder, term string) *ptySession {
 	t.Helper()
+	return startPTYPlugin(t, binary, state, term, "install", folder)
+}
+
+func startPTYPlugin(t *testing.T, binary, state, term string, args ...string) *ptySession {
+	t.Helper()
 	master, slavePath, err := openTestPTY()
 	if err != nil {
 		t.Fatal("cannot open a pseudo-terminal:", err)
@@ -242,7 +249,8 @@ func startPTYInstall(t *testing.T, binary, state, folder, term string) *ptySessi
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", "-c", ptyShell, binary, "--state", state, "--log-level", "off", "plugins", "install", folder)
+	argv := append([]string{"-c", ptyShell, binary, "--state", state, "--log-level", "off", "plugins"}, args...)
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", argv...)
 	cmd.Cancel = nil // Only the exclusive cleanup owner may stop this shell.
 	cmd.Env = append(os.Environ(), "TERM="+term, "HOME="+t.TempDir())
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
@@ -256,6 +264,67 @@ func startPTYInstall(t *testing.T, binary, state, folder, term string) *ptySessi
 	session := &ptySession{master: master, more: make(chan struct{}, 1)}
 	go session.collect()
 	return session
+}
+
+func TestPluginReviewScreensRealBinary(t *testing.T) {
+	binary := checkRealBinary(t)
+	for _, term := range []string{"dumb", "xterm-256color"} {
+		t.Run(term, func(t *testing.T) {
+			t.Run("install", func(t *testing.T) {
+				store, _ := pluginOwnerFixture(t)
+				folder := nativeInstallFolder(t)
+				session := startPTYInstall(t, binary, store.Dir(), folder, term)
+				want := fmt.Sprintf(`Preparing...
+Install "demo" (local/demo 0.1.0, author's claim) from %s
+It runs as you, with no sandbox. It can do anything your user can do.
+Ready-made artifact; runs: ["bin/plugin"]
+In Zalki it will:
+  see the status of all sessions, now and later
+  get messages that sessions send to it, and answer the sender
+Install it? [y/N] `, folder)
+				assertPTYReviewScreen(t, session, "Install it? [y/N] ", want, term)
+				assertNothingInstalled(t, store.Dir())
+			})
+			t.Run("update", func(t *testing.T) {
+				state, folder, old := installedUpdateFolder(t, "demo")
+				changeUpdateFolder(t, folder)
+				source, err := plugins.SnapshotInstallSource(folder, t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				session := startPTYPlugin(t, binary, state, term, "update", "demo")
+				want := fmt.Sprintf(`Update "demo" (local/demo 0.1.0, author's claim); keeps identity/data; stays enabled
+STATUS: true -> true (scope all sessions, now and later)
+RECEIVE: true -> true (scope all sessions, now and later)
+SEND: nobody -> nobody
+READ: nobody -> nobody
+Source: %s; snapshot %s -> %s; pin %s -> checked after build
+It runs as you, with no sandbox. It can do anything your user can do.
+Ready-made artifact; runs: ["bin/plugin"]
+%s
+`, folder, old.Install.TreeSHA256[:12], source.TreeSHA256[:12], old.Install.ArtifactSHA256[:12], updateQuestion)
+				assertPTYReviewScreen(t, session, updateQuestion+"\n", want, term)
+				if got := readInstallStatus(t, state, "demo"); got.Revision != old.Revision {
+					t.Fatal("cancelling the review changed the installation")
+				}
+			})
+		})
+	}
+}
+
+func assertPTYReviewScreen(t *testing.T, session *ptySession, prompt, want, term string) {
+	t.Helper()
+	session.waitFor(t, strings.ReplaceAll(prompt, "\n", "\r\n"), time.After(20*time.Second))
+	got := strings.ReplaceAll(session.output(), "\r\n", "\n")
+	if got != want {
+		t.Fatalf("review screen differs:\ngot  %q\nwant %q", got, want)
+	}
+	answer := "n"
+	if term == "dumb" {
+		answer += "\n"
+	}
+	session.typeText(t, answer)
+	session.assertExitThenShellGetsInput(t, "0")
 }
 
 // Positive raw and cooked paths use the production terminal detector. A key

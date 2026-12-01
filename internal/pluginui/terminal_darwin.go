@@ -1,4 +1,4 @@
-package main
+package pluginui
 
 import "golang.org/x/sys/unix"
 

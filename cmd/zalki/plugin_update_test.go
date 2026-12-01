@@ -18,6 +18,8 @@ import (
 	"github.com/zalkilabs/zalki/internal/plugins"
 )
 
+const updateQuestion = "Update with these choices? [y/N; s=toggle STATUS, r=toggle RECEIVE] "
+
 func pluginUpdateLocal(t *testing.T, state string, mode installChoice, input string, args ...string) (string, error) {
 	t.Helper()
 	previous := installTerminal

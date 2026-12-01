@@ -13,7 +13,10 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
 	"github.com/zalkilabs/zalki/internal/plugins"
+	"github.com/zalkilabs/zalki/internal/pluginui"
 )
+
+const pluginReviewQuestion = pluginui.InstallQuestion
 
 func (p *pluginInstaller) review() (pluginfeed.PluginAccess, bool, error) {
 	if p.update != nil {
@@ -48,7 +51,7 @@ func (p *pluginInstaller) review() (pluginfeed.PluginAccess, bool, error) {
 			return access, false, errors.New("the review terminal is no longer available")
 		}
 	}
-	lines, err := renderPluginReview(plan)
+	lines, err := pluginui.RenderInstall(plan)
 	if err != nil {
 		return access, false, err
 	}
@@ -57,7 +60,7 @@ func (p *pluginInstaller) review() (pluginfeed.PluginAccess, bool, error) {
 		return access, false, err
 	}
 	if p.flags.details {
-		if err := p.say("Exact SEND targets: %s\nExact READ targets: %s\n", pluginExactTargets(access.Send), pluginExactTargets(access.Read)); err != nil {
+		if err := p.say("Exact SEND targets: %s\nExact READ targets: %s\n", pluginui.ExactTargets(access.Send), pluginui.ExactTargets(access.Read)); err != nil {
 			return access, false, err
 		}
 	}
@@ -66,20 +69,20 @@ func (p *pluginInstaller) review() (pluginfeed.PluginAccess, bool, error) {
 	return access, yes, err
 }
 
-func (p *pluginInstaller) reviewPlan(access pluginfeed.PluginAccess, targets []pluginReviewTarget) pluginReviewPlan {
+func (p *pluginInstaller) reviewPlan(access pluginfeed.PluginAccess, targets []pluginui.Target) pluginui.InstallPlan {
 	m := p.source.Manifest
-	return pluginReviewPlan{
-		name: p.name, id: m.ID, version: m.Version, source: p.folder, home: p.home,
-		build: m.Build, run: append([]string{m.Artifact}, m.Args...),
-		access: pluginReviewAccess{m.Access.Status, m.Access.Receive, m.Access.Send, m.Access.Read},
-		send:   access.Send, read: access.Read, candidates: targets,
+	return pluginui.InstallPlan{
+		Name: p.name, ID: m.ID, Version: m.Version, Source: p.folder, Home: p.home,
+		Build: m.Build, Run: append([]string{m.Artifact}, m.Args...),
+		Requested: pluginui.RequestedAccess{Status: m.Access.Status, Receive: m.Access.Receive, Send: m.Access.Send, Read: m.Access.Read},
+		Send:      access.Send, Read: access.Read, Candidates: targets,
 	}
 }
 
-func (p *pluginInstaller) selectReviewAccess(keys *bufio.Reader, access pluginfeed.PluginAccess) (pluginfeed.PluginAccess, pluginReviewPlan, bool, error) {
+func (p *pluginInstaller) selectReviewAccess(keys *bufio.Reader, access pluginfeed.PluginAccess) (pluginfeed.PluginAccess, pluginui.InstallPlan, bool, error) {
 	targets, err := p.reviewTargets()
 	if err != nil {
-		return access, pluginReviewPlan{}, false, err
+		return access, pluginui.InstallPlan{}, false, err
 	}
 	for _, kind := range []struct {
 		name      string
@@ -91,37 +94,37 @@ func (p *pluginInstaller) selectReviewAccess(keys *bufio.Reader, access pluginfe
 		}
 		ids, ok, err := p.pickReviewKind(keys, kind.name, targets)
 		if err != nil || !ok {
-			return access, pluginReviewPlan{}, false, err
+			return access, pluginui.InstallPlan{}, false, err
 		}
 		*kind.ids = ids
 	}
 	return access, p.reviewPlan(access, targets), true, nil
 }
 
-func (p *pluginInstaller) reviewTargets() ([]pluginReviewTarget, error) {
+func (p *pluginInstaller) reviewTargets() ([]pluginui.Target, error) {
 	sessions, skipped, err := p.store.ListWithWarnings()
 	if err != nil || skipped != 0 {
 		return nil, sessionListProblem(err, skipped)
 	}
-	var targets []pluginReviewTarget
+	var targets []pluginui.Target
 	for _, session := range sessions {
 		if session.Retired || session.Liveness == model.LivenessExited || session.Kind == "plugin" {
 			continue
 		}
 		if !model.ValidKind(session.Kind) || model.ValidateSessionAddress(session.ID) != nil || !strings.HasPrefix(session.ID, session.Kind+":") {
-			return nil, errPluginReviewCandidates
+			return nil, pluginui.ErrCandidates
 		}
-		targets = append(targets, pluginReviewTarget{session.ID, session.Name})
+		targets = append(targets, pluginui.Target{ID: session.ID, Name: session.Name})
 		if len(targets) > 64 {
-			return nil, errPluginReviewCandidates
+			return nil, pluginui.ErrCandidates
 		}
 	}
-	sort.Slice(targets, func(i, j int) bool { return targets[i].id < targets[j].id })
+	sort.Slice(targets, func(i, j int) bool { return targets[i].ID < targets[j].ID })
 	return targets, nil
 }
 
-func (p *pluginInstaller) pickReviewKind(keys *bufio.Reader, kind string, targets []pluginReviewTarget) ([]string, bool, error) {
-	rows, err := renderPluginReviewCandidates(targets)
+func (p *pluginInstaller) pickReviewKind(keys *bufio.Reader, kind string, targets []pluginui.Target) ([]string, bool, error) {
+	rows, err := pluginui.RenderCandidates(targets)
 	if err != nil {
 		return nil, false, err
 	}
@@ -132,11 +135,11 @@ func (p *pluginInstaller) pickReviewKind(keys *bufio.Reader, kind string, target
 		if err := p.say("%s targets (#row, @actorID or a unique simple name; blank = nobody): ", kind); err != nil {
 			return nil, false, err
 		}
-		line, complete, err := readPluginReviewLine(keys, 4096)
+		line, complete, err := pluginui.ReadLine(keys, 4096)
 		if err != nil || !complete {
 			return nil, false, err
 		}
-		ids, err := pickPluginReviewTargets(line, targets)
+		ids, err := pluginui.PickTargets(line, targets)
 		if err == nil {
 			return ids, true, nil
 		}
@@ -164,7 +167,7 @@ func (p *pluginInstaller) confirmReview(keys *bufio.Reader, raw bool, access plu
 		if err := p.say("%s", p.question()); err != nil {
 			return false, err
 		}
-		answer, err := readPluginReviewAnswer(keys, raw)
+		answer, err := pluginui.ReadInstallAnswer(keys, raw)
 		if err != nil {
 			return false, p.reviewReadError(err)
 		}
@@ -172,11 +175,11 @@ func (p *pluginInstaller) confirmReview(keys *bufio.Reader, raw bool, access plu
 			return false, err
 		}
 		switch answer {
-		case pluginReviewAccept:
+		case pluginui.Accept:
 			return true, p.warnEmptyExtended(access)
-		case pluginReviewCancel:
+		case pluginui.Cancel:
 			return false, nil
-		case pluginReviewInvalid:
+		case pluginui.Invalid:
 			continue
 		}
 	}
@@ -199,7 +202,7 @@ func (p *pluginInstaller) reviewFlags() error {
 	case p.flags.tree != p.source.TreeSHA256:
 		return pluginReviewError("The source changed: --tree-sha256 does not match the copied folder. Nothing was installed.")
 	}
-	lines, err := renderPluginReview(p.reviewPlan(pluginfeed.PluginAccess{}, nil))
+	lines, err := pluginui.RenderInstall(p.reviewPlan(pluginfeed.PluginAccess{}, nil))
 	if err != nil {
 		return err
 	}
