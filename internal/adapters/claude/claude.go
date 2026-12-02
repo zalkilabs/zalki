@@ -47,8 +47,16 @@ func (a Adapter) Configuration(binary string, args []string) []model.ConfigDecla
 	}
 }
 
+// The sentences core shows for a Claude delivery that is unconfirmed (it may have
+// arrived): to the receiver, and after the receiver ACKed it. Each has one %s for
+// the message id.
+const (
+	uncertainReceiverText     = "Message %s may already be in your Claude session. If you can see it, ACK it; otherwise tell the sender delivery is still unconfirmed. Sending another copy may duplicate it."
+	uncertainAcknowledgedText = "The receiver ACKed message %s, but Claude did not confirm the earlier delivery attempt."
+)
+
 func (Adapter) Descriptor() agent.AdapterDescriptor {
-	return agent.AdapterDescriptor{Kind: "claude", Label: "Claude", HookEventKey: "hook_event_name", Hooks: agent.StandardEvents(false), ProcessNames: []string{"claude"}, OwnerRole: "client", Executable: "claude", Notes: []string{"Check CLAUDE_CONFIG_DIR and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}}
+	return agent.AdapterDescriptor{Kind: "claude", Label: "Claude", HookEventKey: "hook_event_name", Hooks: agent.StandardEvents(false), ProcessNames: []string{"claude"}, OwnerRole: "client", Executable: "claude", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, Notes: []string{"Check CLAUDE_CONFIG_DIR and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}}
 }
 
 func (Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {

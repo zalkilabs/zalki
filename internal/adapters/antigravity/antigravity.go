@@ -26,6 +26,14 @@ var (
 // New returns the Antigravity adapter.
 func New() Adapter { return Adapter{} }
 
+// The sentences core shows for an Antigravity delivery that is unconfirmed (it may have
+// arrived): to the receiver, and after the receiver ACKed it. Each has one %s for
+// the message id.
+const (
+	uncertainReceiverText     = "Message %s may already be in your Antigravity chat. If you can see it, ACK it; otherwise tell the sender delivery is still unconfirmed. Sending another copy may duplicate it."
+	uncertainAcknowledgedText = "The receiver ACKed message %s, but Antigravity did not confirm the earlier delivery attempt."
+)
+
 func (Adapter) Descriptor() agent.AdapterDescriptor {
 	return agent.AdapterDescriptor{
 		Kind: "antigravity", Label: "Antigravity", HookEventKey: "hookEventName",
@@ -34,7 +42,7 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 		Hooks:        map[string]string{"SessionStart": "SessionStart", "PreInvocation": "Activity", "Stop": "Stop"},
 		Lifecycle:    agent.Lifecycle{ActivityMayRegister: true},
 		Native:       nativeFields,
-		ProcessNames: []string{"agy"}, OwnerRole: "client", Executable: "agy",
+		ProcessNames: []string{"agy"}, OwnerRole: "client", Executable: "agy", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText,
 		InstallNotice: "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions.",
 		Notes: []string{
 			"Antigravity cannot wake an idle chat. A message reaches a running chat before its next model call or when its turn ends, and an idle chat gets it at its next hook.",

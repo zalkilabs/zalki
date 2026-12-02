@@ -25,8 +25,8 @@ func TestDescriptorDeclaresWhatAgyProved(t *testing.T) {
 	if want := []agent.NativeField{{Key: "conversationId", Kind: agent.NativeString, Capture: agent.CaptureID}, {Key: "terminationReason", Kind: agent.NativeString}}; !reflect.DeepEqual(d.Native, want) {
 		t.Fatalf("native fields = %+v", d.Native)
 	}
-	if d.Lifecycle != (agent.Lifecycle{ActivityMayRegister: true}) || d.UncertainReceiver != "" || d.UncertainAcknowledged != "" {
-		t.Fatalf("lifecycle %+v and wording are not the defaults", d)
+	if d.Lifecycle != (agent.Lifecycle{ActivityMayRegister: true}) {
+		t.Fatalf("lifecycle %+v is not the default", d)
 	}
 }
 
