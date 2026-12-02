@@ -151,7 +151,7 @@ func TestPromptQuotaRejectsUnsafeFile(t *testing.T) {
 			case "directory":
 				err = os.Mkdir(path, 0700)
 			case "public mode":
-				err = os.WriteFile(path, []byte(`{"schema":1,"attempts":[]}`), 0644)
+				writeSharedQuotaLedger(t, path)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -160,5 +160,18 @@ func TestPromptQuotaRejectsUnsafeFile(t *testing.T) {
 				t.Fatal("C09_UNSAFE_FILE_REFUSED", err)
 			}
 		})
+	}
+}
+
+func writeSharedQuotaLedger(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(`{"schema":1,"attempts":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0644 {
+		t.Fatalf("shared quota fixture: want mode 0644, got %v (%v)", info, err)
 	}
 }

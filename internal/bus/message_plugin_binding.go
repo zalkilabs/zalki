@@ -16,8 +16,17 @@ type storedPluginMessage struct {
 
 func decodeStoredMessage(raw []byte, message *model.Message) error {
 	var disk storedPluginMessage
-	if err := statefile.DecodeStrictRecordJSON(raw, &disk); err != nil {
+	if err := json.Unmarshal(raw, &disk); err != nil {
+		if !json.Valid(raw) {
+			return statefile.ErrInvalidData
+		}
 		return err
+	}
+	// Only native recipients accept added fields. Plugin inbox reservations require a closed record shape.
+	if model.IsPluginInboxAddress(disk.To) || model.ValidateSessionAddress(disk.To) != nil {
+		if err := statefile.DecodeStrictRecordJSON(raw, &disk); err != nil {
+			return err
+		}
 	}
 	*message = disk.Message
 	message.PluginBinding = disk.Binding

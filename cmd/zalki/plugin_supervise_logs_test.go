@@ -53,16 +53,12 @@ func TestPluginSupervisorLogRefusesUnsafePaths(t *testing.T) {
 		t.Fatal("a linked log was opened")
 	}
 	open := filepath.Join(dir, "open.log")
-	if err := os.WriteFile(open, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeSharedLog(t, open, nil)
 	if _, err := openRotatingLog(open); err == nil {
 		t.Fatal("a log others can read was opened")
 	}
 	path := filepath.Join(dir, "demo.log")
-	if err := os.WriteFile(path+".1", []byte("keep"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeSharedLog(t, path+".1", []byte("keep"))
 	logs, err := openRotatingLog(path)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +72,19 @@ func TestPluginSupervisorLogRefusesUnsafePaths(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(path + ".1"); string(raw) != "keep" {
 		t.Fatal("the unsafe older file was replaced")
+	}
+}
+
+func writeSharedLog(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o644 {
+		t.Fatalf("shared log fixture: want mode 0644, got %v (%v)", info, err)
 	}
 }
 
