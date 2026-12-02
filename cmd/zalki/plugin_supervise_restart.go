@@ -7,7 +7,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/zalkilabs/zalki/internal/platform"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
 	"github.com/zalkilabs/zalki/internal/statefile"
+	"github.com/zalkilabs/zalki/internal/termtext"
 )
 
 const restartRequestLimit = 1 << 10
@@ -219,15 +219,4 @@ func supervisorRunning(state string) bool {
 
 // shellQuote returns value as one POSIX shell word, so a printed command
 // works when pasted, whatever the path holds.
-func shellQuote(value string) string {
-	if value != "" && !strings.ContainsFunc(value, shellUnsafeRune) {
-		return value
-	}
-	return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
-}
-
-// shellUnsafeRune: any character outside letters, digits and /._-+@:,=.
-func shellUnsafeRune(r rune) bool {
-	safe := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+@:,=", r)
-	return !safe
-}
+func shellQuote(value string) string { return termtext.ShellQuote(value) }

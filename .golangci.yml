@@ -93,6 +93,11 @@ linters:
           list-mode: strict
           allow:
             - $gostd
+        termtext:
+          files: ["**/internal/termtext/*.go", "!$test"]
+          list-mode: strict
+          allow:
+            - $gostd
         plugins:
           files: ["**/internal/plugins/*.go", "!$test"]
           list-mode: strict
