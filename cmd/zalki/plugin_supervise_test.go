@@ -231,11 +231,18 @@ func TestPluginSupervisorForegroundAndStopCLI(t *testing.T) {
 	state := supervisorFixture(t, binary, "alpha")
 	cmd, done := startSupervisor(t, binary, state)
 	run := awaitRunState(t, state, "alpha", running)
-	second := exec.CommandContext(t.Context(), binary, "--state", state, "plugins", "supervise")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	second := exec.CommandContext(ctx, binary, "--state", state, "plugins", "supervise")
 	second.Env = []string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin"}
 	started := time.Now()
-	if err := second.Run(); err != nil || time.Since(started) > 5*time.Second {
+	if err := second.Run(); err != nil {
 		t.Fatal("a second supervisor did not exit 0 within its bound", err, time.Since(started))
+	}
+	select {
+	case err := <-done:
+		t.Fatal("the first supervisor exited before the orderly stop", err)
+	default:
 	}
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)

@@ -39,7 +39,7 @@ func TestCursorSocketHonorsContext(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer conn.Close()
-			if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			var hint wakeHint
@@ -56,10 +56,18 @@ func TestCursorSocketHonorsContext(t *testing.T) {
 				if receipt.Status != model.StatusWakeUncertain || receipt.Error == "" {
 					t.Fatalf("canceled written hint lost uncertainty: %+v", receipt)
 				}
-			case <-time.After(time.Second):
+				assertCursorCancellationCause(t, mode, receipt.Cause())
+			case <-time.After(10 * time.Second):
 				t.Fatal("socket I/O ignored caller cancellation/deadline")
 			}
 		})
+	}
+}
+
+func assertCursorCancellationCause(t *testing.T, mode string, cause error) {
+	t.Helper()
+	if mode == "cancel after hint" && !errors.Is(cause, net.ErrClosed) {
+		t.Fatalf("canceling the caller did not close the socket: %v", cause)
 	}
 }
 

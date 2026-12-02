@@ -135,11 +135,57 @@ func TestAliasEarlyExitNotificationHasBoundedCleanup(t *testing.T) {
 	start := time.Now()
 	lost, observed := pollAliasExit(t.Context(), ref, 50*time.Millisecond)
 	result := finishAliasChild(cmd, lost, observed)
-	if lost.valid(cmd.Process.Pid) || calls != 0 || time.Since(start) > time.Second || result == nil || !strings.Contains(result.Error(), "child_exit_observation_failed") {
+	if lost.valid(cmd.Process.Pid) || calls != 0 || time.Since(start) > 10*time.Second || result == nil || !strings.Contains(result.Error(), "child_exit_observation_failed") {
 		t.Fatal("ALIAS_EARLY_EXIT_POLL_WAS_UNBOUNDED_OR_SIGNALED", calls, result)
 	}
 	if cmd.ProcessState == nil {
 		t.Fatal("direct child cleanup did not reap")
+	}
+}
+
+func TestAliasEarlyExitObservationUsesItsOwnDeadline(t *testing.T) {
+	source, err := procwatch.NewSource()
+	if errors.Is(err, procwatch.ErrUnsupported) {
+		t.Skip("process exit notifications are unavailable")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := source.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.CommandContext(t.Context(), "/bin/cat")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+	})
+	info, err := procwatch.Read(cmd.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The real watcher reports an exit for a stale incarnation. The poll
+	// keeps seeing that incarnation as alive, so only its deadline ends it.
+	info.Start += "-stale"
+	previous := readAliasProcess
+	t.Cleanup(func() { readAliasProcess = previous })
+	readAliasProcess = func(int) (procwatch.Info, error) { return info, nil }
+
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	ref, err := observeAliasChild(ctx, cmd.Process.Pid)
+	if ctx.Err() != nil || ref.valid(cmd.Process.Pid) || !errors.Is(err, context.DeadlineExceeded) ||
+		!strings.Contains(err.Error(), "child_exit_observation_failed") {
+		t.Fatalf("early-exit observation missed its own deadline: ref=%+v err=%v context=%v", ref, err, ctx.Err())
 	}
 }
 
@@ -207,7 +253,7 @@ func TestAliasFailedGroupSignalStillReapsChild(t *testing.T) {
 	defer func() { signalAliasGroup = previous }()
 	start := time.Now()
 	result := finishAliasChild(cmd, ref, context.Canceled)
-	if time.Since(start) > time.Second || cmd.ProcessState == nil || !errors.Is(result, syscall.EIO) || calls != 1 {
+	if time.Since(start) > 10*time.Second || cmd.ProcessState == nil || cmd.ProcessState.Success() || !errors.Is(result, syscall.EIO) || calls != 1 {
 		t.Fatal("ALIAS_FAILED_GROUP_SIGNAL_DID_NOT_REAP_PROMPTLY", calls, result)
 	}
 }

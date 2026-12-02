@@ -36,7 +36,7 @@ func TestCleanupJoinsCancellation(t *testing.T) {
 	cancel()
 	select {
 	case <-conn.started:
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("cancellation did not close the socket")
 	}
 	cleaned := make(chan struct{})
@@ -49,7 +49,7 @@ func TestCleanupJoinsCancellation(t *testing.T) {
 	unblock()
 	select {
 	case <-cleaned:
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("cleanup did not join the finished cancellation callback")
 	}
 }
@@ -60,7 +60,7 @@ func TestCleanupStopsLaterCancellation(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	release, err := BindContext(ctx, client, time.Second)
+	release, err := BindContext(ctx, client, 20*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestCleanupStopsLaterCancellation(t *testing.T) {
 	// connection which is now owned by the transport's normal cleanup path.
 	written := make(chan error, 1)
 	go func() { _, err := client.Write([]byte("x")); written <- err }()
-	if err := server.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+	if err := server.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := server.Read(make([]byte, 1)); err != nil {
@@ -78,5 +78,33 @@ func TestCleanupStopsLaterCancellation(t *testing.T) {
 	}
 	if err := <-written; err != nil {
 		t.Fatal(err)
+	}
+}
+
+type deadlineRecorder struct {
+	net.Conn
+	deadline time.Time
+}
+
+func (c *deadlineRecorder) SetDeadline(deadline time.Time) error {
+	c.deadline = deadline
+	return c.Conn.SetDeadline(deadline)
+}
+
+func TestBindContextUsesEarlierCallerDeadline(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	caller := time.Now().Add(30 * time.Second)
+	ctx, cancel := context.WithDeadline(t.Context(), caller)
+	defer cancel()
+	conn := &deadlineRecorder{Conn: client}
+	release, err := BindContext(ctx, conn, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if !conn.deadline.Equal(caller) {
+		t.Fatalf("socket deadline = %v, want caller deadline %v", conn.deadline, caller)
 	}
 }

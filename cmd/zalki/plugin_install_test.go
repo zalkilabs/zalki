@@ -494,6 +494,12 @@ func TestPluginInstallPlainTextEscapes(t *testing.T) {
 	}
 }
 
+func TestPluginInstallPlainTextEscapesNonbreakingSpace(t *testing.T) {
+	if got, want := plainText("approved\u00a0action"), `"approved\u00a0action"`; got != want {
+		t.Fatalf("plainText with a nonbreaking space = %q, want %q", got, want)
+	}
+}
+
 // Scope all needs no session at install, and the screen lists none: a session
 // that starts later is in scope at once.
 func TestPluginInstallNeedsNoSessionAndListsNone(t *testing.T) {

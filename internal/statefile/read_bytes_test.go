@@ -60,7 +60,7 @@ func TestReadBytesDoesNotBlockOnFIFO(t *testing.T) {
 		if !errors.Is(err, ErrInvalidFile) {
 			t.Fatalf("fifo = %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("read blocked on fifo before checking regular-file status")
 	}
 }

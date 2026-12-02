@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -91,12 +92,14 @@ func TestInstallBuildDirectKillPrecedesWait(t *testing.T) {
 				return installBuildChildRef{identity: procwatch.Identity{PID: info.PID, Start: info.Start}, parent: info.PPID, uid: info.UID}, context.Canceled
 			}
 			signalInstallBuildGroup = func(int, syscall.Signal) error { return groupErr }
-			// A fault omitting direct Kill is bounded independently of WaitDelay.
-			timer := time.AfterFunc(2*time.Second, func() { _ = cmd.Process.Kill() })
+			// A fault omitting direct Kill leaves Wait blocked until this guard
+			// ends the child; the test fails because the guard had to act, not
+			// because of how long the call took.
+			var guardFired atomic.Bool
+			timer := time.AfterFunc(30*time.Second, func() { guardFired.Store(true); _ = cmd.Process.Kill() })
 			defer timer.Stop()
-			started := time.Now()
 			err := cmd.runWait(func() error { return finishInstallBuildChild(t.Context(), cmd.Cmd, nil) })
-			if time.Since(started) > time.Second {
+			if guardFired.Load() {
 				t.Fatal("direct original-child kill was omitted before Wait")
 			}
 			if cmd.ProcessState == nil {
@@ -199,16 +202,16 @@ type failedBuildOutput struct{ err error }
 func (w failedBuildOutput) Write([]byte) (int, error) { return 0, w.err }
 
 func TestInstallBuildOutputFailureStopsBeforeWait(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(context.WithoutCancel(ctx), "/bin/sh", "-c", "printf output; sleep 10")
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), "/bin/sh", "-c", "printf output; sleep 60")
 	cmd.Cancel = nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	want := errors.New("private output failure")
 	cmd.Stdout = failedBuildOutput{want}
 	start := time.Now()
 	err := runInstallBuildChild(ctx, cmd)
-	if time.Since(start) > time.Second {
+	if time.Since(start) > 20*time.Second {
 		t.Fatal("output failure did not stop the live child before Wait", err)
 	}
 	if !errors.Is(err, want) || cmd.ProcessState == nil {

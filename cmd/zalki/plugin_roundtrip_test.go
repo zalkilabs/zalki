@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -290,11 +292,47 @@ func waitPluginOwnerHost(t *testing.T, cmd *exec.Cmd, done <-chan struct{}) {
 	select {
 	case <-done:
 		if !cmd.ProcessState.Success() {
-			t.Fatal("host did not shut down cleanly", cmd.ProcessState)
+			t.Fatal("host did not shut down cleanly: " + pluginOwnerHostReport(cmd))
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("host/child did not exit")
+		t.Fatal("host/child did not exit: " + pluginOwnerHostLog(cmd))
 	}
+}
+
+// pluginOwnerHostReport says how the host process ended and what its log holds,
+// so that a failed run in CI shows the cause.
+func pluginOwnerHostReport(cmd *exec.Cmd) string {
+	state := cmd.ProcessState
+	how := fmt.Sprintf("%v, exit code %d", state, state.ExitCode())
+	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		how += fmt.Sprintf(", signal %d (%v)", int(status.Signal()), status.Signal())
+	}
+	return how + "; " + pluginOwnerHostLog(cmd)
+}
+
+// maxHostLogShown bounds the log text in a failure message.
+const maxHostLogShown = 4 << 10
+
+// hiddenSecretRun matches a long run of hex digits and dashes: a capability, a
+// key or a hash. An id of a message (36 characters) is shorter and stays.
+var hiddenSecretRun = regexp.MustCompile(`[0-9a-fA-F-]{40,}`)
+
+// pluginOwnerHostLog returns the host's own output, bounded, with long hex runs
+// hidden. The log file is the one that startPluginOwnerHost gave the command.
+func pluginOwnerHostLog(cmd *exec.Cmd) string {
+	file, ok := cmd.Stdout.(*os.File)
+	if !ok {
+		return "host log: not available"
+	}
+	raw, err := os.ReadFile(file.Name())
+	if err != nil {
+		return fmt.Sprintf("host log: not readable (%v)", err)
+	}
+	text := hiddenSecretRun.ReplaceAllString(string(raw), "<hidden>")
+	if len(text) > maxHostLogShown {
+		text = text[:maxHostLogShown] + "...(cut)"
+	}
+	return fmt.Sprintf("host log: %q", text)
 }
 
 func pluginOwnerEventually(t *testing.T, ready func() bool) {

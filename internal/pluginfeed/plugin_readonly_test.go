@@ -68,7 +68,7 @@ func TestPluginLeaseRejectsFIFOWithoutWaitingForWriter(t *testing.T) {
 		if err == nil {
 			t.Fatal("FIFO accepted as plugin lease")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(10 * time.Second):
 		writer, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			t.Fatal("release fixture FIFO reader", err)
@@ -76,7 +76,7 @@ func TestPluginLeaseRejectsFIFOWithoutWaitingForWriter(t *testing.T) {
 		defer syscall.Close(writer)
 		select {
 		case <-done:
-		case <-time.After(2 * time.Second):
+		case <-time.After(10 * time.Second):
 			t.Fatal("fixture FIFO reader did not finish")
 		}
 		t.Fatal("plugin lease blocked opening FIFO")

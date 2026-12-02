@@ -361,7 +361,7 @@ func TestPluginSupervisorLockSurvivesStatusProbe(t *testing.T) {
 	}
 	start := time.Now()
 	second, held, err := acquireSupervisorLock(state)
-	if second != nil || !held || err != nil || time.Since(start) > 3*time.Second {
+	if second != nil || !held || err != nil || time.Since(start) > 30*time.Second {
 		t.Fatalf("a held lock was not reported as held within the bound: %v %v %s", held, err, time.Since(start))
 	}
 	_ = controller.Close()

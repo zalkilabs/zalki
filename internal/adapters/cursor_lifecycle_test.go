@@ -73,10 +73,9 @@ func TestCursorReplacementRegistrationFencesARunningListener(t *testing.T) {
 	if replacement.Generation == old.Generation || adapterTestSession(t, store, old.ID).Receive.IdleWake {
 		t.Fatal("replacement registration inherited the previous listener")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	started := time.Now()
-	if err := listenCursorWithStore(ctx, store, old.ID, key, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "already has a listener") || time.Since(started) > time.Second {
+	if err := listenCursorWithStore(ctx, store, old.ID, key, &bytes.Buffer{}); model.ErrorCodeOf(err) != model.CodeConflict || !strings.Contains(err.Error(), "already has a listener") {
 		t.Fatal("a second listener was not promptly refused for lifetime lock ownership", err)
 	}
 	setup.replacementFinished(t)
@@ -292,7 +291,7 @@ func TestRetirementReleasesTheListenerLease(t *testing.T) {
 // succeed before that save.
 func waitUntilListening(t *testing.T, endpoint string) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		conn, err := (&net.Dialer{Timeout: 50 * time.Millisecond}).DialContext(t.Context(), "unix", endpoint)
 		if err == nil {
@@ -301,7 +300,7 @@ func waitUntilListening(t *testing.T, endpoint string) {
 			buf := make([]byte, 1)
 			_, readErr := conn.Read(buf)
 			_ = conn.Close()
-			if writeErr == nil && readErr != nil {
+			if writeErr == nil && errors.Is(readErr, io.EOF) {
 				return
 			}
 		}

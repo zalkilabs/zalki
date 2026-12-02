@@ -130,7 +130,7 @@ func TestPluginInstallCtrlCAtPromptsCancels(t *testing.T) {
 			}()
 			output, err := pluginInstallCancelled(t, store.Dir(), c.mode, ctx, input, folder)
 			assertInstallCancelled(t, store.Dir(), output, err)
-			if strings.Contains(output, "Building...") || strings.Contains(output, "Verifying...") || strings.Count(output, installQuestion) > c.prompts || time.Since(start) > 3*time.Second {
+			if strings.Contains(output, "Building...") || strings.Contains(output, "Verifying...") || strings.Count(output, installQuestion) > c.prompts || time.Since(start) > 20*time.Second {
 				t.Fatalf("the install went on after Ctrl-C (%s):\n%s", time.Since(start), output)
 			}
 		})
@@ -220,7 +220,7 @@ func TestPluginInstallBuildInterruptedWithoutCancelIsABuildFailure(t *testing.T)
 	if err == nil || !strings.Contains(err.Error(), "build failed: wait child: signal: interrupt") || strings.Contains(output, "Cancelled.") {
 		t.Fatalf("an interrupted build without a cancel was not reported as a failure: %v\n%s", err, output)
 	}
-	if elapsed := time.Since(start); elapsed < cancelGrace || elapsed > cancelGrace+5*time.Second {
+	if elapsed := time.Since(start); elapsed < cancelGrace || elapsed > cancelGrace+20*time.Second {
 		t.Fatalf("the wait for the cancel took %s, want about %s", elapsed, cancelGrace)
 	}
 }

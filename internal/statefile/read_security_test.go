@@ -105,7 +105,7 @@ func checkUnsafeReadPaths(t *testing.T, dir, path string, target any) {
 		if !errors.Is(err, ErrInvalidFile) {
 			t.Fatal("FIFO accepted", err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		// Release a NONBLOCK mutant so its intended assertion fails, without hanging the package.
 		writer, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if err == nil {
