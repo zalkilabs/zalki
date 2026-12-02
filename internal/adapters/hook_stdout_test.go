@@ -25,7 +25,7 @@ func hookStdout(t *testing.T, service bus.Service, kind string, payload map[stri
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	err = service.Hook(t.Context(), kind, bytes.NewReader(input), &out)
+	err = service.Hook(t.Context(), kind, hookReader(kind, input), &out)
 	return out.String(), err
 }
 

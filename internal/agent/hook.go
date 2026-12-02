@@ -63,6 +63,19 @@ type HookAdapter interface {
 	StartupOutput(StartupContext) (any, error)
 }
 
+// ForeignClientAdapter optionally lets an adapter refuse a hook call that does not
+// look like it came from the adapter's own client, for example another program that
+// runs this client's hook settings. It is a claim check, not an identity proof: it
+// only tells "this is not what the client sends". ForeignClient names the checks
+// the call failed, each a short word of a fixed set core logs (see bus); an empty
+// result means the call looks like the client's own. decoded is false when core
+// could not decode the hook input; then the adapter judges only from what it can
+// see without the input, and must not call a call foreign for a field it could not
+// read. Core ends a refused call with success: no output, no lookup, no write.
+type ForeignClientAdapter interface {
+	ForeignClient(event HookInput, decoded bool) []string
+}
+
 // HookPayloadAdapter optionally opts one native event into the bounded streaming
 // selector. Core validates a complete object, discards only the top-level
 // tool_input/tool_response values, and caps wire input at 32 MiB and retained

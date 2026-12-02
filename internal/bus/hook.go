@@ -14,9 +14,28 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
+// errForeignClient ends a hook call the adapter says does not come from its own
+// client. It is not a failure: the hook exits successfully and writes nothing.
+var errForeignClient = errors.New("hook call does not come from this adapter's client")
+
+// foreignClient asks an adapter that can tell whether a call looks like its own
+// client. It returns errForeignClient for a refused call and keeps the failed
+// checks in the trace for the log.
+func foreignClient(adapter agent.Adapter, event agent.HookInput, decoded bool, trace *hookTrace) error {
+	if checker, ok := adapter.(agent.ForeignClientAdapter); ok {
+		if checks := checker.ForeignClient(event, decoded); len(checks) > 0 {
+			trace.foreign = checks
+			return errForeignClient
+		}
+	}
+	return nil
+}
+
 // hookTrace retains safe correlation and the exact failure stage across helpers.
 type hookTrace struct {
 	actor, lifecycle, stage, payloadClass string
+	// foreign holds the failed checks of a refused call (see foreignClient).
+	foreign []string
 }
 
 func (s *Service) Hook(ctx context.Context, kind string, input io.Reader, output io.Writer) (resultErr error) {
@@ -92,6 +111,16 @@ func (s *Service) finishHook(kind string, trace hookTrace, started time.Time, er
 	if errors.Is(err, errStaleHook) {
 		return nil
 	}
+	if errors.Is(err, errForeignClient) {
+		// A refused call is not a failure. SessionStart is logged at Info (once per session);
+		// the other events are Debug, because a foreign client sends many of them.
+		level := slog.LevelDebug
+		if trace.lifecycle == "SessionStart" {
+			level = slog.LevelInfo
+		}
+		s.Store.logEvent(level, "hook.refused", eventData{Agent: kind, HookEvent: trace.lifecycle, Foreign: trace.foreign})
+		return nil
+	}
 	if model.ErrorCodeOf(err) == model.CodeUnsupportedSchema {
 		s.Store.logEvent(slog.LevelWarn, "hook.record_unsupported", eventData{Agent: kind, Actor: trace.actor, HookEvent: trace.lifecycle, Err: err})
 		return nil
@@ -136,20 +165,13 @@ func (s *Service) decodeHook(ctx context.Context, kind string, input io.Reader, 
 	}
 	trace.payloadClass = hookPayloadSizeClass(size)
 	if err != nil {
-		// Type errors can leave valid identity fields decoded; retain correlation
-		// without accepting the malformed event or logging its contents.
-		nativeEvent := probeHookEvent(header, eventKey)
-		if event.Event != "" {
-			nativeEvent = event.Event
-		}
-		trace.lifecycle = descriptor.Hooks[nativeEvent]
-		if trace.lifecycle == "" {
-			trace.lifecycle = "unknown"
-		}
-		if id, identityErr := s.Store.sessionID(kind, event.SessionID); identityErr == nil {
-			trace.actor = id
-		}
-		return event, "", err
+		return decodeFailure(s.Store, kind, adapter, event, probeHookEvent(header, eventKey), err, trace)
+	}
+	// Before anything is mapped, recorded or fenced: a call that does not look like the
+	// adapter's client ends here, for every event.
+	if refused := foreignClient(adapter, event, true, trace); refused != nil {
+		trace.lifecycle = lifecycleOf(descriptor, event.Event)
+		return event, "", refused
 	}
 	trace.stage = "capture"
 	if err := captureHookContract(ctx, adapter, event); err != nil {
@@ -177,6 +199,33 @@ func (s *Service) decodeHook(ctx context.Context, kind string, input io.Reader, 
 	}
 	trace.actor = id
 	return event, id, nil
+}
+
+// decodeFailure keeps the correlation of a hook that could not be decoded. Type errors can leave
+// valid identity fields decoded; they are retained without accepting the malformed event or logging
+// its contents. A call that is not from the adapter's client is refused before its decode error is
+// shown.
+func decodeFailure(store Store, kind string, adapter agent.Adapter, event agent.HookInput, probed string, err error, trace *hookTrace) (agent.HookInput, string, error) {
+	nativeEvent := probed
+	if event.Event != "" {
+		nativeEvent = event.Event
+	}
+	trace.lifecycle = lifecycleOf(adapter.Descriptor(), nativeEvent)
+	if refused := foreignClient(adapter, event, false, trace); refused != nil {
+		return event, "", refused
+	}
+	if id, identityErr := store.sessionID(kind, event.SessionID); identityErr == nil {
+		trace.actor = id
+	}
+	return event, "", err
+}
+
+// lifecycleOf is the common lifecycle word of a native event name, or "unknown".
+func lifecycleOf(d agent.AdapterDescriptor, native string) string {
+	if word := d.Hooks[native]; word != "" {
+		return word
+	}
+	return "unknown"
 }
 
 // hookSetup describes a hook that may register a session. Such a hook is optional

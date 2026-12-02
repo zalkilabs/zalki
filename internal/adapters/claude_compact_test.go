@@ -48,7 +48,7 @@ func claudeStart(t *testing.T, service *bus.Service, target model.Session, sourc
 	t.Helper()
 	raw, _ := json.Marshal(map[string]string{"session_id": target.NativeID, "hook_event_name": "SessionStart", "source": source, "cwd": target.CWD})
 	var out bytes.Buffer
-	if err := service.Hook(t.Context(), "claude", bytes.NewReader(raw), &out); err != nil {
+	if err := service.Hook(t.Context(), "claude", hookReader("claude", raw), &out); err != nil {
 		t.Fatal(err)
 	}
 	match := regexp.MustCompile(`private capability is ([a-f0-9-]+)\.`).FindStringSubmatch(out.String())

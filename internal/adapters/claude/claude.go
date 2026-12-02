@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -26,6 +27,7 @@ import (
 type Adapter struct{ agent.StandardHooks }
 
 var _ agent.HookAdapter = Adapter{}
+var _ agent.ForeignClientAdapter = Adapter{}
 
 // New returns the Claude adapter.
 func New() Adapter { return Adapter{} }
@@ -55,8 +57,43 @@ const (
 	uncertainAcknowledgedText = "The receiver ACKed message %s, but Claude did not confirm the earlier delivery attempt."
 )
 
+// claudeNativeFields are the Claude hook keys core keeps in HookInput.Native: the transcript path, which
+// every Claude Code hook call carries and ForeignClient checks. Nothing is recorded of it.
+var claudeNativeFields = []agent.NativeField{{Key: "transcript_path", Kind: agent.NativeString, Capture: agent.CaptureNone}}
+
+// identityEnv are the variables Claude Code puts in the environment of its hook calls. A real call has
+// at least one of them (the messaging socket is gone at session end, so it cannot be the only one).
+var identityEnv = []string{"CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"}
+
+// ForeignClient says what makes a hook call not look like Claude Code: "env" when none of
+// the identity variables is set, and "transcript_path" when the input has no transcript
+// path. It is a claim check, not an identity proof: a client started inside a Claude shell
+// inherits the variables, so the transcript path decides, and a client that fakes both is
+// stopped later by the session id check in RegisterHook. When the input could not be
+// decoded, only the environment is judged.
+func (Adapter) ForeignClient(event agent.HookInput, decoded bool) []string {
+	var failed []string
+	if !slices.ContainsFunc(identityEnv, func(name string) bool { return os.Getenv(name) != "" }) {
+		failed = append(failed, "env")
+	}
+	if decoded && transcriptPath(event) == "" {
+		failed = append(failed, "transcript_path")
+	}
+	return failed
+}
+
+func transcriptPath(event agent.HookInput) string {
+	var native struct {
+		TranscriptPath string `json:"transcript_path"`
+	}
+	if len(event.Native) == 0 || json.Unmarshal(event.Native, &native) != nil {
+		return ""
+	}
+	return native.TranscriptPath
+}
+
 func (Adapter) Descriptor() agent.AdapterDescriptor {
-	return agent.AdapterDescriptor{Kind: "claude", Label: "Claude", HookEventKey: "hook_event_name", Hooks: agent.StandardEvents(false), ProcessNames: []string{"claude"}, OwnerRole: "client", Executable: "claude", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, Notes: []string{"Check CLAUDE_CONFIG_DIR and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}}
+	return agent.AdapterDescriptor{Kind: "claude", Label: "Claude", HookEventKey: "hook_event_name", Native: claudeNativeFields, Hooks: agent.StandardEvents(false), ProcessNames: []string{"claude"}, OwnerRole: "client", Executable: "claude", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, Notes: []string{"Check CLAUDE_CONFIG_DIR and HOME for the native profile. Use absolute UTF-8 paths without control characters; a leading ~ is not expanded."}}
 }
 
 func (Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
@@ -85,8 +122,15 @@ func (Adapter) LookupName(v model.Session, indexes map[string]map[string]string)
 }
 
 func (Adapter) RegisterHook(event agent.HookInput) (agent.HookRegistration, error) {
-	if value := os.Getenv("CLAUDE_CODE_SESSION_ID"); value != "" && !strings.EqualFold(value, event.SessionID) {
+	value := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	if value != "" && !strings.EqualFold(value, event.SessionID) {
 		return agent.HookRegistration{}, errors.New("hook session/environment identity mismatch")
+	}
+	// A call that carries the messaging socket says it is Claude Code. Its session id variable must
+	// then be there and equal to the input; otherwise another process could register as this client
+	// with a socket it inherited. This is an error to be seen, not a quiet refusal.
+	if value == "" && os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET") != "" {
+		return agent.HookRegistration{}, errors.New("hook session/environment identity missing")
 	}
 	endpoint, err := agent.InspectEndpoint(os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"))
 	registration := agent.HookRegistration{Endpoint: endpoint}

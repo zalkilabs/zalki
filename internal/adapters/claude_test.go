@@ -45,6 +45,13 @@ func listenClaudeSocket(t *testing.T) (*net.UnixListener, *model.Endpoint) {
 	return listener, endpoint
 }
 
+func requireIdentityMissing(t *testing.T, err error) {
+	t.Helper()
+	if !strings.Contains(err.Error(), "identity missing") {
+		t.Fatal("a socket without a session id variable was refused for another reason", err)
+	}
+}
+
 func TestClaudeRegistrationIdentityAndHealth(t *testing.T) {
 	listener, endpoint := listenClaudeSocket(t)
 	adapter := claude.New()
@@ -67,7 +74,7 @@ func TestClaudeRegistrationIdentityAndHealth(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	if err := service.Hook(t.Context(), "claude", bytes.NewReader(input), &output); err != nil {
+	if err := service.Hook(t.Context(), "claude", hookReader("claude", input), &output); err != nil {
 		t.Fatal(err)
 	}
 	current := adapterTestSession(t, store, "claude:"+id)
@@ -75,15 +82,20 @@ func TestClaudeRegistrationIdentityAndHealth(t *testing.T) {
 		t.Fatal("startup did not bind and announce the native Claude session")
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", model.NewUUID())
-	if err := service.Hook(t.Context(), "claude", bytes.NewReader(input), &bytes.Buffer{}); err == nil {
+	if err := service.Hook(t.Context(), "claude", hookReader("claude", input), &bytes.Buffer{}); err == nil {
 		t.Fatal("accepted a hook for another native session")
 	}
 	if after := adapterTestSession(t, store, current.ID); after.Generation != current.Generation {
 		t.Fatal("rejected startup replaced the receiving registration")
 	}
+	// A call that carries the messaging socket must also carry the session id variable: without it
+	// another process could register as this client with a socket it inherited. (Until this rule an
+	// absent variable was accepted.)
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	if _, err := adapter.RegisterHook(agent.HookInput{SessionID: id}); err != nil {
-		t.Fatal("an absent environment identity must allow the hook identity", err)
+	if _, err := adapter.RegisterHook(agent.HookInput{SessionID: id}); err == nil {
+		t.Fatal("a socket without a session id variable was accepted")
+	} else {
+		requireIdentityMissing(t, err)
 	}
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)

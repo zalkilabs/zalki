@@ -1,7 +1,6 @@
 package adapters_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -56,7 +55,7 @@ func sessionEndInput(target model.Session) []byte {
 }
 
 func endFixtureSession(ctx context.Context, service *bus.Service, target model.Session) error {
-	return service.Hook(ctx, target.Kind, bytes.NewReader(sessionEndInput(target)), io.Discard)
+	return service.Hook(ctx, target.Kind, hookReader(target.Kind, sessionEndInput(target)), io.Discard)
 }
 
 func assertCodexEndReady(t *testing.T, store bus.Store, target model.Session) {
