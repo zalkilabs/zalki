@@ -287,3 +287,18 @@ func summarize(checks []doctorCheck) doctorSummary {
 	}
 	return s
 }
+
+// wakeLimitCheck shows the limits on how often a message may wake an idle chat.
+// They are settings, not findings, so the line is always fine.
+func wakeLimitCheck(perPair, perReceiver int) doctorCheck {
+	limit := func(n int, scope string) string {
+		if n == 0 {
+			return "no limit " + scope
+		}
+		return fmt.Sprintf("%d per hour %s", n, scope)
+	}
+	if perPair == 0 && perReceiver == 0 {
+		return doctorCheck{Name: "Wake limits: off", Status: checkOK}
+	}
+	return doctorCheck{Name: "Wake limits: " + limit(perPair, "from one sender") + ", " + limit(perReceiver, "from all senders"), Status: checkOK}
+}

@@ -118,6 +118,10 @@ type configShowOutput struct {
 			BusyStaleAfter       config.Value[string] `json:"busy_stale_after"`
 			InactiveWarningAfter config.Value[string] `json:"inactive_warning_after"`
 		} `json:"sessions"`
+		Wakes struct {
+			PerPairPerHour     config.Value[int] `json:"per_pair_per_hour"`
+			PerReceiverPerHour config.Value[int] `json:"per_receiver_per_hour"`
+		} `json:"wakes"`
 	} `json:"settings"`
 }
 
@@ -135,6 +139,8 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Settings.List.HideIdleAfter = durationValue(snapshot.Settings.HideIdleAfter)
 	output.Settings.Sessions.BusyStaleAfter = durationValue(snapshot.Settings.BusyStaleAfter)
 	output.Settings.Sessions.InactiveWarningAfter = durationValue(snapshot.Settings.InactiveWarningAfter)
+	output.Settings.Wakes.PerPairPerHour = snapshot.Settings.WakesPerPair
+	output.Settings.Wakes.PerReceiverPerHour = snapshot.Settings.WakesPerReceiver
 	return output
 }
 

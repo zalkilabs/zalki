@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -358,6 +359,9 @@ func (q inboxReader) emitPendingContext(pending []model.Message, out *strings.Bu
 			continue
 		}
 		body := model.Envelope(msg) + "\n\n"
+		if held := heldClause(msg, time.Now()); held != "" {
+			body = held + "\n" + body
+		}
 		if i >= hookContextMessages || out.Len()+len(body) > hookContextBytes {
 			break
 		}

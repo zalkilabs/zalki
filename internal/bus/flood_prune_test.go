@@ -132,3 +132,40 @@ func TestPruneFloodLeavesUnrelatedFilesAndSymlinks(t *testing.T) {
 		t.Fatal("prune followed a symlink", err)
 	}
 }
+
+func TestPruneDeletesOrphanWakeRecords(t *testing.T) {
+	store := wakeStore(t, 5, 5)
+	sender, _ := register(t, store, "codex")
+	live, _ := register(t, store, "cursor")
+	orphan, _ := register(t, store, "cursor")
+	paths := map[string]string{}
+	for _, target := range []model.Session{live, orphan} {
+		spendWake(store, model.Message{ID: newID(), From: sender.ID, To: target.ID}, time.Now())
+		path, err := wakePath(store, target.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths[target.ID] = path
+	}
+	if err := os.Remove(store.sessionPathMust(t, orphan.ID)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"wakes/" + filepath.Base(paths[orphan.ID])}
+	preview, err := store.Prune(true, nil)
+	if err != nil || !slices.Equal(preview.DeletedFlood, want) {
+		t.Fatalf("dry-run: %+v %v", preview, err)
+	}
+	if _, err := os.Stat(paths[orphan.ID]); err != nil {
+		t.Fatal("dry-run removed a wake record", err)
+	}
+	applied, err := store.Prune(false, nil)
+	if err != nil || !slices.Equal(applied.DeletedFlood, want) {
+		t.Fatalf("applied: %+v %v", applied, err)
+	}
+	if _, err := os.Stat(paths[orphan.ID]); !os.IsNotExist(err) {
+		t.Fatalf("the wake record of a removed session is still there: %v", err)
+	}
+	if _, err := os.Stat(paths[live.ID]); err != nil {
+		t.Fatalf("the wake record of a live session was removed: %v", err)
+	}
+}

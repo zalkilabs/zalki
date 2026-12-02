@@ -184,6 +184,7 @@ func (opts *commandOptions) service() (*bus.Service, error) {
 			InactiveWarningAfter: opts.snapshot.Settings.InactiveWarningAfter.Value,
 			HideIdleAfter:        opts.snapshot.Settings.HideIdleAfter.Value,
 		}),
+		bus.WithWakeLimits(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value),
 		bus.WithConfigFile(opts.snapshot.Paths.ConfigFile.Value),
 		bus.WithPluginDelivery(pluginfeed.CheckPluginDelivery))
 	if err != nil {

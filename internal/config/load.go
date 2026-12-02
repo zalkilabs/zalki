@@ -61,6 +61,13 @@ func fileValues(file fileSettings) map[string]string {
 	if file.Messages.MaxBodyBytes != nil {
 		values["messages.max_body_bytes"] = strconv.Itoa(*file.Messages.MaxBodyBytes)
 	}
+	for key, value := range map[string]*int{
+		"wakes.per_pair_per_hour": file.Wakes.PerPairPerHour, "wakes.per_receiver_per_hour": file.Wakes.PerReceiverPerHour,
+	} {
+		if value != nil {
+			values[key] = strconv.Itoa(*value)
+		}
+	}
 	for key, value := range map[string]*string{
 		"logging.level": file.Logging.Level, "logging.file": file.Logging.File,
 		"prune.retired_older_than":        file.Prune.RetiredOlderThan,
@@ -129,6 +136,14 @@ func resolveSettings(input Inputs, paths Paths, content fileContent, file map[st
 		return result, err
 	}
 	result.HideIdleAfter, err = sessionLimit(content, file, "list.hide_idle_after", "72h")
+	if err != nil {
+		return result, err
+	}
+	result.WakesPerPair, err = wakeLimit(content, file, "wakes.per_pair_per_hour", defaultWakesPerPair)
+	if err != nil {
+		return result, err
+	}
+	result.WakesPerReceiver, err = wakeLimit(content, file, "wakes.per_receiver_per_hour", defaultWakesPerReceiver)
 	return result, err
 }
 
@@ -140,6 +155,23 @@ func sessionLimit(content fileContent, file map[string]string, key, fallback str
 		return Value[time.Duration]{}, settingError(content, key, raw, "invalid time", "Use a nonnegative Go duration such as 30m or 4h; 0 turns it off")
 	}
 	return Value[time.Duration]{Value: duration, Source: raw.Source, Origin: raw.Origin}, nil
+}
+
+// Wake limits: the defaults and the most a setting may ask for. Zero turns a limit off.
+// The limit per sender is on by default; the limit for all senders together is off by default.
+const (
+	defaultWakesPerPair     = 20
+	defaultWakesPerReceiver = 0
+	maxWakesPerHour         = 1000
+)
+
+func wakeLimit(content fileContent, file map[string]string, key string, fallback int) (Value[int], error) {
+	raw := fileValue(content, file, key, strconv.Itoa(fallback))
+	limit, err := strconv.Atoi(raw.Value)
+	if err != nil || limit < 0 || limit > maxWakesPerHour {
+		return Value[int]{}, settingError(content, key, raw, "wake limit is out of range", "Set "+key+" to an integer from 0 through "+strconv.Itoa(maxWakesPerHour)+"; 0 turns the limit off")
+	}
+	return Value[int]{Value: limit, Source: raw.Source, Origin: raw.Origin}, nil
 }
 
 func resolveLogFile(input Inputs, paths Paths, content fileContent, file map[string]string) (Value[string], bool, error) {

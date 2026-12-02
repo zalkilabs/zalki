@@ -107,6 +107,18 @@ const defaultConfigShow = `{
         "source": "default",
         "origin": "default sessions.inactive_warning_after"
       }
+    },
+    "wakes": {
+      "per_pair_per_hour": {
+        "value": 20,
+        "source": "default",
+        "origin": "default wakes.per_pair_per_hour"
+      },
+      "per_receiver_per_hour": {
+        "value": 0,
+        "source": "default",
+        "origin": "default wakes.per_receiver_per_hour"
+      }
     }
   }
 }

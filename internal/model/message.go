@@ -15,6 +15,9 @@ type Message struct {
 	// Wake records the target's idle wake state for a pending result.
 	// It is never serialized.
 	Wake WakeState `json:"-"`
+	// WakeNote tells the sender that this message was over a wake limit. It is
+	// never persisted.
+	WakeNote string `json:"-"`
 	// BodyPreview is opt-in sent history metadata, never journal content.
 	BodyPreview string `json:"-"`
 	Schema      int    `json:"schema"`
