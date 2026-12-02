@@ -91,21 +91,28 @@ func runPluginOwner(cmd *cobra.Command, opts *commandOptions, action string, arg
 		if err := removePluginOwner(cmd, feed, name); err != nil {
 			return err
 		}
-		if target := newLoginItemTarget(opts, service.Store.Dir()); target != nil {
-			if line := target.idleLine(cmd.Context(), service.Store); line != "" {
-				return sayLine(cmd, line)
-			}
-		}
-		return nil
+		return retireLoginItem(cmd, opts, service.Store)
 	case "configure":
 		return configurePluginOwner(cmd, feed, name, scope)
 	case "enable":
 		return enablePluginOwner(cmd, feed, service.Store.Dir(), args[0], name, newLoginItemTarget(opts, service.Store.Dir()))
 	case "disable":
-		return pluginDone(cmd, feed.EnablePluginFeed(false), "Disabled %s.", name)
+		if err := pluginDone(cmd, feed.EnablePluginFeed(false), "Disabled %s.", name); err != nil {
+			return err
+		}
+		return retireLoginItem(cmd, opts, service.Store)
 	default:
 		return printPluginStatus(cmd, service.Store, args[0], newLoginItemTarget(opts, service.Store.Dir()))
 	}
+}
+
+// retireLoginItem removes the login item after a plugin was removed or disabled,
+// when that is the default installation's item and no enabled plugin is left.
+func retireLoginItem(cmd *cobra.Command, opts *commandOptions, store bus.Store) error {
+	if target := newLoginItemTarget(opts, store.Dir()); target != nil {
+		return target.retire(cmd, store)
+	}
+	return nil
 }
 
 func removePluginOwner(cmd *cobra.Command, feed pluginfeed.PluginFeed, name string) error {

@@ -14,35 +14,34 @@ import (
 	"github.com/zalkilabs/zalki/internal/install"
 )
 
-// installedPlugins counts owner records. A record that cannot be read counts
-// as installed and enabled, so no line or question rests on a guess.
-func installedPlugins(store bus.Store) (total, enabled int, err error) {
+// enabledPlugins counts the enabled plugins. A record that cannot be read counts
+// as enabled, so no line or question rests on a guess.
+func enabledPlugins(store bus.Store) (enabled int, err error) {
 	dir := filepath.Join(store.Dir(), "plugins")
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return 0, 0, nil
+		return 0, nil
 	}
 	if err != nil {
-		return 0, 0, pluginsFolderProblem(dir, err)
+		return 0, pluginsFolderProblem(dir, err)
 	}
 	for _, entry := range entries {
 		match := pluginRecordName.FindStringSubmatch(entry.Name())
 		if match == nil {
 			continue
 		}
-		total++
 		status, err := pluginStatusForDisplay(store, match[1])
 		if err != nil || !entry.Type().IsRegular() || status.Enabled {
 			enabled++
 		}
 	}
-	return total, enabled, nil
+	return enabled, nil
 }
 
 // rootSetup is the login-item part of `zalki install`: the same rows
 // as a plugin install without the build, and at most one question.
 func (t *loginItemTarget) rootSetup(cmd *cobra.Command, store bus.Store) error {
-	if _, enabled, err := installedPlugins(store); err != nil || enabled == 0 {
+	if enabled, err := enabledPlugins(store); err != nil || enabled == 0 {
 		return err
 	}
 	ctx := cmd.Context()
@@ -179,16 +178,27 @@ func (t *loginItemTarget) kickstart(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// idleLine is the idle line after the last plugin was removed while the
-// owned item stays.
-func (t *loginItemTarget) idleLine(ctx context.Context, store bus.Store) string {
-	if total, _, err := installedPlugins(store); err != nil || total != 0 {
-		return ""
+// retire removes the zalki login item when no plugin needs it any more:
+// after the last plugin was removed or the last enabled plugin was disabled. An
+// item that is not ours, or whose state is unclear, is left alone (uninstallNote
+// decides). Enabling a plugin again sets the item up again, with its question.
+func (t *loginItemTarget) retire(cmd *cobra.Command, store bus.Store) error {
+	if enabled, err := enabledPlugins(store); err != nil || enabled != 0 {
+		return err
 	}
-	if t.inspect(ctx).seen.launcher == "" {
-		return ""
+	note, err := t.uninstallNote(cmd.Context(), true)
+	if err != nil {
+		if note != "" {
+			if sayErr := sayLine(cmd, note); sayErr != nil {
+				return sayErr
+			}
+		}
+		return fmt.Errorf("the zalki login item was not removed: %s. Remove it with zalki uninstall", trimSentence(err))
 	}
-	return loginItemIdleLine
+	if note == "" {
+		return nil
+	}
+	return sayLine(cmd, note)
 }
 
 func sayLine(cmd *cobra.Command, line string) error {
