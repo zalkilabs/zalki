@@ -40,7 +40,7 @@ func capabilityCLIOK(t *testing.T, binary, state string, args ...string) {
 
 func readCapabilityOwnerStatus(t *testing.T, binary, state string) capabilityOwnerStatus {
 	t.Helper()
-	raw, err := pluginOwnerCLI(t, binary, state, "status", "external")
+	raw, err := pluginOwnerCLI(t, binary, state, "status", "external", "--json")
 	var status capabilityOwnerStatus
 	if err != nil || json.Unmarshal(raw, &status) != nil {
 		t.Fatal("capability status failed", string(raw), err)
@@ -177,7 +177,7 @@ func TestPluginAccessOwnerCLIRejectsMalformedAndOverLimit(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if output, err := pluginOwnerCLI(t, binary, store.Dir(), "status", "external"); err == nil {
+	if output, err := pluginOwnerCLI(t, binary, store.Dir(), "status", "external", "--json"); err == nil {
 		t.Fatal("CLI accepted an unknown access field", string(output))
 	}
 }

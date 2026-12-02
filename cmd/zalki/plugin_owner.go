@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -14,6 +16,7 @@ import (
 func newPluginOwnerCommand(opts *commandOptions, action string) *cobra.Command {
 	var scope string
 	var executable string
+	var asJSON bool
 	cmd := &cobra.Command{
 		Long: pluginTrustNotice,
 		Use:  action + " NAME", Short: "Manage a local plugin's grants and enabled state", Args: func(cmd *cobra.Command, args []string) error {
@@ -26,8 +29,12 @@ func newPluginOwnerCommand(opts *commandOptions, action string) *cobra.Command {
 			return cobra.ExactArgs(1)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPluginOwner(cmd, opts, action, args, scope, executable)
+			return pluginFailure(runPluginOwner(cmd, opts, action, args, scope, executable, asJSON), args[0])
 		},
+	}
+	if action == "status" {
+		cmd.Short = "Show a plugin's state, access and run status"
+		cmd.Flags().BoolVar(&asJSON, "json", false, jsonFlagHelp)
 	}
 	if action == "configure" {
 		cmd.Flags().StringVar(&scope, "scope", "", "all: standard access (status, receive) applies to every live session; none: to no session")
@@ -47,34 +54,33 @@ func pluginDone(cmd *cobra.Command, err error, format string, args ...any) error
 	return err
 }
 
-func printPluginStatus(cmd *cobra.Command, store bus.Store, name string, target *loginItemTarget) error {
+// printPluginStatus prints the status of one plugin: in words, or with --json as
+// the JSON object. A plugin that is not installed exits 1 in both modes; with
+// --json the object is still printed first.
+func printPluginStatus(cmd *cobra.Command, store bus.Store, name string, asJSON bool, target *loginItemTarget) error {
 	status, err := pluginfeed.NewPluginFeed(store, name).PluginStatus()
 	if err != nil {
 		return err
 	}
-	run, _, _ := readRunView(store.Dir(), name, status, time.Now())
-	background, _ := backgroundView(cmd.Context(), target)
-	value := struct {
-		pluginfeed.PluginFeedStatus
-		PinMatches *bool                `json:"pin_matches,omitempty"`
-		PinError   string               `json:"pin_error,omitempty"`
-		Run        pluginRunView        `json:"run"`
-		Background pluginBackgroundView `json:"background"`
-	}{PluginFeedStatus: status, Run: run, Background: background}
-	if status.Launch != nil {
-		err := status.Launch.Verify()
-		ok := err == nil
-		value.PinMatches = &ok
-		if err != nil {
-			value.PinError = err.Error()
+	value := pluginStatusFor(cmd, store.Dir(), name, status, target)
+	if asJSON {
+		if err := json.NewEncoder(cmd.OutOrStdout()).Encode(value); err != nil {
+			return err
 		}
+		if status.ID == "" {
+			return errReported
+		}
+		return nil
 	}
-	return json.NewEncoder(cmd.OutOrStdout()).Encode(value)
+	if status.ID == "" {
+		return pluginFailure(fmt.Errorf("plugin %s is not installed", strconv.QuoteToASCII(name)), name)
+	}
+	return writePluginStatusWords(cmd.OutOrStdout(), value)
 }
 
-func runPluginOwner(cmd *cobra.Command, opts *commandOptions, action string, args []string, scope, executable string) error {
+func runPluginOwner(cmd *cobra.Command, opts *commandOptions, action string, args []string, scope, executable string, asJSON bool) error {
 	if action == "configure" && scope == "all" && !pluginAccessTerminal(cmd.InOrStdin()) {
-		return errors.New("change plugin scope in your own terminal: zalki plugins configure NAME --scope all")
+		return failure("access can only be changed in your own terminal.", "run zalki plugins configure "+plainText(args[0])+" --scope all there.", nil)
 	}
 	service, err := opts.service()
 	if err != nil {
@@ -84,9 +90,9 @@ func runPluginOwner(cmd *cobra.Command, opts *commandOptions, action string, arg
 	switch action {
 	case "add":
 		if executable == "" {
-			return errors.New("plugins add requires --exec ABSOLUTE_PATH; or use zalki plugins install FOLDER")
+			return failure("plugins add needs --exec with an absolute path.", "zalki plugins add NAME --exec /path/to/program, or zalki plugins install FOLDER.", nil)
 		}
-		return pluginDone(cmd, feed.AddExternalPlugin(executable, args[1:]), "Added %s (disabled).", name)
+		return pluginDone(cmd, feed.AddExternalPlugin(executable, args[1:]), "Done: added %s. It is disabled and has no access yet.\nNext: zalki plugins grant %s --status --receive, then zalki plugins enable %s.", name, name, name)
 	case "remove":
 		if err := removePluginOwner(cmd, feed, name); err != nil {
 			return err
@@ -97,12 +103,13 @@ func runPluginOwner(cmd *cobra.Command, opts *commandOptions, action string, arg
 	case "enable":
 		return enablePluginOwner(cmd, feed, service.Store.Dir(), args[0], name, newLoginItemTarget(opts, service.Store.Dir()))
 	case "disable":
-		if err := pluginDone(cmd, feed.EnablePluginFeed(false), "Disabled %s.", name); err != nil {
+		if err := disablePluginOwner(cmd, feed, name); err != nil {
 			return err
 		}
+		// Also when the plugin was already disabled: the login item may be left over.
 		return retireLoginItem(cmd, opts, service.Store)
 	default:
-		return printPluginStatus(cmd, service.Store, args[0], newLoginItemTarget(opts, service.Store.Dir()))
+		return printPluginStatus(cmd, service.Store, args[0], asJSON, newLoginItemTarget(opts, service.Store.Dir()))
 	}
 }
 
@@ -121,10 +128,22 @@ func removePluginOwner(cmd *cobra.Command, feed pluginfeed.PluginFeed, name stri
 		return err
 	}
 	err = feed.RemovePlugin()
-	if before.Enabled {
-		return pluginDone(cmd, err, "Disabled and removed %s.", name)
+	if before.ID == "" && (err == nil || errors.Is(err, os.ErrNotExist)) {
+		// Leftover files of a failed install are still cleaned up above.
+		return pluginDone(cmd, nil, "Nothing to remove: %s is not installed.", name)
 	}
-	return pluginDone(cmd, err, "Removed %s.", name)
+	if before.Enabled {
+		return pluginDone(cmd, err, "Done: disabled and removed %s.", name)
+	}
+	return pluginDone(cmd, err, "Done: removed %s.", name)
+}
+
+// disablePluginOwner disables the plugin, or says that it already is.
+func disablePluginOwner(cmd *cobra.Command, feed pluginfeed.PluginFeed, name string) error {
+	if before, err := feed.PluginStatus(); err == nil && before.ID != "" && !before.Enabled {
+		return pluginDone(cmd, nil, "%s is already disabled.", name)
+	}
+	return pluginDone(cmd, feed.EnablePluginFeed(false), "Done: disabled %s.", name)
 }
 
 func configurePluginOwner(cmd *cobra.Command, feed pluginfeed.PluginFeed, name, scope string) error {
@@ -136,13 +155,14 @@ func configurePluginOwner(cmd *cobra.Command, feed pluginfeed.PluginFeed, name, 
 	if before.Enabled {
 		return pluginAccessRecorded(cmd, err, name)
 	}
-	return pluginDone(cmd, err, "Configured %s: scope %s.", name, plainText(scope))
+	return pluginDone(cmd, err, "Done: %s now has scope %s.", name, plainText(scope))
 }
 
 // Owner lines of a direct enable.
 const (
-	enabledLine             = "Enabled %s."
-	enabledResetUnconfirmed = "Enabled %s. Clearing its crash limit could not be confirmed. Run: zalki plugins restart %s"
+	enabledLine             = "Done: enabled %s."
+	alreadyEnabledLine      = "%s is already enabled."
+	enabledResetUnconfirmed = "enabled %s, but clearing its crash limit could not be confirmed."
 )
 
 // enablePluginOwner enables the plugin. A confirmed disabled->enabled change
@@ -160,7 +180,7 @@ func enablePluginOwner(cmd *cobra.Command, feed pluginfeed.PluginFeed, state, ra
 		return err
 	}
 	if before.Enabled {
-		return pluginDone(cmd, nil, enabledLine, name)
+		return pluginDone(cmd, nil, alreadyEnabledLine, name)
 	}
 	after, err := feed.PluginStatus()
 	if err == nil && (!after.Enabled || after.ID == "" || after.ID != before.ID) {
@@ -170,7 +190,7 @@ func enablePluginOwner(cmd *cobra.Command, feed pluginfeed.PluginFeed, state, ra
 		err = requestRestart(state, raw, after, time.Now())
 	}
 	if err != nil {
-		return fmt.Errorf(enabledResetUnconfirmed, name, name)
+		return failure(fmt.Sprintf(enabledResetUnconfirmed, name), "zalki plugins restart "+name+".", err)
 	}
 	// A confirmed change: an idle supervisor has exited, so wake it.
 	// Without a login item (a custom state) the line stays as it was.

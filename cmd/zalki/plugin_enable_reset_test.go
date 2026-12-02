@@ -54,7 +54,7 @@ func TestPluginEnableResetsCrashLimit(t *testing.T) {
 	if err := saveRunState(state, "demo", crashed); err != nil {
 		t.Fatal(err)
 	}
-	if raw, err := pluginOwnerLocal(t, state, "enable", "demo"); err != nil || strings.TrimSpace(string(raw)) != "Enabled demo." {
+	if raw, err := pluginOwnerLocal(t, state, "enable", "demo"); err != nil || strings.TrimSpace(string(raw)) != "Done: enabled demo." {
 		t.Fatalf("enable: %q %v", raw, err)
 	}
 	request, ok := restartPending(t, state)
@@ -105,7 +105,7 @@ func checkEnablePartial(t *testing.T, state string) {
 	if err == nil {
 		t.Fatalf("a failed request write was reported as success: %q", raw)
 	}
-	if err.Error() != "Enabled demo. Clearing its crash limit could not be confirmed. Run: zalki plugins restart demo" {
+	if errorLines(err) != "Failed: enabled demo, but clearing its crash limit could not be confirmed.\nNext: zalki plugins restart demo." {
 		t.Fatalf("the partial enable line is not the reviewed text: %v", err)
 	}
 	status, statusErr := pluginfeed.NewPluginFeed(bus.StoreAt(state), "demo").PluginStatus()
@@ -135,7 +135,7 @@ func checkEnableLatePublication(t *testing.T, state string) {
 	if _, published := restartPending(t, state); !published {
 		t.Fatal("the late-publication fixture did not publish the request")
 	}
-	if err == nil || err.Error() != "Enabled demo. Clearing its crash limit could not be confirmed. Run: zalki plugins restart demo" {
+	if err == nil || errorLines(err) != "Failed: enabled demo, but clearing its crash limit could not be confirmed.\nNext: zalki plugins restart demo." {
 		t.Fatalf("a published request with a late error was reported wrongly: %v", err)
 	}
 }

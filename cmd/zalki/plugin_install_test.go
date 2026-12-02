@@ -96,7 +96,7 @@ type installStatus struct {
 
 func readInstallStatus(t *testing.T, state, name string) installStatus {
 	t.Helper()
-	raw, err := pluginOwnerLocal(t, state, "status", name)
+	raw, err := pluginOwnerLocal(t, state, "status", name, "--json")
 	var status installStatus
 	if err != nil || json.Unmarshal(raw, &status) != nil {
 		t.Fatal("status failed", string(raw), err)

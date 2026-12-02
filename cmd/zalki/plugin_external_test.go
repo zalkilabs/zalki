@@ -44,7 +44,7 @@ type externalOwnerStatus struct {
 
 func readExternalOwnerStatus(t *testing.T, state string) externalOwnerStatus {
 	t.Helper()
-	raw, err := pluginOwnerLocal(t, state, "status", "external")
+	raw, err := pluginOwnerLocal(t, state, "status", "external", "--json")
 	var status externalOwnerStatus
 	if err != nil || json.Unmarshal(raw, &status) != nil {
 		t.Fatal("external status failed", string(raw), err)

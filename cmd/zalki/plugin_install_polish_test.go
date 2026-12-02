@@ -53,15 +53,15 @@ func TestPluginOwnerCommandsSayWhatTheyDid(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"add", "fake-notifier", "--exec", feedFixture(t)}, "Added fake-notifier (disabled).\n"},
-		{[]string{"configure", "fake-notifier", "--scope", "all"}, "Configured fake-notifier: scope all.\n"},
-		{[]string{"grant", "fake-notifier", "--status"}, "Recorded access for fake-notifier.\n"},
-		{[]string{"enable", "fake-notifier"}, "Enabled fake-notifier.\n"},
-		{[]string{"disable", "fake-notifier"}, "Disabled fake-notifier.\n"},
-		{[]string{"remove", "fake-notifier"}, "Removed fake-notifier.\n"},
-		{[]string{"add", "external", "--exec", exe}, "Added external (disabled).\n"},
-		{[]string{"grant", "external", "--status", "--receive"}, "Recorded access for external.\n"},
-		{[]string{"revoke", "external"}, "Revoked all access of external; it is disabled.\n"},
+		{[]string{"add", "fake-notifier", "--exec", feedFixture(t)}, "Done: added fake-notifier. It is disabled and has no access yet.\nNext: zalki plugins grant fake-notifier --status --receive, then zalki plugins enable fake-notifier.\n"},
+		{[]string{"configure", "fake-notifier", "--scope", "all"}, "Done: fake-notifier now has scope all.\n"},
+		{[]string{"grant", "fake-notifier", "--status"}, "Done: recorded the access of fake-notifier.\n"},
+		{[]string{"enable", "fake-notifier"}, "Done: enabled fake-notifier.\n"},
+		{[]string{"disable", "fake-notifier"}, "Done: disabled fake-notifier.\n"},
+		{[]string{"remove", "fake-notifier"}, "Done: removed fake-notifier.\n"},
+		{[]string{"add", "external", "--exec", exe}, "Done: added external. It is disabled and has no access yet.\nNext: zalki plugins grant external --status --receive, then zalki plugins enable external.\n"},
+		{[]string{"grant", "external", "--status", "--receive"}, "Done: recorded the access of external.\n"},
+		{[]string{"revoke", "external"}, "Done: removed all access of external. It is disabled now.\n"},
 	} {
 		raw, err := pluginOwnerLocal(t, store.Dir(), step.args...)
 		if err != nil || string(raw) != step.want {

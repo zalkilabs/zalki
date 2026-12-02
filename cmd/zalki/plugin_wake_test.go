@@ -41,7 +41,7 @@ func TestPluginEnableWakesSupervisor(t *testing.T) {
 			if !slices.Equal(fake.changes, tc.changes) {
 				t.Fatalf("an enable did not wake the supervisor as allowed: %v, want %v", fake.changes, tc.changes)
 			}
-			if err != nil || out != "Enabled demo.\n"+tc.line+"\n" {
+			if err != nil || out != "Done: enabled demo.\n"+tc.line+"\n" {
 				t.Fatalf("an enable did not say what happens next: %q %v", out, err)
 			}
 			if strings.Contains(out, "plugins run demo") && tc.changes != nil {

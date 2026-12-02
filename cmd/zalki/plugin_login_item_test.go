@@ -599,8 +599,8 @@ func TestPluginLoginItemRestartKickstart(t *testing.T) {
 		want   string
 		change []string
 	}{
-		{"restart, owned job", reportOwned(b2), "Restart requested for demo.\n", []string{"upgrade"}},
-		{"restart, foreign job", install.Report{ManagedState: "foreign", ServiceState: "loaded", LoadedIdentity: "mismatch"}, "Run zalki plugins supervise --state ", nil},
+		{"restart, owned job", reportOwned(b2), "Done: asked the supervisor to start demo again.\n", []string{"upgrade"}},
+		{"restart, foreign job", install.Report{ManagedState: "foreign", ServiceState: "loaded", LoadedIdentity: "mismatch"}, "Next: start the supervisor: zalki plugins supervise --state ", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, target, _, fake, _ := rootFixture(t, tc.report)
@@ -701,8 +701,8 @@ func retiredFixture(t *testing.T, report install.Report) (string, *fakeLoginItem
 // enabled plugin is disabled; it stays while an enabled plugin needs it.
 func TestPluginLoginItemIsRemovedWhenNoPluginNeedsIt(t *testing.T) {
 	for _, tc := range []struct{ name, command, line string }{
-		{"last plugin removed", "remove", "Disabled and removed demo.\n"},
-		{"last enabled plugin disabled", "disable", "Disabled demo.\n"},
+		{"last plugin removed", "remove", "Done: disabled and removed demo.\n"},
+		{"last enabled plugin disabled", "disable", "Done: disabled demo.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, fake := retiredFixture(t, reportOwned(""))
@@ -712,6 +712,29 @@ func TestPluginLoginItemIsRemovedWhenNoPluginNeedsIt(t *testing.T) {
 				t.Fatalf("output %q, error %v, changes %v", output, err, fake.changes[before:])
 			}
 		})
+	}
+}
+
+// A plugin that is already disabled still has its leftover login item removed.
+func TestPluginLoginItemIsRemovedAlsoWhenThePluginWasAlreadyDisabled(t *testing.T) {
+	home, fake := retiredFixture(t, reportOwned(""))
+	if output, err := runDefault(t, home, installNoTerminal, "", "plugins", "disable", "demo"); err != nil || !strings.HasPrefix(output, "Done: disabled demo.\n") {
+		t.Fatalf("first disable: %q %v", output, err)
+	}
+	before := len(fake.changes)
+	output, err := runDefault(t, home, installNoTerminal, "", "plugins", "disable", "demo")
+	if err != nil || output != "demo is already disabled.\n"+loginItemRemovedNote+"\n" || !slices.Equal(fake.changes[before:], []string{"uninstall"}) {
+		t.Fatalf("output %q, error %v, changes %v", output, err, fake.changes[before:])
+	}
+}
+
+// When the disable itself fails, the command fails, and the login item is not touched.
+func TestPluginLoginItemIsNotRemovedWhenTheDisableFails(t *testing.T) {
+	home, fake := retiredFixture(t, reportOwned(""))
+	before := len(fake.changes)
+	output, err := runDefault(t, home, installNoTerminal, "", "plugins", "disable", "nosuch")
+	if err == nil || len(fake.changes) != before {
+		t.Fatalf("output %q, error %v, changes %v", output, err, fake.changes[before:])
 	}
 }
 
@@ -747,7 +770,7 @@ func TestPluginLoginItemRemovalFailureIsReported(t *testing.T) {
 	home, fake := retiredFixture(t, reportOwned(""))
 	fake.failWith = errors.New("launchctl refused")
 	output, err := runDefault(t, home, installNoTerminal, "", "plugins", "remove", "demo")
-	if err == nil || !strings.Contains(err.Error(), "the zalki login item was not removed: launchctl refused. Remove it with zalki uninstall") || !strings.Contains(output, "Disabled and removed demo.") {
+	if err == nil || !strings.Contains(err.Error(), "the zalki login item was not removed: launchctl refused. Remove it with zalki uninstall") || !strings.Contains(output, "Done: disabled and removed demo.") {
 		t.Fatalf("output %q, error %v", output, err)
 	}
 }

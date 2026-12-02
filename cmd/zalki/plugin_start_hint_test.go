@@ -27,7 +27,7 @@ func TestPluginStartHintsAllowForTheSupervisor(t *testing.T) {
 	var out bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetOut(&out)
-	if err := pluginAccessRecorded(cmd, nil, "demo"); err != nil || out.String() != "Recorded access for demo. If no background supervisor runs, stop any running copy, then start it with: zalki plugins run demo\n" {
+	if err := pluginAccessRecorded(cmd, nil, "demo"); err != nil || out.String() != "Done: recorded the access of demo.\nNext: if no background supervisor runs, stop any running copy of demo, then start it with: zalki plugins run demo.\n" {
 		t.Fatalf("access hint: %q %v", out.String(), err)
 	}
 }
