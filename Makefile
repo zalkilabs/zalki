@@ -1,4 +1,4 @@
-.PHONY: build test test-required test-alias vet lint lint-strict arch-metrics fmt fmt-check vulncheck completions release-check release-snapshot release-cask package-check smoke-live cost-check windows-vet-test ci-lint-tools lint-delta-test architecture-delta-test ci-fault-tools fault-controls-test
+.PHONY: build test test-required test-alias vet lint lint-strict arch-metrics fmt fmt-check vulncheck completions release-check release-snapshot release-cask package-check smoke-live cost-check windows-vet-test ci-lint-tools lint-delta-test architecture-delta-test ci-fault-tools fault-controls-test ci-rerun-test
 
 GORELEASER ?= goreleaser
 GOVULNCHECK ?= govulncheck
@@ -119,3 +119,6 @@ ci-fault-tools:
 
 fault-controls-test:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/fault-controls -p 'test_*.py' -v
+
+ci-rerun-test:
+	PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s scripts/ci-rerun -p 'test_*.py' -v
