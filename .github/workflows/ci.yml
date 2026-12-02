@@ -402,6 +402,8 @@ jobs:
           check-latest: true
       - run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - run: actionlint
+      - name: Test the automatic rerun rules
+        run: make ci-rerun-test
 
   packaging:
     name: Packaging

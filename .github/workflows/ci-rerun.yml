@@ -1,0 +1,266 @@
+name: CI automatic rerun
+
+# Reruns the failed jobs of a CI run only when the sole problem is that GitHub found no runner
+# for a job. A run with any real failure is never rerun. The rules are in scripts/ci-rerun.
+# This workflow runs from the default branch. It never checks out or runs pull request code.
+# Reading jobs and writing the one fixed word "rerun" or "none" is split from the single step
+# that can rerun, so the write permission is only in the small "rerun" jobs.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Number of the CI run to check (the check never reruns anything)
+        required: true
+        type: string
+      attempt:
+        description: Attempt of that run to check
+        required: true
+        default: '1'
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ci-rerun-${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  decide_1:
+    name: Decide after attempt 1
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Read the run and decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: '1'
+          EVIDENCE_FILE: ${{ runner.temp }}/ci-rerun-evidence-1.json
+        run: python3 -I scripts/ci-rerun/run.py decide
+      - name: Keep the decision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-rerun-evidence-1
+          path: ${{ runner.temp }}/ci-rerun-evidence-1.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  rerun_1:
+    name: Rerun the failed jobs (1 of 3)
+    needs: decide_1
+    if: needs.decide_1.outputs.action == 'rerun'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    outputs:
+      posted: ${{ steps.rerun.outputs.posted }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Check the run once more and rerun
+        id: rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: '1'
+        run: python3 -I scripts/ci-rerun/run.py rerun-now
+
+  decide_2:
+    name: Decide after attempt 2
+    needs: rerun_1
+    if: needs.rerun_1.outputs.posted == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 190
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Read the run and decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: '2'
+          EVIDENCE_FILE: ${{ runner.temp }}/ci-rerun-evidence-2.json
+        run: python3 -I scripts/ci-rerun/run.py decide
+      - name: Keep the decision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-rerun-evidence-2
+          path: ${{ runner.temp }}/ci-rerun-evidence-2.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  rerun_2:
+    name: Rerun the failed jobs (2 of 3)
+    needs: decide_2
+    if: needs.decide_2.outputs.action == 'rerun'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    outputs:
+      posted: ${{ steps.rerun.outputs.posted }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Check the run once more and rerun
+        id: rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: '2'
+        run: python3 -I scripts/ci-rerun/run.py rerun-now
+
+  decide_3:
+    name: Decide after attempt 3
+    needs: rerun_2
+    if: needs.rerun_2.outputs.posted == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 190
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Read the run and decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: '3'
+          EVIDENCE_FILE: ${{ runner.temp }}/ci-rerun-evidence-3.json
+        run: python3 -I scripts/ci-rerun/run.py decide
+      - name: Keep the decision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-rerun-evidence-3
+          path: ${{ runner.temp }}/ci-rerun-evidence-3.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  rerun_3:
+    name: Rerun the failed jobs (3 of 3)
+    needs: decide_3
+    if: needs.decide_3.outputs.action == 'rerun'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    outputs:
+      posted: ${{ steps.rerun.outputs.posted }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Check the run once more and rerun
+        id: rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: '3'
+        run: python3 -I scripts/ci-rerun/run.py rerun-now
+
+  decide_4:
+    name: Decide after attempt 4
+    needs: rerun_3
+    if: needs.rerun_3.outputs.posted == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 190
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Read the run and decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: '4'
+          EVIDENCE_FILE: ${{ runner.temp }}/ci-rerun-evidence-4.json
+        run: python3 -I scripts/ci-rerun/run.py decide
+      - name: Keep the decision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-rerun-evidence-4
+          path: ${{ runner.temp }}/ci-rerun-evidence-4.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  check:
+    name: Check a run (no rerun)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-rerun
+      - name: Say what an automatic rerun would do
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          RUN_ATTEMPT: ${{ inputs.attempt }}
+        run: python3 -I scripts/ci-rerun/run.py check
