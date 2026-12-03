@@ -62,3 +62,59 @@ func TestFullApprovalQueueNamesTheSessionAndTheStart(t *testing.T) {
 		t.Fatalf("full queue text: %s", text)
 	}
 }
+
+// saveOpenMessages stores count messages that wait for hook delivery, so the
+// journal has that many open messages.
+func saveOpenMessages(t *testing.T, store Store, from, to model.Session, count int) {
+	t.Helper()
+	for range count {
+		msg := model.Message{Schema: recordSchema, ID: newID(), From: from.ID, To: to.ID, Body: "open", TargetGeneration: to.Generation,
+			CreatedAt: model.Timestamp(), Status: model.StatusPendingActivity}
+		if err := store.saveMessage(msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// fullQueueSetup fills the queue of a named target in the approval state.
+func fullQueueSetup(t *testing.T) (Service, model.Session, string, model.Session) {
+	t.Helper()
+	service := newTestService(t)
+	store := service.Store
+	from, key, target, _ := registerPair(t, store, "codex", "cursor")
+	other, _ := register(t, store, "cursor")
+	if err := store.hookName(target.ID, "reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(target.ID, model.StateApproval, false); err != nil {
+		t.Fatal(err)
+	}
+	for range approvalQueueCap {
+		if _, err := service.Send(t.Context(), SendRequest{Actor: from.ID, Capability: key, To: target.ID, Body: "held"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return service, from, key, other
+}
+
+// The refusal reads every open message to name the time of the oldest hold. With
+// more than fullQueueScanLimit open messages it names no time and reads none.
+func TestFullQueueRefusalReadsOpenMessagesOnlyUpToTheLimit(t *testing.T) {
+	service, from, key, other := fullQueueSetup(t)
+	refuse := func() string {
+		t.Helper()
+		_, err := service.Send(t.Context(), SendRequest{Actor: from.ID, Capability: key, To: "reviewer", Body: "one too many"})
+		if err == nil || model.ErrorCodeOf(err) != model.CodeUnavailable {
+			t.Fatalf("the queue is full and the send was not refused: %v", err)
+		}
+		return err.Error()
+	}
+	if text := refuse(); !strings.Contains(text, "(since 20") {
+		t.Fatalf("a few open messages: the refusal names no time: %s", text)
+	}
+	saveOpenMessages(t, service.Store, from, other, fullQueueScanLimit)
+	text := refuse()
+	if strings.Contains(text, "(since") || !strings.Contains(text, "too many messages (8) are waiting for reviewer's permission prompt. Ask its owner") {
+		t.Fatalf("many open messages: %s", text)
+	}
+}

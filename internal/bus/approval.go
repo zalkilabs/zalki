@@ -84,6 +84,22 @@ func (q approvalQueue) approvalCapacity(targetID string) error {
 	return nil
 }
 
+// fullQueueScanLimit is the most open messages a refusal reads to find when the
+// oldest held message started to wait. With more, the refusal names no time:
+// a sender that keeps retrying must not make every refusal read every open
+// message while the journal lock is held.
+const fullQueueScanLimit = 128
+
+// boundedOldestHold is oldestHold, but only when the journal has at most
+// fullQueueScanLimit open messages; otherwise it returns "".
+func boundedOldestHold(s Store, target string) string {
+	names, err := markers(s).names()
+	if err != nil || len(names) > fullQueueScanLimit {
+		return ""
+	}
+	return oldestHold(s, target)
+}
+
 // fullQueueText tells the sender why the target takes no more messages: how
 // many wait, for whom, and since when. The time is UTC, in the form the MCP
 // layer shows as local time. The caller holds the journal lock.
@@ -95,7 +111,7 @@ func fullQueueText(s Store, target model.Session) string {
 		who = target.ID
 	}
 	since := ""
-	if oldest := oldestHold(s, target.ID); oldest != "" {
+	if oldest := boundedOldestHold(s, target.ID); oldest != "" {
 		since = " (since " + oldest + ")"
 	}
 	return fmt.Sprintf("too many messages (%d) are waiting for %s's permission prompt%s. Ask its owner to answer the prompt, or send to another session.", target.ApprovalHeld, who, since)

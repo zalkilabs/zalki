@@ -142,7 +142,9 @@ func TestCollaborationCost(t *testing.T) {
 	// 12491 adds the optional include_idle input and the optional hidden_idle count
 	// to list_agents, and one sentence in its description (+157 bytes).
 	// 12170 omits raw transport status and trims the discovery rows and description.
-	if metrics.SchemaBytes > 12170 {
+	// 12289 adds the optional history (a list of objects with at and event) and
+	// held_for to the sent messages of list_messages (+119 bytes).
+	if metrics.SchemaBytes > 12289 {
 		t.Fatalf("tool schemas exceeded budget: %d bytes", metrics.SchemaBytes)
 	}
 	encoded, _ := json.Marshal(metrics)

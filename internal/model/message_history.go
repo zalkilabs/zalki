@@ -19,13 +19,19 @@ func OpenHistory(at string) []HistoryEntry {
 	return []HistoryEntry{{At: at, Status: StatusAttempting}}
 }
 
-// addHistory appends an entry. A full history drops its oldest middle entry,
-// so the first and the latest entries stay.
+// addHistory appends an entry to a new slice, so a copy of the message never
+// shares entries with the original. A full history drops its oldest middle
+// entry, so the first and the latest entries stay.
 func (msg *Message) addHistory(entry HistoryEntry) {
+	next := make([]HistoryEntry, 0, min(len(msg.History)+1, maxHistory))
 	if len(msg.History) >= maxHistory {
-		msg.History = append(msg.History[:1], msg.History[2:]...)
+		next = append(next, msg.History[0])
+		next = append(next, msg.History[2:]...)
+	} else {
+		next = append(next, msg.History...)
 	}
-	msg.History = append(msg.History, entry)
+	next = append(next, entry)
+	msg.History = next
 }
 
 // Acknowledge records that the receiver confirmed the message at the given

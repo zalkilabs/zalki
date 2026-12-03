@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -109,6 +110,25 @@ func TestHistoryDropsTheOldestMiddleEntryWhenFull(t *testing.T) {
 	want = append(want, "last")
 	if strings.Join(got, " ") != strings.Join(want, " ") || len(got) != maxHistory {
 		t.Fatalf("history = %v, want %v", got, want)
+	}
+}
+
+func TestHistoryOfACopyNeverChangesTheOriginal(t *testing.T) {
+	for _, size := range []int{3, maxHistory} {
+		original := Message{ID: "id", Status: StatusSubmitted, History: make([]HistoryEntry, size, maxHistory+4)}
+		for i := range original.History {
+			original.History[i] = HistoryEntry{At: fmt.Sprintf("e%02d", i), Status: StatusSubmitted}
+		}
+		before := append([]HistoryEntry(nil), original.History...)
+		first, second := original, original
+		first.Acknowledge("first")
+		second.addHistory(HistoryEntry{At: "second", Status: StatusSubmitted})
+		if !slices.Equal(original.History, before) {
+			t.Fatalf("size %d: a copy changed the original: %+v", size, original.History)
+		}
+		if first.History[len(first.History)-1].At != "first" || second.History[len(second.History)-1].At != "second" {
+			t.Fatalf("size %d: two copies share their last entry: %+v %+v", size, first.History, second.History)
+		}
 	}
 }
 
