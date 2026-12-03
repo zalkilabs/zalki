@@ -11,6 +11,9 @@ import (
 // diagnostics with an invalid profile once left config files here.
 func TestMain(m *testing.M) {
 	before := folderEntries()
+	// A real Claude Code puts this variable in the environment of its hooks; the Claude hook tests
+	// stand for it. The tests of a call that is not Claude Code clear it.
+	_ = os.Setenv("CLAUDECODE", "1")
 	code := m.Run()
 	if left := newEntries(before, folderEntries()); len(left) > 0 {
 		fmt.Fprintln(os.Stderr, "tests left files in the package folder:", left)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -24,10 +25,12 @@ func TestHookLargePayloadActualCLI(t *testing.T) {
 	if err = store.Update(target.ID, model.StateApproval, false); err != nil {
 		t.Fatal(err)
 	}
-	input := fmt.Sprintf(`{"hook_event_name":"PostToolUse","session_id":%q,"cwd":"/fixture/workspace","tool_response":%q}`, native, strings.Repeat("x", 131000))
+	input := fmt.Sprintf(`{"hook_event_name":"PostToolUse","session_id":%q,"cwd":"/fixture/workspace","transcript_path":"/fixture/transcript.jsonl","tool_response":%q}`, native, strings.Repeat("x", 131000))
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--state", store.Dir(), "--log-level", "off", "hook", "--agent", "claude")
+	// A real Claude Code call has an identity variable in its environment.
+	cmd.Env = append(os.Environ(), "CLAUDECODE=1")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

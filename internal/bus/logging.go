@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,9 +22,11 @@ type eventData struct {
 	State                                            model.SessionState
 	Code                                             model.ErrorCode
 	DeliveryPath                                     string
-	Err                                              error
-	Duration                                         time.Duration
-	Reused                                           bool
+	// Foreign lists the checks a refused hook call failed (only words of foreignChecks).
+	Foreign  []string
+	Err      error
+	Duration time.Duration
+	Reused   bool
 	// Skipped counts records a tolerant scan could not read.
 	Skipped int
 }
@@ -82,6 +85,9 @@ func (s Store) appendAgentAndHookAttrs(attrs []slog.Attr, data eventData) []slog
 	if data.HookEvent == "unknown" || agent.StandardEvents(true)[data.HookEvent] != "" || data.HookEvent == "Activity" {
 		attrs = append(attrs, slog.String("hook_event", data.HookEvent))
 	}
+	if names := knownForeignChecks(data.Foreign); names != "" {
+		attrs = append(attrs, slog.String("foreign", names))
+	}
 	switch data.HookStage {
 	case "adapter", "decode", "capture", "event", "normalize", "identity", "owner", "handler", "watch", "approval", "register", "name", "startup", "output", "state":
 		attrs = append(attrs, slog.String("hook_stage", data.HookStage))
@@ -91,6 +97,22 @@ func (s Store) appendAgentAndHookAttrs(attrs []slog.Attr, data eventData) []slog
 		attrs = append(attrs, slog.String("hook_payload_class", data.HookPayloadClass))
 	}
 	return attrs
+}
+
+// foreignChecks are the only words of a refused hook call that reach the log: "env" (no
+// identity variable of the client in the environment) and "transcript_path" (no
+// transcript path in the hook input). Nothing the foreign client sent is logged.
+var foreignChecks = map[string]bool{"env": true, "transcript_path": true}
+
+// knownForeignChecks joins the words of foreignChecks in names, each once, in order.
+func knownForeignChecks(names []string) string {
+	var kept []string
+	for _, name := range names {
+		if foreignChecks[name] && !slices.Contains(kept, name) {
+			kept = append(kept, name)
+		}
+	}
+	return strings.Join(kept, ",")
 }
 
 // appendStatusAttrs adds status, receipt_status, state and delivery_path, each only if valid.

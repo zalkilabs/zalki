@@ -158,7 +158,7 @@ func profileStartHook(t *testing.T, s bus.Store, kind, id string) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return (&bus.Service{Store: s}).Hook(t.Context(), kind, bytes.NewReader(raw), &bytes.Buffer{})
+	return (&bus.Service{Store: s}).Hook(t.Context(), kind, hookReader(kind, raw), &bytes.Buffer{})
 }
 func TestCursorPromptProfileRefusalDoesNotDebitQuota(t *testing.T) {
 	clearProfileEnvironment(t)

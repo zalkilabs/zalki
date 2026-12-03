@@ -37,7 +37,7 @@ func checkNativeStartupBoundary(t *testing.T, kind string) {
 	}
 	service := bus.Service{Store: adapterTestStore(t)}
 	var output bytes.Buffer
-	if err := service.Hook(t.Context(), kind, bytes.NewReader(input), &output); err != nil {
+	if err := service.Hook(t.Context(), kind, hookReader(kind, input), &output); err != nil {
 		t.Fatal(err)
 	}
 	checkStartupBoundaryOutput(t, kind, output.Bytes())

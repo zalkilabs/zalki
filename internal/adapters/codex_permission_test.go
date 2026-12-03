@@ -1,7 +1,6 @@
 package adapters_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -14,7 +13,7 @@ import (
 func permissionLifecycleHook(t *testing.T, service *bus.Service, target model.Session, event, source string) {
 	t.Helper()
 	raw, _ := json.Marshal(map[string]string{"session_id": target.NativeID, "hook_event_name": event, "source": source, "cwd": target.CWD})
-	if err := service.Hook(t.Context(), target.Kind, bytes.NewReader(raw), io.Discard); err != nil {
+	if err := service.Hook(t.Context(), target.Kind, hookReader(target.Kind, raw), io.Discard); err != nil {
 		t.Fatal("permission lifecycle hook", event, err)
 	}
 }

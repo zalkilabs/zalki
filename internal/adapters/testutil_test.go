@@ -1,7 +1,9 @@
 package adapters_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,4 +85,22 @@ func adapterTestMessage(t *testing.T, store bus.Store, id string) model.Message 
 
 func saveAdapterTestSession(store bus.Store, session model.Session) error {
 	return writeTestJSON(filepath.Join(store.Dir(), "sessions", strings.ReplaceAll(session.ID, ":", "_")+".json"), session)
+}
+
+// hookReader is the input of a hook call. A real Claude Code call always carries a transcript path
+// (TestMain sets CLAUDECODE, as Claude Code does), so the helper adds one for kind claude. Without
+// it the call would look like another program's and be refused quietly.
+func hookReader(kind string, raw []byte) io.Reader {
+	if kind != "claude" {
+		return bytes.NewReader(raw)
+	}
+	var row map[string]any
+	if json.Unmarshal(raw, &row) != nil {
+		return bytes.NewReader(raw)
+	}
+	if _, ok := row["transcript_path"]; !ok {
+		row["transcript_path"] = "/fixture/transcript.jsonl"
+	}
+	out, _ := json.Marshal(row)
+	return bytes.NewReader(out)
 }

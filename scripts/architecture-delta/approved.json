@@ -6838,5 +6838,99 @@
       }
     },
     "reason": "A sent message shows its history. The view of a sent message in list_messages, DeliveryView, gets the optional list History (each step is an object with a time and a plain word) and the optional text HeldFor (how long the message waited for a permission prompt). Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "678c31494c8f14b7c6abcf904bdbfe83358fe627",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/claude.Adapter.ForeignClient",
+          "internal/agent.ForeignClientAdapter"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/claude.Adapter": {
+            "after": {
+              "Files": 2,
+              "Methods": 13
+            },
+            "before": {
+              "Files": 2,
+              "Methods": 12
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/claude.Adapter.ForeignClient": "func(Adapter) func(event agent.HookInput, decoded bool) []string",
+          "type:internal/agent.ForeignClientAdapter": "ForeignClientAdapter interface {\n\tForeignClient(event HookInput, decoded bool) []string\n}"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "A hook call that does not come from the client an adapter serves can now be told apart and ended quietly. A new optional adapter interface, ForeignClientAdapter, lets an adapter name the checks a call failed, and the Claude adapter implements it with the method ForeignClient. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "678c31494c8f14b7c6abcf904bdbfe83358fe627",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/claude.Adapter.ForeignClient",
+          "internal/agent.ForeignClientAdapter"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/claude.Adapter": {
+            "after": {
+              "Files": 2,
+              "Methods": 13
+            },
+            "before": {
+              "Files": 2,
+              "Methods": 12
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/claude.Adapter.ForeignClient": "func(Adapter) func(event agent.HookInput, decoded bool) []string",
+          "type:internal/agent.ForeignClientAdapter": "ForeignClientAdapter interface {\n\tForeignClient(event HookInput, decoded bool) []string\n}"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "A hook call that does not come from the client an adapter serves can now be told apart and ended quietly. A new optional adapter interface, ForeignClientAdapter, lets an adapter name the checks a call failed, and the Claude adapter implements it with the method ForeignClient. Nothing else in the exported surface changes."
   }
 ]
