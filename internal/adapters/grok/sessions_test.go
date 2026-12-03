@@ -174,13 +174,13 @@ func TestOwnerOfIsTheListedProcessWithItsFingerprint(t *testing.T) {
 	}
 }
 
-func TestRegisterHookNamesTheOwnerAndKeepsAResumedChat(t *testing.T) {
+func TestRegisterHookNamesTheOwnerAndKeepsAChatThatIsAlreadyRegistered(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GROK_HOME", dir)
 	writeRows(t, dir, []map[string]any{{"session_id": chatID, "pid": os.Getpid()}})
-	for source, keep := range map[string]bool{"new": false, "load": true, "": false} {
+	for _, source := range []string{"new", "load", ""} {
 		got, err := (Adapter{}).RegisterHook(agent.HookInput{SessionID: chatID, Source: source})
-		if err != nil || got.Owner == nil || got.Owner.PID != os.Getpid() || got.PreserveUnlessLive != keep || got.PreserveGeneration || got.Endpoint != nil {
+		if err != nil || got.Owner == nil || got.Owner.PID != os.Getpid() || !got.PreserveGeneration || !got.KeepCredential || got.PreserveUnlessLive || got.Endpoint != nil {
 			t.Fatalf("source %q: %+v %v", source, got, err)
 		}
 	}

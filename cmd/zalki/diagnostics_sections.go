@@ -33,7 +33,7 @@ func adapterSections(opts *commandOptions, report bus.DiagnosticReport, doctor m
 		input := agent.DiagnosticInput{
 			Home: opts.home, StateDir: state, ConfigFile: opts.snapshot.Paths.ConfigFile.Value, Binary: binary,
 			SessionScanComplete: report.SessionScanComplete, HasSessions: hasSessionOfKind(report, kind),
-			RecordReason: recordReason, RecordedTargets: recorded,
+			RecordReason: recordReason, RecordedTargets: recorded, SessionStates: report.AdapterStates[kind],
 		}
 		input.Found, input.Version = clientVersion(report, kind)
 		if reporter, ok := adapter.(agent.DiagnosticsAdapter); ok {

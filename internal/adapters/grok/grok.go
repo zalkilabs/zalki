@@ -32,6 +32,7 @@ var (
 	_ agent.HookAdapter          = Adapter{}
 	_ agent.ConfigurationAdapter = Adapter{}
 	_ agent.ForeignClientAdapter = Adapter{}
+	_ agent.CheckAdapter         = Adapter{}
 )
 
 // New returns the Grok Build adapter.
@@ -96,11 +97,13 @@ func (Adapter) Deliver(context.Context, model.Message, model.Session) model.Rece
 	return model.NewReceipt(model.StatusPendingActivity)
 }
 
-// RegisterHook registers a chat at its start. Its owner is the process the client lists for the
-// chat. A resumed chat (the source is "load") keeps its registration once its earlier process is
-// gone, as the other clients do.
+// RegisterHook registers a chat at its start. Its owner is the process the client lists for the chat.
+// The start of a chat that is already registered changes nothing of it, whoever sends the start and
+// whatever its source: the chat keeps its generation, its credential and its state (a start with the
+// public chat id must not reset a claim or take a chat over). A chat that ended and starts again is
+// registered anew.
 func (Adapter) RegisterHook(event agent.HookInput) (agent.HookRegistration, error) {
-	return agent.HookRegistration{PreserveUnlessLive: event.Source == "load", Owner: ownerOf(Adapter{}.ConfigDir(), event.SessionID)}, nil
+	return agent.HookRegistration{PreserveGeneration: true, KeepCredential: true, Owner: ownerOf(Adapter{}.ConfigDir(), event.SessionID)}, nil
 }
 
 // ForeignClient says what makes a hook call not look like a call of a Grok Build chat that is open:

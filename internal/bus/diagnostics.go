@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,6 +21,9 @@ type DiagnosticReport struct {
 	UntrackedProcesses  []model.ProcessRef        `json:"untracked_processes"`
 	Sessions            []model.SessionDiagnostic `json:"sessions"`
 	Notes               []string                  `json:"notes"`
+	// AdapterStates holds, for each client kind, the adapter states of its chats that are not retired
+	// and whose owner is not known to have exited. It is read by the adapters' own doctor checks, never printed.
+	AdapterStates map[string][]json.RawMessage `json:"-"`
 }
 
 type AgentDiagnostic struct {
@@ -106,6 +110,12 @@ func (s Store) diagnoseSessions(report *DiagnosticReport, sessions []model.Sessi
 		}
 		d.RecoveryHint = recoveryHint(d, adapter)
 		report.Sessions = append(report.Sessions, d)
+		if !v.Retired && d.Liveness != model.LivenessExited && len(v.AdapterState) > 0 {
+			if report.AdapterStates == nil {
+				report.AdapterStates = map[string][]json.RawMessage{}
+			}
+			report.AdapterStates[v.Kind] = append(report.AdapterStates[v.Kind], append(json.RawMessage(nil), v.AdapterState...))
+		}
 	}
 	return nil
 }

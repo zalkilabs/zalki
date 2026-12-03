@@ -7688,5 +7688,163 @@
       }
     },
     "reason": "The wake hint code of the Cursor listener moves to the new package internal/adapters/internal/wakelisten, which other client adapters can use. It exports the type Hint (message ID and registration generation), the interface Lease (the part of a core listener lease that hint handling uses), and the functions Open (a private Unix socket), Serve (the accept loop), Consume (check one hint) and Signal (send one hint and read the echo). The Cursor adapter imports wakelisten instead of socketio. Nothing changes for Cursor: the same wire format, error texts and output."
+  },
+  {
+    "base_commit": "af8b7c03bbc9fa0c7894fa8ddc7f6f68e011142a",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.Checks",
+          "internal/adapters/grok.Adapter.DecodeState"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.keepRule": {
+            "Files": 1,
+            "Methods": 1
+          }
+        },
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "after": {
+              "Files": 2,
+              "Methods": 10
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 8
+            }
+          },
+          "internal/bus.hookRuntime": {
+            "after": {
+              "Files": 2,
+              "Methods": 9
+            },
+            "before": {
+              "Files": 2,
+              "Methods": 6
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.Checks": "func(Adapter) func(input agent.DiagnosticInput) []agent.Check",
+          "function:internal/adapters/grok.Adapter.DecodeState": "func(Adapter) func(input agent.StateInput) (json.RawMessage, error)"
+        },
+        "changed": {
+          "type:internal/agent.DiagnosticInput": {
+            "after": "DiagnosticInput struct {\n\tHome, StateDir, ConfigFile, Binary\tstring\n\tFound\t\t\t\t\tbool\n\tVersion\t\t\t\t\tstring\n\tSessionScanComplete, HasSessions\tbool\n\tSessionStates\t\t\t\t[]json.RawMessage\n\tRecordReason\t\t\t\tstring\n\tRecordedTargets\t\t\t\tmap[string]string\n}",
+            "before": "DiagnosticInput struct {\n\tHome, StateDir, ConfigFile, Binary\tstring\n\tFound\t\t\t\t\tbool\n\tVersion\t\t\t\t\tstring\n\tSessionScanComplete, HasSessions\tbool\n\tRecordReason\t\t\t\tstring\n\tRecordedTargets\t\t\t\tmap[string]string\n}"
+          },
+          "type:internal/agent.HookRegistration": {
+            "after": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tKeepCredential\t\tbool\n\tPreserveUnlessLive\tbool\n\tOwner\t\t\t*model.ProcessRef\n}",
+            "before": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n\tOwner\t\t\t*model.ProcessRef\n}"
+          },
+          "type:internal/agent.RecoveryDecision": {
+            "after": "RecoveryDecision struct {\n\tRecover\t\tbool\n\tRefused\t\tbool\n\tQuiet\t\tbool\n\tAdapterState\tjson.RawMessage\n}",
+            "before": "RecoveryDecision struct {\n\tRecover\t\tbool\n\tAdapterState\tjson.RawMessage\n}"
+          },
+          "type:internal/bus.DiagnosticReport": {
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n}",
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "A Grok Build chat gets its key once, and a second claim is counted; the start of a registered chat changes nothing of it. The adapter gets DecodeState (its own chat state: unclaimed, issued, count of refused claims) and Checks (a doctor line for chats that had a claim refused), so its method count goes from eight to ten. Core: a recovery policy decision (agent.RecoveryDecision) can say Refused and Quiet, so core keeps the key, stores the state and writes a limited warning; the doctor input (agent.DiagnosticInput) carries the adapter states of live chats, which the report (bus.DiagnosticReport) collects; a hook registration (agent.HookRegistration) can ask to keep the credential of a chat it keeps (new field KeepCredential, with a small rule type in bus); the claim code in bus moves into helper methods (hookRuntime 6 to 9 methods). Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "af8b7c03bbc9fa0c7894fa8ddc7f6f68e011142a",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.Checks",
+          "internal/adapters/grok.Adapter.DecodeState"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.keepRule": {
+            "Files": 1,
+            "Methods": 1
+          }
+        },
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "after": {
+              "Files": 2,
+              "Methods": 10
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 8
+            }
+          },
+          "internal/bus.hookRuntime": {
+            "after": {
+              "Files": 2,
+              "Methods": 9
+            },
+            "before": {
+              "Files": 2,
+              "Methods": 6
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.Checks": "func(Adapter) func(input agent.DiagnosticInput) []agent.Check",
+          "function:internal/adapters/grok.Adapter.DecodeState": "func(Adapter) func(input agent.StateInput) (json.RawMessage, error)"
+        },
+        "changed": {
+          "type:internal/agent.DiagnosticInput": {
+            "after": "DiagnosticInput struct {\n\tHome, StateDir, ConfigFile, Binary\tstring\n\tFound\t\t\t\t\tbool\n\tVersion\t\t\t\t\tstring\n\tSessionScanComplete, HasSessions\tbool\n\tSessionStates\t\t\t\t[]json.RawMessage\n\tRecordReason\t\t\t\tstring\n\tRecordedTargets\t\t\t\tmap[string]string\n}",
+            "before": "DiagnosticInput struct {\n\tHome, StateDir, ConfigFile, Binary\tstring\n\tFound\t\t\t\t\tbool\n\tVersion\t\t\t\t\tstring\n\tSessionScanComplete, HasSessions\tbool\n\tRecordReason\t\t\t\tstring\n\tRecordedTargets\t\t\t\tmap[string]string\n}"
+          },
+          "type:internal/agent.HookRegistration": {
+            "after": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tKeepCredential\t\tbool\n\tPreserveUnlessLive\tbool\n\tOwner\t\t\t*model.ProcessRef\n}",
+            "before": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n\tOwner\t\t\t*model.ProcessRef\n}"
+          },
+          "type:internal/agent.RecoveryDecision": {
+            "after": "RecoveryDecision struct {\n\tRecover\t\tbool\n\tRefused\t\tbool\n\tQuiet\t\tbool\n\tAdapterState\tjson.RawMessage\n}",
+            "before": "RecoveryDecision struct {\n\tRecover\t\tbool\n\tAdapterState\tjson.RawMessage\n}"
+          },
+          "type:internal/bus.DiagnosticReport": {
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n}",
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "A Grok Build chat gets its key once, and a second claim is counted; the start of a registered chat changes nothing of it. The adapter gets DecodeState (its own chat state: unclaimed, issued, count of refused claims) and Checks (a doctor line for chats that had a claim refused), so its method count goes from eight to ten. Core: a recovery policy decision (agent.RecoveryDecision) can say Refused and Quiet, so core keeps the key, stores the state and writes a limited warning; the doctor input (agent.DiagnosticInput) carries the adapter states of live chats, which the report (bus.DiagnosticReport) collects; a hook registration (agent.HookRegistration) can ask to keep the credential of a chat it keeps (new field KeepCredential, with a small rule type in bus); the claim code in bus moves into helper methods (hookRuntime 6 to 9 methods). Nothing else in the exported surface changes."
   }
 ]

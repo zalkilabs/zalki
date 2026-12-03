@@ -377,3 +377,34 @@ func TestDoctorSessionsShowTheArmedListenerValue(t *testing.T) {
 		}
 	}
 }
+
+// An adapter's doctor check reads the adapter states of its live chats, by kind. A retired chat is
+// not listed, the states are copies, and the report never prints them.
+func TestDiagnosticReportCarriesTheAdapterStatesOfLiveChats(t *testing.T) {
+	store := fixtureStore(t)
+	t.Setenv("PATH", t.TempDir())
+	live, _ := register(t, store, "cursor")
+	gone, _ := register(t, store, "cursor")
+	if err := store.Update(gone.ID, model.StateRetired, true); err != nil {
+		t.Fatal(err)
+	}
+	report, err := store.Diagnostics(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.session(live.ID)
+	if err != nil || len(session.AdapterState) == 0 {
+		t.Fatal("the fixture chat has no adapter state", err)
+	}
+	states := report.AdapterStates["cursor"]
+	if len(states) != 1 || !bytes.Equal(states[0], session.AdapterState) {
+		t.Fatalf("expected the state of the one live chat, got %q", states)
+	}
+	states[0][0] = 'X'
+	if again, _ := store.session(live.ID); !bytes.Equal(again.AdapterState, session.AdapterState) {
+		t.Fatal("the report holds the stored bytes, not a copy")
+	}
+	if raw, err := json.Marshal(report); err != nil || bytes.Contains(raw, []byte("AdapterStates")) || bytes.Contains(raw, []byte("adapter_states")) {
+		t.Fatal("the adapter states are printed", err)
+	}
+}

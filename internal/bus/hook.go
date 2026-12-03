@@ -257,14 +257,7 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 	if err != nil {
 		return err
 	}
-	rule := keepNever
-	switch {
-	case registration.PreserveGeneration:
-		rule = keepAlways
-	case registration.PreserveUnlessLive:
-		rule = keepUnlessLive
-	}
-	session, key, preserved, err := registerSession(s.Store, kind, event.SessionID, event.CWD, registration.Endpoint, rule, event)
+	session, key, preserved, err := registerSession(s.Store, kind, event.SessionID, event.CWD, registration.Endpoint, registrationRule(registration), event)
 	if err != nil {
 		return err
 	}
@@ -274,7 +267,8 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 	if err := s.Store.rememberOwnerFor(id, kind, registration.Owner, fence); err != nil {
 		return err
 	}
-	if event.SessionTitle != nil {
+	// A start of a chat that is kept as it is does not rename it.
+	if event.SessionTitle != nil && (!preserved || !registration.KeepCredential) {
 		trace.stage = "name"
 		if err := s.Store.hookName(id, *event.SessionTitle, fence); err != nil {
 			return err
@@ -282,6 +276,19 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 	}
 	trace.stage = "startup"
 	return s.sessionStartupOutput(hooks, session, key, !preserved, output, trace)
+}
+
+// registrationRule is the rule of registerSession that a hook registration asks for.
+func registrationRule(registration agent.HookRegistration) keepRule {
+	switch {
+	case registration.PreserveGeneration && registration.KeepCredential:
+		return keepWithCredential
+	case registration.PreserveGeneration:
+		return keepAlways
+	case registration.PreserveUnlessLive:
+		return keepUnlessLive
+	}
+	return keepNever
 }
 
 func startupInstructions(id, key string) string {

@@ -29,9 +29,17 @@ type LifecycleChange struct {
 }
 
 // RecoveryDecision is an adapter's recovery policy result. AdapterState is
-// persisted only together with the reissued credential when Recover is set.
+// persisted together with the reissued credential when Recover is set, and
+// alone when Refused is set. Refused says the policy turned a claim down
+// because the chat's credential was already issued: core keeps the credential,
+// stores the state (for a count of refusals), and writes one warning to the log
+// unless Quiet is set: a policy sets it for a repeat that must not flood the log.
+// A refusal that changes no state writes no record. Recover and Refused are never
+// both set.
 type RecoveryDecision struct {
 	Recover      bool
+	Refused      bool
+	Quiet        bool
 	AdapterState json.RawMessage
 }
 
