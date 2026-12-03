@@ -7148,5 +7148,125 @@
       }
     },
     "reason": "Separate plugin install and update screens, selection, input and terminal controls from command execution."
+  },
+  {
+    "base_commit": "ea40394551edded381022f25803061e1c4fa741f",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter",
+          "internal/adapters/grok.Adapter.ConfigDir",
+          "internal/adapters/grok.Adapter.Configuration",
+          "internal/adapters/grok.Adapter.Deliver",
+          "internal/adapters/grok.Adapter.Descriptor",
+          "internal/adapters/grok.Adapter.ReceiveCapabilities",
+          "internal/adapters/grok.Adapter.StartupOutput",
+          "internal/adapters/grok.New",
+          "internal/agent/agenttest.RunWithoutStartupText"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [
+          "internal/adapters -> internal/adapters/grok",
+          "internal/adapters/grok -> internal/agent",
+          "internal/adapters/grok -> internal/clientconfig",
+          "internal/adapters/grok -> internal/model"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/adapters/grok.Adapter": {
+            "Files": 1,
+            "Methods": 6
+          }
+        },
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.ConfigDir": "func(Adapter) func() string",
+          "function:internal/adapters/grok.Adapter.Configuration": "func(Adapter) func(binary string, args []string) []model.ConfigDeclaration",
+          "function:internal/adapters/grok.Adapter.Deliver": "func(Adapter) func(context.Context, model.Message, model.Session) model.Receipt",
+          "function:internal/adapters/grok.Adapter.Descriptor": "func(Adapter) func() agent.AdapterDescriptor",
+          "function:internal/adapters/grok.Adapter.ReceiveCapabilities": "func(Adapter) func(model.Session) model.ReceiveCapabilities",
+          "function:internal/adapters/grok.Adapter.StartupOutput": "func(Adapter) func(agent.StartupContext) (any, error)",
+          "function:internal/adapters/grok.New": "func() Adapter",
+          "function:internal/agent/agenttest.RunWithoutStartupText": "func(t *testing.T, adapter agent.Adapter)",
+          "type:internal/adapters/grok.Adapter": "Adapter struct{ agent.StandardHooks }"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "A new client adapter, Grok Build, is added in the package internal/adapters/grok: its New function and the Adapter type with its six methods (descriptor, configuration, config folder, delivery, capabilities, startup output). The test helper package internal/agent/agenttest gets RunWithoutStartupText, the conformance run for an adapter whose client takes no startup text into the chat. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "ea40394551edded381022f25803061e1c4fa741f",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter",
+          "internal/adapters/grok.Adapter.ConfigDir",
+          "internal/adapters/grok.Adapter.Configuration",
+          "internal/adapters/grok.Adapter.Deliver",
+          "internal/adapters/grok.Adapter.Descriptor",
+          "internal/adapters/grok.Adapter.ReceiveCapabilities",
+          "internal/adapters/grok.Adapter.StartupOutput",
+          "internal/adapters/grok.New",
+          "internal/agent/agenttest.RunWithoutStartupText"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [
+          "internal/adapters -> internal/adapters/grok",
+          "internal/adapters/grok -> internal/agent",
+          "internal/adapters/grok -> internal/clientconfig",
+          "internal/adapters/grok -> internal/model"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/adapters/grok.Adapter": {
+            "Files": 1,
+            "Methods": 6
+          }
+        },
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.ConfigDir": "func(Adapter) func() string",
+          "function:internal/adapters/grok.Adapter.Configuration": "func(Adapter) func(binary string, args []string) []model.ConfigDeclaration",
+          "function:internal/adapters/grok.Adapter.Deliver": "func(Adapter) func(context.Context, model.Message, model.Session) model.Receipt",
+          "function:internal/adapters/grok.Adapter.Descriptor": "func(Adapter) func() agent.AdapterDescriptor",
+          "function:internal/adapters/grok.Adapter.ReceiveCapabilities": "func(Adapter) func(model.Session) model.ReceiveCapabilities",
+          "function:internal/adapters/grok.Adapter.StartupOutput": "func(Adapter) func(agent.StartupContext) (any, error)",
+          "function:internal/adapters/grok.New": "func() Adapter",
+          "function:internal/agent/agenttest.RunWithoutStartupText": "func(t *testing.T, adapter agent.Adapter)",
+          "type:internal/adapters/grok.Adapter": "Adapter struct{ agent.StandardHooks }"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "A new client adapter, Grok Build, is added in the package internal/adapters/grok: its New function and the Adapter type with its six methods (descriptor, configuration, config folder, delivery, capabilities, startup output). The test helper package internal/agent/agenttest gets RunWithoutStartupText, the conformance run for an adapter whose client takes no startup text into the chat. Nothing else in the exported surface changes."
   }
 ]

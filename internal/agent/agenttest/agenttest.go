@@ -46,9 +46,23 @@ const startupGolden = "testdata/startup-output.jsonl"
 // fixtures, which production construction must not do.
 func Run(t *testing.T, adapter agent.Adapter) {
 	t.Helper()
+	run(t, adapter, true)
+}
+
+// RunWithoutStartupText is Run for an adapter whose client does not take the startup text into
+// the chat's context, so the adapter must not send it: the startup output must still be one
+// non-empty JSON object with the same bytes for the same input, and it must carry neither the
+// instructions nor the capability.
+func RunWithoutStartupText(t *testing.T, adapter agent.Adapter) {
+	t.Helper()
+	run(t, adapter, false)
+}
+
+func run(t *testing.T, adapter agent.Adapter, carriesText bool) {
+	t.Helper()
 	t.Run("declaration", func(t *testing.T) { checkDeclaration(t, adapter) })
 	t.Run("hooks", func(t *testing.T) { checkHooks(t, adapter) })
-	t.Run("startup", func(t *testing.T) { checkStartup(t, adapter, os.DirFS("."), startupGolden) })
+	t.Run("startup", func(t *testing.T) { checkStartup(t, adapter, os.DirFS("."), startupGolden, carriesText) })
 	t.Run("state", func(t *testing.T) { checkState(t, adapter) })
 }
 
@@ -131,7 +145,7 @@ func checkHookEvent(t reporter, hooks agent.HookAdapter, event, native string) {
 // renders its own. The output must be one JSON object, must carry the
 // instructions exactly once, and must be the same for the same input. When a
 // golden file exists, the bytes must be exactly those.
-func checkStartup(t reporter, adapter agent.Adapter, files fs.FS, golden string) {
+func checkStartup(t reporter, adapter agent.Adapter, files fs.FS, golden string, carriesText bool) {
 	t.Helper()
 	hooks, ok := adapter.(agent.HookAdapter)
 	if !ok {
@@ -143,8 +157,11 @@ func checkStartup(t reporter, adapter agent.Adapter, files fs.FS, golden string)
 		t.Errorf("StartupOutput failed for the fixture: %v", err)
 		return
 	}
-	if !startupIsOneObjectWith(first, startup.Instructions) {
+	switch {
+	case carriesText && !startupIsOneObjectWith(first, startup.Instructions):
 		t.Errorf("StartupOutput must be one non-empty JSON object that carries the instructions exactly once, got %q", first)
+	case !carriesText && !startupIsOneObjectWithout(first, startup):
+		t.Errorf("StartupOutput must be one non-empty JSON object that carries neither the instructions nor the capability, got %q", first)
 	}
 	if second, err := renderStartup(hooks, startup); err != nil || !bytes.Equal(first, second) {
 		t.Errorf("StartupOutput must give the same bytes for the same input, got %q and then %q (error %v)", first, second, err)
@@ -174,9 +191,21 @@ func renderStartup(hooks agent.HookAdapter, startup agent.StartupContext) (raw [
 }
 
 func startupIsOneObjectWith(raw []byte, instructions string) bool {
+	text, ok := startupText(raw)
+	return ok && strings.Count(text, instructions) == 1
+}
+
+// startupIsOneObjectWithout reports a non-empty JSON object that holds none of the startup text.
+func startupIsOneObjectWithout(raw []byte, startup agent.StartupContext) bool {
+	text, ok := startupText(raw)
+	return ok && !strings.Contains(text, startup.Instructions) && !strings.Contains(text, startup.Capability) && !strings.Contains(text, startup.Actor)
+}
+
+// startupText is all the strings of a non-empty JSON object, each followed by a zero byte.
+func startupText(raw []byte) (string, bool) {
 	var object map[string]any
 	if json.Unmarshal(raw, &object) != nil || len(object) == 0 {
-		return false
+		return "", false
 	}
 	var text strings.Builder
 	var collect func(any)
@@ -196,7 +225,7 @@ func startupIsOneObjectWith(raw []byte, instructions string) bool {
 		}
 	}
 	collect(object)
-	return strings.Count(text.String(), instructions) == 1
+	return text.String(), true
 }
 
 func checkState(t reporter, adapter agent.Adapter) {

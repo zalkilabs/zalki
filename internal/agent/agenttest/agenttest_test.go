@@ -117,7 +117,7 @@ func TestChecksCatchBrokenAdapters(t *testing.T) {
 	r := &recorder{}
 	checkDeclaration(r, good())
 	checkHooks(r, good())
-	checkStartup(r, good(), os.DirFS(t.TempDir()), "no-golden")
+	checkStartup(r, good(), os.DirFS(t.TempDir()), "no-golden", true)
 	checkState(r, good())
 	if len(r.failures) != 0 {
 		t.Fatal("a conforming adapter failed:", r.failures)
@@ -166,7 +166,7 @@ func TestStartupCheckCatchesBrokenAdapters(t *testing.T) {
 		adapter := good()
 		adapter.startup = test.startup
 		r := &recorder{}
-		checkStartup(r, adapter, os.DirFS(t.TempDir()), "no-golden")
+		checkStartup(r, adapter, os.DirFS(t.TempDir()), "no-golden", true)
 		if !strings.Contains(strings.Join(r.failures, "\n"), test.want) {
 			t.Fatal(test.name, "was not caught:", r.failures)
 		}
@@ -179,7 +179,7 @@ func TestStartupCheckKeepsNestedInstructionsOnce(t *testing.T) {
 		return map[string]any{"outer": map[string]any{"list": []any{"before " + v.Instructions + " after"}}}, nil
 	}
 	r := &recorder{}
-	checkStartup(r, adapter, os.DirFS(t.TempDir()), "no-golden")
+	checkStartup(r, adapter, os.DirFS(t.TempDir()), "no-golden", true)
 	if len(r.failures) != 0 {
 		t.Fatal("instructions inside nested values were refused:", r.failures)
 	}
@@ -197,14 +197,14 @@ func TestStartupCheckComparesBytesWithTheGoldenFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &recorder{}
-	checkStartup(r, adapter, os.DirFS(dir), "startup-output.jsonl")
+	checkStartup(r, adapter, os.DirFS(dir), "startup-output.jsonl", true)
 	if len(r.failures) != 0 {
 		t.Fatal("matching golden file was refused:", r.failures)
 	}
 	if err := os.WriteFile(golden, append([]byte{' '}, want...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	checkStartup(r, adapter, os.DirFS(dir), "startup-output.jsonl")
+	checkStartup(r, adapter, os.DirFS(dir), "startup-output.jsonl", true)
 	if !strings.Contains(strings.Join(r.failures, "\n"), "differs from") {
 		t.Fatal("a different golden file was not caught:", r.failures)
 	}
@@ -212,7 +212,7 @@ func TestStartupCheckComparesBytesWithTheGoldenFile(t *testing.T) {
 
 func TestStartupCheckSkipsAdaptersWithoutHooks(t *testing.T) {
 	r := &recorder{}
-	checkStartup(r, plain{}, os.DirFS(t.TempDir()), "no-golden")
+	checkStartup(r, plain{}, os.DirFS(t.TempDir()), "no-golden", true)
 	if len(r.failures) != 0 {
 		t.Fatal("an adapter without hooks was checked:", r.failures)
 	}
@@ -298,5 +298,41 @@ func TestHooksCheckTriesEveryNativeEventOfTheDescriptor(t *testing.T) {
 	sort.Strings(seen)
 	if len(r.failures) != 0 || !reflect.DeepEqual(seen, want) {
 		t.Fatalf("calls %q (failures %q), want %q", seen, r.failures, want)
+	}
+}
+
+// An adapter whose client takes no startup text into the chat must send none: one fixed line is fine,
+// the instructions, the capability or the actor are not.
+func TestStartupCheckWithoutTextRefusesAnyOfTheStartupText(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		startup func(agent.StartupContext) (any, error)
+		want    string
+	}{
+		{"the instructions", func(v agent.StartupContext) (any, error) { return map[string]any{"c": v.Instructions}, nil }, "neither the instructions"},
+		{"the capability", func(v agent.StartupContext) (any, error) { return map[string]any{"c": "key " + v.Capability}, nil }, "neither the instructions"},
+		{"the actor", func(v agent.StartupContext) (any, error) { return map[string]any{"c": v.Actor}, nil }, "neither the instructions"},
+		{"nothing", func(agent.StartupContext) (any, error) { return map[string]any{}, nil }, "neither the instructions"},
+	} {
+		adapter := good()
+		adapter.startup = test.startup
+		r := &recorder{}
+		checkStartup(r, adapter, os.DirFS(t.TempDir()), "no-golden", false)
+		if !strings.Contains(strings.Join(r.failures, "\n"), test.want) {
+			t.Fatal(test.name, "was not caught:", r.failures)
+		}
+	}
+	adapter := good()
+	adapter.startup = func(agent.StartupContext) (any, error) { return map[string]any{"systemMessage": "fixed line"}, nil }
+	r := &recorder{}
+	checkStartup(r, adapter, os.DirFS(t.TempDir()), "no-golden", false)
+	if len(r.failures) != 0 {
+		t.Fatal("a fixed line was refused:", r.failures)
+	}
+	// And the plain check still demands the instructions exactly once.
+	r = &recorder{}
+	checkStartup(r, adapter, os.DirFS(t.TempDir()), "no-golden", true)
+	if len(r.failures) == 0 {
+		t.Fatal("the plain check accepted an output without the instructions")
 	}
 }
