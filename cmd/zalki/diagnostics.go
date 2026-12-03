@@ -98,7 +98,7 @@ func newDoctorOutput(state string, report bus.DiagnosticReport, background docto
 	return map[string]any{"state": state,
 		"agents":  report.Agents,
 		"runtime": report.Runtime, "runtimes": report.Runtimes, "untracked_processes": report.UntrackedProcesses,
-		"sessions": report.Sessions, "notes": report.Notes,
+		"sessions": report.Sessions, "notes": report.Notes, "foreign_hooks": report.ForeignHooks,
 		"plugins_background": background,
 		"checks":             []doctorCheck{}, "summary": doctorSummary{}}
 }
@@ -119,6 +119,7 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 	}
 	clientChecks = append(clientChecks, adapterSections(opts, report, out, recorded, recordReason)...)
 	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, background: background, clientChecks: clientChecks})
+	checks = append(checks, foreignHooksChecks(report.ForeignHooks, time.Now())...)
 	if opts.snapshot != nil {
 		checks = append(checks, wakeLimitCheck(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value))
 	}

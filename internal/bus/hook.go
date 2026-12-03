@@ -119,6 +119,7 @@ func (s *Service) finishHook(kind string, trace hookTrace, started time.Time, er
 			level = slog.LevelInfo
 		}
 		s.Store.logEvent(level, "hook.refused", eventData{Agent: kind, HookEvent: trace.lifecycle, Foreign: trace.foreign})
+		s.Store.recordForeign(kind, trace.lifecycle, trace.foreign, time.Now())
 		return nil
 	}
 	if model.ErrorCodeOf(err) == model.CodeUnsupportedSchema {

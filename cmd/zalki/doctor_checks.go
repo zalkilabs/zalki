@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/bus"
@@ -301,4 +302,32 @@ func wakeLimitCheck(perPair, perReceiver int) doctorCheck {
 		return doctorCheck{Name: "Wake limits: off", Status: checkOK}
 	}
 	return doctorCheck{Name: "Wake limits: " + limit(perPair, "from one sender") + ", " + limit(perReceiver, "from all senders"), Status: checkOK}
+}
+
+// foreignHooksWindow is how long a refused call is shown by doctor after its last time. It is a
+// display window, not a limit the user can set.
+const foreignHooksWindow = 30 * 24 * time.Hour
+
+// foreignHooksChecks says, for each client whose hooks another program ran, one plain line. It
+// is a note, not a problem: Zalki ignored the calls and nothing broke. A record whose last call
+// is older than the window is not shown. The line never names the other program.
+func foreignHooksChecks(records []bus.ForeignHooks, now time.Time) []doctorCheck {
+	var checks []doctorCheck
+	for _, record := range records {
+		last, err := time.Parse(time.RFC3339, record.Last)
+		if err != nil || now.Sub(last) > foreignHooksWindow || record.Count <= 0 {
+			continue
+		}
+		times := "times"
+		if record.Count == 1 {
+			times = "time"
+		}
+		checks = append(checks, doctorCheck{
+			Name:   fmt.Sprintf("Another program ran the %s hooks at least %d %s (last: %s). Zalki ignored it.", plainText(record.Label), record.Count, times, last.Local().Format("2006-01-02 15:04")),
+			Status: checkNote,
+			Fix:    fmt.Sprintf("Nothing needs to be done, unless you expected that program to be %s.", plainText(record.Label)),
+			Kind:   record.Kind,
+		})
+	}
+	return checks
 }
