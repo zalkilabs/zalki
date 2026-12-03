@@ -266,6 +266,16 @@ func startPTYPlugin(t *testing.T, binary, state, term string, args ...string) *p
 	return session
 }
 
+// resolvedFolder is the folder as the binary shows it: links resolved.
+func resolvedFolder(t *testing.T, folder string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
 func TestPluginReviewScreensRealBinary(t *testing.T) {
 	binary := checkRealBinary(t)
 	for _, term := range []string{"dumb", "xterm-256color"} {
@@ -273,6 +283,9 @@ func TestPluginReviewScreensRealBinary(t *testing.T) {
 			t.Run("install", func(t *testing.T) {
 				store, _ := pluginOwnerFixture(t)
 				folder := nativeInstallFolder(t)
+				// The binary prints the folder with its links resolved, whatever the
+				// test's temporary folder is (the alias suite makes it a link).
+				shown := resolvedFolder(t, folder)
 				session := startPTYInstall(t, binary, store.Dir(), folder, term)
 				want := fmt.Sprintf(`Preparing...
 Install "demo" (local/demo 0.1.0, author's claim) from %s
@@ -281,13 +294,14 @@ Ready-made artifact; runs: ["bin/plugin"]
 In Zalki it will:
   see the status of all sessions, now and later
   get messages that sessions send to it, and answer the sender
-Install it? [y/N] `, folder)
+Install it? [y/N] `, shown)
 				assertPTYReviewScreen(t, session, "Install it? [y/N] ", want, term)
 				assertNothingInstalled(t, store.Dir())
 			})
 			t.Run("update", func(t *testing.T) {
 				state, folder, old := installedUpdateFolder(t, "demo")
 				changeUpdateFolder(t, folder)
+				shown := resolvedFolder(t, folder)
 				source, err := plugins.SnapshotInstallSource(folder, t.TempDir())
 				if err != nil {
 					t.Fatal(err)
@@ -302,7 +316,7 @@ Source: %s; snapshot %s -> %s; pin %s -> checked after build
 It runs as you, with no sandbox. It can do anything your user can do.
 Ready-made artifact; runs: ["bin/plugin"]
 %s
-`, folder, old.Install.TreeSHA256[:12], source.TreeSHA256[:12], old.Install.ArtifactSHA256[:12], updateQuestion)
+`, shown, old.Install.TreeSHA256[:12], source.TreeSHA256[:12], old.Install.ArtifactSHA256[:12], updateQuestion)
 				assertPTYReviewScreen(t, session, updateQuestion+"\n", want, term)
 				if got := readInstallStatus(t, state, "demo"); got.Revision != old.Revision {
 					t.Fatal("cancelling the review changed the installation")
