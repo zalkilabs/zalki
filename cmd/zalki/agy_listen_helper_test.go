@@ -234,7 +234,11 @@ type agyWorld struct {
 
 func newAgyWorld(t *testing.T) *agyWorld {
 	t.Helper()
-	dir := t.TempDir()
+	return newAgyWorldIn(t, t.TempDir())
+}
+
+func newAgyWorldIn(t *testing.T, dir string) *agyWorld {
+	t.Helper()
 	w := &agyWorld{binary: checkRealBinary(t), config: filepath.Join(dir, "config.json"), state: filepath.Join(dir, "state"), home: dir}
 	w.pinned = []string{"--config", w.config, "--state", w.state}
 	return w
