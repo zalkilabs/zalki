@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package main
+package pluginui
 
 import (
 	"os"
@@ -8,9 +8,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// rawInstallTerminal switches a terminal to raw keys and returns a restore
+// RawTerminal switches a terminal to raw keys and returns a restore
 // function. Output processing stays on so plain newlines still work.
-func rawInstallTerminal(file *os.File) (func(), error) {
+func RawTerminal(file *os.File) (func(), error) {
 	fd := int(file.Fd())
 	old, err := unix.IoctlGetTermios(fd, termiosGet)
 	if err != nil {
@@ -26,7 +26,8 @@ func rawInstallTerminal(file *os.File) (func(), error) {
 	return func() { _ = unix.IoctlSetTermios(fd, termiosSet, old) }, nil
 }
 
-func isInstallTerminal(file *os.File) bool {
+// IsTerminal reports whether file supports terminal controls.
+func IsTerminal(file *os.File) bool {
 	_, err := unix.IoctlGetTermios(int(file.Fd()), termiosGet)
 	return err == nil
 }

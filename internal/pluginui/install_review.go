@@ -1,4 +1,4 @@
-package main
+package pluginui
 
 import (
 	"errors"
@@ -10,37 +10,38 @@ import (
 	"unicode"
 )
 
-const pluginReviewQuestion = "Install it? [y/N]"
+// InstallQuestion asks the owner to confirm an install.
+const InstallQuestion = "Install it? [y/N]"
 
 var errPluginReview = errors.New("invalid plugin review plan")
 
-type pluginReviewAccess struct {
-	status, receive, send, read bool
+// RequestedAccess describes the access requested in a manifest.
+type RequestedAccess struct {
+	Status, Receive, Send, Read bool
 }
 
-type pluginReviewTarget struct {
-	id, name string
+// Target is one named session in a frozen selection list.
+type Target struct {
+	ID, Name string
 }
 
-// pluginReviewPlan is a presentation snapshot, not permission to build or commit.
-// The caller must supply W-validated manifest values and reviewed target IDs.
-// Backend authentication, membership, pinning and commit checks remain mandatory.
-type pluginReviewPlan struct {
-	name, id, version, source, home string
-	build, run                      []string
-	access                          pluginReviewAccess
-	send, read                      []string
-	candidates                      []pluginReviewTarget
+// InstallPlan contains the manifest values and target IDs shown at review.
+// The command supplies validated values and owns the install checks.
+type InstallPlan struct {
+	Name, ID, Version, Source, Home string
+	Build, Run                      []string
+	Requested                       RequestedAccess
+	Send, Read                      []string
+	Candidates                      []Target
 }
 
-// renderPluginReview has no terminal, process, journal or environment access.
-// It renders the install review only; future supervisor consent is not wired here.
-func renderPluginReview(p pluginReviewPlan) ([]string, error) {
+// RenderInstall formats the install review from the supplied snapshot.
+func RenderInstall(p InstallPlan) ([]string, error) {
 	if err := validatePluginReview(p); err != nil {
 		return nil, err
 	}
 	lines := []string{
-		fmt.Sprintf("Install %q (%s %s, author's claim) from %s", p.name, reviewText(p.id), reviewText(p.version), reviewSource(p.source, p.home)),
+		fmt.Sprintf("Install %q (%s %s, author's claim) from %s", p.Name, reviewText(p.ID), reviewText(p.Version), reviewSource(p.Source, p.Home)),
 		"It runs as you, with no sandbox. It can do anything your user can do; the access below limits only what it can do through Zalki.",
 		reviewBuildLine(p),
 		"In Zalki it will:",
@@ -50,33 +51,33 @@ func renderPluginReview(p pluginReviewPlan) ([]string, error) {
 		return nil, err
 	}
 	lines = append(lines, accessLines...)
-	if p.access.send && !p.access.read {
-		lines = append(lines, "It can send only to the sessions named above. Change later: zalki plugins grant "+reviewText(p.name))
+	if p.Requested.Send && !p.Requested.Read {
+		lines = append(lines, "It can send only to the sessions named above. Change later: zalki plugins grant "+reviewText(p.Name))
 	}
-	lines = append(lines, pluginReviewQuestion)
+	lines = append(lines, InstallQuestion)
 	if len(lines) > 9 {
 		return nil, errPluginReview
 	}
 	return lines, nil
 }
 
-func reviewAccessLines(p pluginReviewPlan) ([]string, error) {
+func reviewAccessLines(p InstallPlan) ([]string, error) {
 	var lines []string
-	if p.access.status {
+	if p.Requested.Status {
 		lines = append(lines, "  see the status of all sessions, now and later")
 	}
-	if p.access.receive {
+	if p.Requested.Receive {
 		lines = append(lines, "  get messages that sessions send to it, and answer the sender")
 	}
-	if p.access.send {
-		labels, err := reviewTargetLabels(p.send, p.candidates)
+	if p.Requested.Send {
+		labels, err := reviewTargetLabels(p.Send, p.Candidates)
 		if err != nil {
 			return nil, err
 		}
 		lines = append(lines, "  SEND messages on its own to: "+labels)
 	}
-	if p.access.read {
-		labels, err := reviewTargetLabels(p.read, p.candidates)
+	if p.Requested.Read {
+		labels, err := reviewTargetLabels(p.Read, p.Candidates)
 		if err != nil {
 			return nil, err
 		}
@@ -85,11 +86,11 @@ func reviewAccessLines(p pluginReviewPlan) ([]string, error) {
 	return lines, nil
 }
 
-func reviewBuildLine(p pluginReviewPlan) string {
-	if len(p.build) == 0 {
-		return "Ready-made artifact; runs: " + reviewArgv(p.run)
+func reviewBuildLine(p InstallPlan) string {
+	if len(p.Build) == 0 {
+		return "Ready-made artifact; runs: " + reviewArgv(p.Run)
 	}
-	return "Built here with: " + reviewArgv(p.build) + "  Runs: " + reviewArgv(p.run)
+	return "Built here with: " + reviewArgv(p.Build) + "  Runs: " + reviewArgv(p.Run)
 }
 
 func reviewArgv(args []string) string {
@@ -120,7 +121,7 @@ func reviewText(value string) string {
 
 // Use selected IDs, never caller-supplied selected labels. Full-snapshot
 // ambiguity remains visible even when just one of two duplicates is selected.
-func reviewTargetLabels(ids []string, candidates []pluginReviewTarget) (string, error) {
+func reviewTargetLabels(ids []string, candidates []Target) (string, error) {
 	index, err := indexPluginReviewCandidates(candidates)
 	if err != nil {
 		return "", err
@@ -152,18 +153,18 @@ func reviewTargetLabels(ids []string, candidates []pluginReviewTarget) (string, 
 	return text, nil
 }
 
-func validatePluginReview(p pluginReviewPlan) error {
-	if p.name == "" || p.id == "" || p.version == "" || p.source == "" || len(p.run) == 0 {
+func validatePluginReview(p InstallPlan) error {
+	if p.Name == "" || p.ID == "" || p.Version == "" || p.Source == "" || len(p.Run) == 0 {
 		return errPluginReview
 	}
 	return validatePluginReviewAccess(p)
 }
 
-func validatePluginReviewAccess(p pluginReviewPlan) error {
-	if !p.access.status && !p.access.receive && !p.access.send && !p.access.read {
+func validatePluginReviewAccess(p InstallPlan) error {
+	if !p.Requested.Status && !p.Requested.Receive && !p.Requested.Send && !p.Requested.Read {
 		return errPluginReview
 	}
-	if (!p.access.send && len(p.send) != 0) || (!p.access.read && len(p.read) != 0) || len(p.send) > 16 || len(p.read) > 16 {
+	if (!p.Requested.Send && len(p.Send) != 0) || (!p.Requested.Read && len(p.Read) != 0) || len(p.Send) > 16 || len(p.Read) > 16 {
 		return errPluginReview
 	}
 	return nil

@@ -109,6 +109,12 @@ linters:
             - github.com/zalkilabs/zalki/internal/pluginfeed$
             - github.com/zalkilabs/zalki/internal/procwatch$
             - golang.org/x/sys/unix$
+        pluginui:
+          files: ["**/internal/pluginui/*.go", "!$test"]
+          list-mode: strict
+          allow:
+            - $gostd
+            - golang.org/x/sys/unix$
         pluginfeed:
           files: ["**/internal/pluginfeed/*.go", "!$test"]
           list-mode: strict
@@ -160,9 +166,9 @@ linters:
             - "!**/internal/procwatch/*.go"
             - "!**/internal/platform/*.go"
             - "!**/cmd/zalki/main.go"
-            - "!**/cmd/zalki/plugin_install_term.go"
-            - "!**/cmd/zalki/plugin_install_term_darwin.go"
-            - "!**/cmd/zalki/plugin_install_term_linux.go"
+            - "!**/internal/pluginui/terminal.go"
+            - "!**/internal/pluginui/terminal_darwin.go"
+            - "!**/internal/pluginui/terminal_linux.go"
             - "!**/cmd/zalki/plugin_supervise.go"
             - "!**/cmd/zalki/plugin_supervise_binary.go"
             - "!**/cmd/zalki/plugin_supervise_device_darwin.go"

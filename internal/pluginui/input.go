@@ -1,4 +1,4 @@
-package main
+package pluginui
 
 import (
 	"bufio"
@@ -7,12 +7,14 @@ import (
 	"strings"
 )
 
-type pluginReviewAnswer uint8
+// Answer is the result of reading a confirmation.
+type Answer uint8
 
+// Confirmation outcomes.
 const (
-	pluginReviewInvalid pluginReviewAnswer = iota
-	pluginReviewCancel
-	pluginReviewAccept
+	Invalid Answer = iota
+	Cancel
+	Accept
 )
 
 var (
@@ -20,53 +22,53 @@ var (
 	errPluginReviewTooLong = errors.New("plugin install input is too long")
 )
 
-// readPluginReviewAnswer interprets bytes only. Its caller must verify a real
+// ReadInstallAnswer interprets bytes only. Its caller must verify a real
 // terminal, write the question successfully, own signal/termios restoration and
 // use one shared buffered reader across selector and confirmation operations.
 // An invalid answer is not approval; the controller permits at most 3 attempts.
-func readPluginReviewAnswer(in *bufio.Reader, raw bool) (pluginReviewAnswer, error) {
+func ReadInstallAnswer(in *bufio.Reader, raw bool) (Answer, error) {
 	if in == nil {
-		return pluginReviewCancel, errPluginReviewInput
+		return Cancel, errPluginReviewInput
 	}
 	if raw {
 		return readPluginReviewRaw(in)
 	}
-	line, complete, err := readPluginReviewLine(in, 256)
+	line, complete, err := ReadLine(in, 256)
 	if err != nil || !complete {
-		return pluginReviewCancel, err
+		return Cancel, err
 	}
 	switch strings.ToLower(strings.Trim(line, " \t\r")) {
 	case "y", "yes":
-		return pluginReviewAccept, nil
+		return Accept, nil
 	case "", "n", "no", "c", "cancel", "q":
-		return pluginReviewCancel, nil
+		return Cancel, nil
 	default:
-		return pluginReviewInvalid, nil
+		return Invalid, nil
 	}
 }
 
-func readPluginReviewRaw(in *bufio.Reader) (pluginReviewAnswer, error) {
+func readPluginReviewRaw(in *bufio.Reader) (Answer, error) {
 	key, err := in.ReadByte()
 	if errors.Is(err, io.EOF) {
-		return pluginReviewCancel, nil
+		return Cancel, nil
 	}
 	if err != nil {
-		return pluginReviewCancel, errPluginReviewInput
+		return Cancel, errPluginReviewInput
 	}
 	switch key {
 	case 'y', 'Y':
-		return pluginReviewAccept, nil
+		return Accept, nil
 	case '\n', '\r', 'n', 'N', 'c', 'C', 'q', 'Q', 3, 4, 0x1b:
-		return pluginReviewCancel, nil
+		return Cancel, nil
 	default:
-		return pluginReviewInvalid, nil
+		return Invalid, nil
 	}
 }
 
-// readPluginReviewLine requires a complete LF-terminated line. EOF discards any
+// ReadLine requires a complete LF-terminated line. EOF discards any
 // partial answer; overlong input aborts rather than draining an unbounded stream.
 // Ctrl-C/Ctrl-D/ESC cancel without treating following buffered bytes as consent.
-func readPluginReviewLine(in *bufio.Reader, limit int) (string, bool, error) {
+func ReadLine(in *bufio.Reader, limit int) (string, bool, error) {
 	if in == nil || limit < 1 || limit > 4096 {
 		return "", false, errPluginReviewInput
 	}
@@ -90,4 +92,28 @@ func readPluginReviewLine(in *bufio.Reader, limit int) (string, bool, error) {
 		}
 		line = append(line, key)
 	}
+}
+
+// ReadUpdateAnswer reads a confirmation or a toggle for standard access.
+func ReadUpdateAnswer(keys *bufio.Reader, raw bool) (string, error) {
+	if raw {
+		key, err := keys.Peek(1)
+		if err == nil && (key[0] == 's' || key[0] == 'S' || key[0] == 'r' || key[0] == 'R') {
+			_, err = keys.ReadByte()
+			return strings.ToLower(string(key)), err
+		}
+		answer, err := ReadInstallAnswer(keys, true)
+		if answer == Accept {
+			return "y", err
+		}
+		if answer == Cancel {
+			return "", err
+		}
+		return "invalid", err
+	}
+	line, complete, err := ReadLine(keys, 256)
+	if !complete {
+		return "", err
+	}
+	return strings.ToLower(strings.Trim(line, " \t\r")), err
 }

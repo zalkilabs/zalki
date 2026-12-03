@@ -15,12 +15,15 @@ import (
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
 	"github.com/zalkilabs/zalki/internal/plugins"
+	"github.com/zalkilabs/zalki/internal/pluginui"
 )
 
 // installWarning is the one warning on the install screen. It keeps every
 // statement of the build warning and of pluginTrustNotice in two lines.
 const installWarning = "Warning: no sandbox. The build runs now and the plugin runs later with your OS user access and normal environment; Zalki cannot undo what they do to your files.\n" +
 	"The plugin can read and change all your Zalki state. Access filters only what Zalki exposes, not file access. Install only code you trust."
+
+func isInstallTerminal(file *os.File) bool { return pluginui.IsTerminal(file) }
 
 type installChoice int
 
@@ -37,7 +40,7 @@ var installTerminal = func(in io.Reader) (installChoice, func()) {
 		return installNoTerminal, func() {}
 	}
 	if os.Getenv("TERM") != "dumb" {
-		if restore, err := rawInstallTerminal(file); err == nil {
+		if restore, err := pluginui.RawTerminal(file); err == nil {
 			return installRawKeys, restore
 		}
 	}

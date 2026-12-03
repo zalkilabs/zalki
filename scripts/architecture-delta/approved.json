@@ -6932,5 +6932,221 @@
       }
     },
     "reason": "A hook call that does not come from the client an adapter serves can now be told apart and ended quietly. A new optional adapter interface, ForeignClientAdapter, lets an adapter name the checks a call failed, and the Claude adapter implements it with the method ForeignClient. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "553d5a11645201ac03bf36083919fa32bfb2b798",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/pluginui.Accept",
+          "internal/pluginui.Answer",
+          "internal/pluginui.Cancel",
+          "internal/pluginui.ErrCandidates",
+          "internal/pluginui.ExactTargets",
+          "internal/pluginui.InstallPlan",
+          "internal/pluginui.InstallQuestion",
+          "internal/pluginui.Invalid",
+          "internal/pluginui.IsTerminal",
+          "internal/pluginui.PickTargets",
+          "internal/pluginui.PreviousInstall",
+          "internal/pluginui.RawTerminal",
+          "internal/pluginui.ReadInstallAnswer",
+          "internal/pluginui.ReadLine",
+          "internal/pluginui.ReadUpdateAnswer",
+          "internal/pluginui.RenderCandidates",
+          "internal/pluginui.RenderInstall",
+          "internal/pluginui.RenderUpdate",
+          "internal/pluginui.RequestedAccess",
+          "internal/pluginui.SimpleTargetName",
+          "internal/pluginui.Target",
+          "internal/pluginui.UpdatePlan"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/pluginui.Accept": "const (\n\tInvalid\tAnswer\t= iota\n\tCancel\n\tAccept\n)",
+          "const:internal/pluginui.Cancel": "const (\n\tInvalid\tAnswer\t= iota\n\tCancel\n\tAccept\n)",
+          "const:internal/pluginui.InstallQuestion": "const InstallQuestion = \"Install it? [y/N]\"",
+          "const:internal/pluginui.Invalid": "const (\n\tInvalid\tAnswer\t= iota\n\tCancel\n\tAccept\n)",
+          "function:internal/pluginui.ExactTargets": "func(ids []string) string",
+          "function:internal/pluginui.IsTerminal": "func(file *os.File) bool",
+          "function:internal/pluginui.PickTargets": "func(input string, candidates []Target) ([]string, error)",
+          "function:internal/pluginui.RawTerminal": "func(file *os.File) (func(), error)",
+          "function:internal/pluginui.ReadInstallAnswer": "func(in *bufio.Reader, raw bool) (Answer, error)",
+          "function:internal/pluginui.ReadLine": "func(in *bufio.Reader, limit int) (string, bool, error)",
+          "function:internal/pluginui.ReadUpdateAnswer": "func(keys *bufio.Reader, raw bool) (string, error)",
+          "function:internal/pluginui.RenderCandidates": "func(targets []Target) ([]string, error)",
+          "function:internal/pluginui.RenderInstall": "func(p InstallPlan) ([]string, error)",
+          "function:internal/pluginui.RenderUpdate": "func(plan UpdatePlan) ([]string, error)",
+          "function:internal/pluginui.SimpleTargetName": "func(name string) bool",
+          "type:internal/pluginui.Answer": "Answer uint8",
+          "type:internal/pluginui.InstallPlan": "InstallPlan struct {\n\tName, ID, Version, Source, Home\tstring\n\tBuild, Run\t\t\t[]string\n\tRequested\t\t\tRequestedAccess\n\tSend, Read\t\t\t[]string\n\tCandidates\t\t\t[]Target\n}",
+          "type:internal/pluginui.PreviousInstall": "PreviousInstall struct {\n\tRequested\t\t\tRequestedAccess\n\tStatus, Receive\t\t\tbool\n\tSend, Read, Build\t\t[]string\n\tSource, TreeSHA256, PinSHA256\tstring\n}",
+          "type:internal/pluginui.RequestedAccess": "RequestedAccess struct{ Status, Receive, Send, Read bool }",
+          "type:internal/pluginui.Target": "Target struct{ ID, Name string }",
+          "type:internal/pluginui.UpdatePlan": "UpdatePlan struct {\n\tInstall\t\tInstallPlan\n\tEnabled, Scope\tstring\n\tPrevious\tPreviousInstall\n\tTreeSHA256\tstring\n\tStatus, Receive\tbool\n}",
+          "var:internal/pluginui.ErrCandidates": "ErrCandidates = errors.New(\"too many or invalid plugin install candidates\")"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/pluginui.updateAccessDiff": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {
+          "cmd/zalki.updateAccessDiff": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "changed": {}
+      },
+      "imports": {
+        "added": [
+          "cmd/zalki -> internal/pluginui"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {
+          "internal/pluginui/terminal.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "internal/pluginui/terminal_darwin.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "internal/pluginui/terminal_linux.go": [
+            "golang.org/x/sys/unix"
+          ]
+        },
+        "removed": {
+          "cmd/zalki/plugin_install_term.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "cmd/zalki/plugin_install_term_darwin.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "cmd/zalki/plugin_install_term_linux.go": [
+            "golang.org/x/sys/unix"
+          ]
+        },
+        "changed": {}
+      }
+    },
+    "reason": "Separate plugin install and update screens, selection, input and terminal controls from command execution."
+  },
+  {
+    "base_commit": "553d5a11645201ac03bf36083919fa32bfb2b798",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/pluginui.Accept",
+          "internal/pluginui.Answer",
+          "internal/pluginui.Cancel",
+          "internal/pluginui.ErrCandidates",
+          "internal/pluginui.ExactTargets",
+          "internal/pluginui.InstallPlan",
+          "internal/pluginui.InstallQuestion",
+          "internal/pluginui.Invalid",
+          "internal/pluginui.IsTerminal",
+          "internal/pluginui.PickTargets",
+          "internal/pluginui.PreviousInstall",
+          "internal/pluginui.RawTerminal",
+          "internal/pluginui.ReadInstallAnswer",
+          "internal/pluginui.ReadLine",
+          "internal/pluginui.ReadUpdateAnswer",
+          "internal/pluginui.RenderCandidates",
+          "internal/pluginui.RenderInstall",
+          "internal/pluginui.RenderUpdate",
+          "internal/pluginui.RequestedAccess",
+          "internal/pluginui.SimpleTargetName",
+          "internal/pluginui.Target",
+          "internal/pluginui.UpdatePlan"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/pluginui.Accept": "const (\n\tInvalid\tAnswer\t= iota\n\tCancel\n\tAccept\n)",
+          "const:internal/pluginui.Cancel": "const (\n\tInvalid\tAnswer\t= iota\n\tCancel\n\tAccept\n)",
+          "const:internal/pluginui.InstallQuestion": "const InstallQuestion = \"Install it? [y/N]\"",
+          "const:internal/pluginui.Invalid": "const (\n\tInvalid\tAnswer\t= iota\n\tCancel\n\tAccept\n)",
+          "function:internal/pluginui.ExactTargets": "func(ids []string) string",
+          "function:internal/pluginui.IsTerminal": "func(file *os.File) bool",
+          "function:internal/pluginui.PickTargets": "func(input string, candidates []Target) ([]string, error)",
+          "function:internal/pluginui.RawTerminal": "func(file *os.File) (func(), error)",
+          "function:internal/pluginui.ReadInstallAnswer": "func(in *bufio.Reader, raw bool) (Answer, error)",
+          "function:internal/pluginui.ReadLine": "func(in *bufio.Reader, limit int) (string, bool, error)",
+          "function:internal/pluginui.ReadUpdateAnswer": "func(keys *bufio.Reader, raw bool) (string, error)",
+          "function:internal/pluginui.RenderCandidates": "func(targets []Target) ([]string, error)",
+          "function:internal/pluginui.RenderInstall": "func(p InstallPlan) ([]string, error)",
+          "function:internal/pluginui.RenderUpdate": "func(plan UpdatePlan) ([]string, error)",
+          "function:internal/pluginui.SimpleTargetName": "func(name string) bool",
+          "type:internal/pluginui.Answer": "Answer uint8",
+          "type:internal/pluginui.InstallPlan": "InstallPlan struct {\n\tName, ID, Version, Source, Home\tstring\n\tBuild, Run\t\t\t[]string\n\tRequested\t\t\tRequestedAccess\n\tSend, Read\t\t\t[]string\n\tCandidates\t\t\t[]Target\n}",
+          "type:internal/pluginui.PreviousInstall": "PreviousInstall struct {\n\tRequested\t\t\tRequestedAccess\n\tStatus, Receive\t\t\tbool\n\tSend, Read, Build\t\t[]string\n\tSource, TreeSHA256, PinSHA256\tstring\n}",
+          "type:internal/pluginui.RequestedAccess": "RequestedAccess struct{ Status, Receive, Send, Read bool }",
+          "type:internal/pluginui.Target": "Target struct{ ID, Name string }",
+          "type:internal/pluginui.UpdatePlan": "UpdatePlan struct {\n\tInstall\t\tInstallPlan\n\tEnabled, Scope\tstring\n\tPrevious\tPreviousInstall\n\tTreeSHA256\tstring\n\tStatus, Receive\tbool\n}",
+          "var:internal/pluginui.ErrCandidates": "ErrCandidates = errors.New(\"too many or invalid plugin install candidates\")"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/pluginui.updateAccessDiff": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {
+          "cmd/zalki.updateAccessDiff": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "changed": {}
+      },
+      "imports": {
+        "added": [
+          "cmd/zalki -> internal/pluginui"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {
+          "internal/pluginui/terminal.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "internal/pluginui/terminal_darwin.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "internal/pluginui/terminal_linux.go": [
+            "golang.org/x/sys/unix"
+          ]
+        },
+        "removed": {
+          "cmd/zalki/plugin_install_term.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "cmd/zalki/plugin_install_term_darwin.go": [
+            "golang.org/x/sys/unix"
+          ],
+          "cmd/zalki/plugin_install_term_linux.go": [
+            "golang.org/x/sys/unix"
+          ]
+        },
+        "changed": {}
+      }
+    },
+    "reason": "Separate plugin install and update screens, selection, input and terminal controls from command execution."
   }
 ]

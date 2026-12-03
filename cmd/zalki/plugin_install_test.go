@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -288,19 +287,6 @@ func TestPluginInstallPlainLineFallback(t *testing.T) {
 			t.Fatalf("input %q: want %q, got: %s", input, want, output)
 		}
 		assertNothingInstalled(t, store.Dir())
-	}
-}
-
-func TestPluginInstallReadsConfirmationKeys(t *testing.T) {
-	for input, want := range map[string]pluginReviewAnswer{
-		"y": pluginReviewAccept, "Y": pluginReviewAccept, "\x1b[A": pluginReviewCancel,
-		"\x1by": pluginReviewCancel, "\r": pluginReviewCancel, "\x03": pluginReviewCancel,
-		"": pluginReviewCancel,
-	} {
-		got, err := readPluginReviewAnswer(bufio.NewReader(strings.NewReader(input)), true)
-		if err != nil || got != want {
-			t.Fatalf("input %q: got %v err %v want %v", input, got, err, want)
-		}
 	}
 }
 

@@ -1,4 +1,4 @@
-package main
+package pluginui
 
 import (
 	"errors"
@@ -8,17 +8,18 @@ import (
 )
 
 var (
-	errPluginReviewCandidates = errors.New("too many or invalid plugin install candidates")
-	errPluginReviewTarget     = errors.New("choose #row, @actorID or a unique simple name from this snapshot")
-	errPluginReviewAmbiguous  = errors.New("that name or list is unclear; use #row or @actorID")
-	errPluginReviewTargetCap  = errors.New("choose at most 16 sessions for this access")
+	// ErrCandidates identifies a snapshot that cannot be used to select sessions.
+	ErrCandidates            = errors.New("too many or invalid plugin install candidates")
+	errPluginReviewTarget    = errors.New("choose #row, @actorID or a unique simple name from this snapshot")
+	errPluginReviewAmbiguous = errors.New("that name or list is unclear; use #row or @actorID")
+	errPluginReviewTargetCap = errors.New("choose at most 16 sessions for this access")
 )
 
-// Caller supplies validated native candidates and revalidates chosen IDs at
+// PickTargets reads selection tokens from a validated snapshot. The caller revalidates chosen IDs at
 // commit. Parse against this exact snapshot; never grant by current name later.
-func pickPluginReviewTargets(input string, candidates []pluginReviewTarget) ([]string, error) {
+func PickTargets(input string, candidates []Target) ([]string, error) {
 	if len(input) > 4096 {
-		return nil, errPluginReviewCandidates
+		return nil, ErrCandidates
 	}
 	index, err := indexPluginReviewCandidates(candidates)
 	if err != nil {
@@ -60,25 +61,25 @@ func resolvePluginReviewTarget(token string, index pluginReviewCandidates) (stri
 	if number, ok := strings.CutPrefix(token, "#"); ok {
 		row, err := strconv.Atoi(number)
 		if err == nil && strconv.Itoa(row) == number && row >= 1 && row <= len(index.rows) {
-			return index.rows[row-1].target.id, nil
+			return index.rows[row-1].target.ID, nil
 		}
 		return "", errPluginReviewTarget
 	}
 	if id, ok := strings.CutPrefix(token, "@"); ok {
 		if entry, exists := index.byID[id]; exists {
-			return entry.target.id, nil
+			return entry.target.ID, nil
 		}
 		return "", errPluginReviewTarget
 	}
-	if !simplePluginReviewName(token) {
+	if !SimpleTargetName(token) {
 		return "", errPluginReviewTarget
 	}
 	for _, entry := range index.rows {
-		if entry.target.name == token {
+		if entry.target.Name == token {
 			if !entry.bareAllowed {
 				return "", errPluginReviewAmbiguous
 			}
-			return entry.target.id, nil
+			return entry.target.ID, nil
 		}
 	}
 	return "", errPluginReviewTarget

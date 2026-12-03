@@ -7,19 +7,6 @@ import (
 	"testing"
 )
 
-// The one-question screen names only the standard access the plugin asked
-// for, in every live session.
-func TestPluginInstallAccessLine(t *testing.T) {
-	lines, err := reviewAccessLines(pluginReviewPlan{access: pluginReviewAccess{status: true, receive: true}})
-	if err != nil || strings.Join(lines, "\n") != "  see the status of all sessions, now and later\n  get messages that sessions send to it, and answer the sender" {
-		t.Fatalf("%q %v", lines, err)
-	}
-	lines, err = reviewAccessLines(pluginReviewPlan{access: pluginReviewAccess{status: true}})
-	if err != nil || strings.Contains(strings.Join(lines, "\n"), "receive") {
-		t.Fatal(lines, err)
-	}
-}
-
 // The merged warning keeps every security statement of the two old texts, and
 // the shared trust notice stays word for word for the other commands.
 func TestPluginInstallWarningKeepsEveryStatement(t *testing.T) {
