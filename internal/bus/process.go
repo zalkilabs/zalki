@@ -63,6 +63,50 @@ func ownerFrom(adapter agent.AdapterDescriptor, pid int, read func(int) (procwat
 	return nil
 }
 
+// rememberOwnerFor is rememberOwner for a start. When the adapter named an owner and it passes
+// acceptedOwner, that owner is recorded instead of the parent-process lookup; in every other case
+// (no owner named, or one that fails the check) it is exactly rememberOwner.
+func (s Store) rememberOwnerFor(id, kind string, named *model.ProcessRef, fences ...sessionFence) error {
+	owner := s.acceptedOwner(kind, named)
+	if owner == nil {
+		return s.rememberOwner(id, kind, true, fences...)
+	}
+	return s.locked(func() error {
+		v, err := sessionUnderFence(s, id, fences...)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		changed := false
+		if v.Owner == nil || *v.Owner != *owner {
+			v.Owner, changed = owner, true
+		}
+		if build := currentExecutable.loadedBuild; v.HookBuild != build {
+			v.HookBuild, changed = build, true
+		}
+		if changed {
+			return s.saveSession(v)
+		}
+		return nil
+	})
+}
+
+// acceptedOwner returns a copy of an owner an adapter named, with the role of its client, when the
+// adapter tracks its own process and the process exists now, belongs to this user, is not a zombie
+// and has the named start fingerprint. Anything else is no owner.
+func (s Store) acceptedOwner(kind string, named *model.ProcessRef) *model.ProcessRef {
+	if named == nil || !s.tracksOwnProcess(kind) || processLiveness(named) != model.LivenessAlive {
+		return nil
+	}
+	adapter, err := s.registry.Lookup(kind)
+	if err != nil {
+		return nil
+	}
+	return &model.ProcessRef{PID: named.PID, Start: named.Start, Role: adapter.Descriptor().OwnerRole}
+}
+
 // rememberOwner keeps the recorded owner process and hook build of a session up
 // to date. Under the journal lock it does this, in this order: load the session
 // (a missing one is not an error), update the owner if the session is not

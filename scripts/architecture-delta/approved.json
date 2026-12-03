@@ -7268,5 +7268,133 @@
       }
     },
     "reason": "A new client adapter, Grok Build, is added in the package internal/adapters/grok: its New function and the Adapter type with its six methods (descriptor, configuration, config folder, delivery, capabilities, startup output). The test helper package internal/agent/agenttest gets RunWithoutStartupText, the conformance run for an adapter whose client takes no startup text into the chat. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "e4515c860e751c004934832c32f18ac728a46ae9",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.ForeignClient",
+          "internal/adapters/grok.Adapter.RegisterHook"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/grok -> internal/procwatch"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "after": {
+              "Files": 1,
+              "Methods": 8
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 6
+            }
+          },
+          "internal/bus.Store": {
+            "after": {
+              "Files": 24,
+              "Methods": 80
+            },
+            "before": {
+              "Files": 24,
+              "Methods": 78
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.ForeignClient": "func(Adapter) func(event agent.HookInput, decoded bool) []string",
+          "function:internal/adapters/grok.Adapter.RegisterHook": "func(Adapter) func(event agent.HookInput) (agent.HookRegistration, error)"
+        },
+        "changed": {
+          "type:internal/agent.HookRegistration": {
+            "after": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n\tOwner\t\t\t*model.ProcessRef\n}",
+            "before": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "The Grok Build adapter now says who owns a chat and which start hooks to accept: its Adapter gets ForeignClient and RegisterHook (so six methods become eight), it reads the process list of a chat through internal/procwatch, and a hook registration (agent.HookRegistration) can name its owner process (new field Owner). Store gets two small methods in core for remembering that owner. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "e4515c860e751c004934832c32f18ac728a46ae9",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.ForeignClient",
+          "internal/adapters/grok.Adapter.RegisterHook"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/grok -> internal/procwatch"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "after": {
+              "Files": 1,
+              "Methods": 8
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 6
+            }
+          },
+          "internal/bus.Store": {
+            "after": {
+              "Files": 24,
+              "Methods": 80
+            },
+            "before": {
+              "Files": 24,
+              "Methods": 78
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.ForeignClient": "func(Adapter) func(event agent.HookInput, decoded bool) []string",
+          "function:internal/adapters/grok.Adapter.RegisterHook": "func(Adapter) func(event agent.HookInput) (agent.HookRegistration, error)"
+        },
+        "changed": {
+          "type:internal/agent.HookRegistration": {
+            "after": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n\tOwner\t\t\t*model.ProcessRef\n}",
+            "before": "HookRegistration struct {\n\tEndpoint\t\t*model.Endpoint\n\tPreserveGeneration\tbool\n\tPreserveUnlessLive\tbool\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "The Grok Build adapter now says who owns a chat and which start hooks to accept: its Adapter gets ForeignClient and RegisterHook (so six methods become eight), it reads the process list of a chat through internal/procwatch, and a hook registration (agent.HookRegistration) can name its owner process (new field Owner). Store gets two small methods in core for remembering that owner. Nothing else in the exported surface changes."
   }
 ]
