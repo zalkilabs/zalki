@@ -1,0 +1,109 @@
+// Package grok implements the adapter for the Grok Build terminal client: its hook
+// file and MCP entry, the hook events it sends, and the client's own folders.
+// Core messaging and journal policy remain in bus.
+package grok
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/zalkilabs/zalki/internal/agent"
+	"github.com/zalkilabs/zalki/internal/clientconfig"
+	"github.com/zalkilabs/zalki/internal/model"
+)
+
+// kind is the adapter's technical id (the client's own folder and variable name).
+// label is the public name in list_agents, doctor, the installer notice and the
+// docs; it is one constant so that a rename touches one place.
+const (
+	kind  = "grok"
+	label = "Grok Build"
+)
+
+// Adapter implements the Grok Build client.
+type Adapter struct{ agent.StandardHooks }
+
+var (
+	_ agent.HookAdapter          = Adapter{}
+	_ agent.ConfigurationAdapter = Adapter{}
+)
+
+// New returns the Grok Build adapter.
+func New() Adapter { return Adapter{} }
+
+// Paths relative to the home directory. hooksPath is a file Zalki owns as a whole:
+// the client reads every *.json in its hooks folder, so a dedicated file never
+// touches another tool's hooks. configPath is the client's own settings file; only
+// the Zalki MCP block is added to it.
+const (
+	hooksPath  = ".grok/hooks/zalki.json"
+	configPath = ".grok/config.toml"
+	rootEnv    = "GROK_HOME"
+)
+
+// Configuration declares the hook file and the MCP entry. The hook file uses the matcher-group shape
+// the client documents for its hooks folder. The MCP entry is a TOML block named zalki: by the
+// client's rule that its own config outranks the Claude-compatible source, it replaces a
+// Claude-sourced entry of the same name instead of adding a second copy.
+func (a Adapter) Configuration(binary string, args []string) []model.ConfigDeclaration {
+	return declarations(a.Descriptor().Hooks, binary, args)
+}
+
+// declarations are the hook file and the MCP entry.
+func declarations(events map[string]string, binary string, args []string) []model.ConfigDeclaration {
+	hooks := clientconfig.HookConfig(events, clientconfig.HookCommand(binary, args, kind), false)
+	command, _ := json.Marshal(binary)
+	arguments, _ := json.Marshal(append(append([]string{}, args...), "mcp"))
+	mcp := fmt.Sprintf("\n[mcp_servers.zalki]\ncommand = %s\nargs = %s\n", command, arguments)
+	return []model.ConfigDeclaration{
+		{Path: hooksPath, ConfigRootEnv: rootEnv, Draft: "grok-hooks.json", JSON: hooks},
+		{Path: configPath, ConfigRootEnv: rootEnv, Draft: "grok-mcp.toml", TOML: mcp},
+	}
+}
+
+// Descriptor names the client and the hook events the installed file subscribes to.
+// The event name arrives under hook_event_name in Claude's PascalCase (the client
+// sends it twice, also in snake case under hookEventName; core reads this one).
+func (Adapter) Descriptor() agent.AdapterDescriptor {
+	return agent.AdapterDescriptor{
+		Kind: kind, Label: label, HookEventKey: "hook_event_name",
+		Hooks: map[string]string{
+			"SessionStart": "SessionStart", "SessionEnd": "SessionEnd", "UserPromptSubmit": "UserPromptSubmit",
+			"PostToolUse": "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt",
+		},
+		// No process names: the process that runs a chat is not found by walking up from a hook. The names
+		// the client's program may have ("agent" is also another client's, "agent-host" is a daemon shared by
+		// many chats) would make a shared process the owner of every chat.
+		OwnerRole: "client", Executable: "grok",
+		InstallNotice: label + ": the client asks you to trust each new folder once, because Zalki adds a hook.",
+		Notes:         []string{"Check GROK_HOME and HOME for the client's folder. Use an absolute UTF-8 path; a leading ~ is not expanded."},
+	}
+}
+
+// ReceiveCapabilities: a chat of this client has no socket. Until wake exists a message
+// is delivered at the chat's next hook, and an idle chat is not woken.
+func (Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
+	return model.ReceiveCapabilities{Delivery: "next_hook", Inbox: model.InboxJournal, BusyDelivery: model.DeliveryNextHook, LifecycleHooks: true, HookDelivery: true}
+}
+
+// Deliver leaves the message for the chat's next hook.
+func (Adapter) Deliver(context.Context, model.Message, model.Session) model.Receipt {
+	return model.NewReceipt(model.StatusPendingActivity)
+}
+
+// ConfigDir is the client's folder: GROK_HOME when it is an absolute path, else ~/.grok.
+func (Adapter) ConfigDir() string {
+	home, _ := os.UserHomeDir()
+	return clientconfig.ConfigDir(rootEnv, filepath.Join(home, ".grok"))
+}
+
+// StartupOutput is the reply to the SessionStart hook. The client reads only a top-level systemMessage
+// of that reply and shows it to the user; it gives the model nothing from a SessionStart hook, and what
+// else the reply holds is discarded. So the reply is one fixed line for the user: the startup text, with
+// the capability, is never put in it.
+func (Adapter) StartupOutput(agent.StartupContext) (any, error) {
+	return map[string]any{"systemMessage": "Zalki is connected to this " + label + " chat."}, nil
+}

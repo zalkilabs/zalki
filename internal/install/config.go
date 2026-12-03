@@ -18,7 +18,7 @@ type ConfigFile struct {
 	Draft string
 	JSON  map[string]any
 	TOML  string
-	// ConfigRootEnv relocates this file's basename; Path remains its stable ownership key.
+	// ConfigRootEnv relocates this file below the client's root (its path under the first folder of Path); Path remains its stable ownership key.
 	ConfigRootEnv string
 	// OwnedEntry is the top-level key whose value zalki owns as a whole; JSON is
 	// then exactly {OwnedEntry: entry}. See model.ConfigDeclaration.
@@ -39,7 +39,16 @@ func (file ConfigFile) target(home string) (string, error) {
 	if !filepath.IsAbs(root) {
 		return "", fmt.Errorf("%s must be an absolute configuration directory", file.ConfigRootEnv)
 	}
-	return filepath.Join(root, filepath.Base(file.Path)), nil
+	return filepath.Join(root, relocated(file.Path)), nil
+}
+
+// relocated is the part of a client file path that moves with the client's root: the path below its
+// first folder (hooks/zalki.json for .grok/hooks/zalki.json), or the file name when there is no folder.
+func relocated(path string) string {
+	if _, below, ok := strings.Cut(path, "/"); ok {
+		return filepath.FromSlash(below)
+	}
+	return filepath.Base(path)
 }
 
 func backupStamp() string {
