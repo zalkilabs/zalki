@@ -20,7 +20,7 @@ func TestSessionWriterInventory(t *testing.T) {
 		"hook_lifecycle.go:ApplyLifecycle": 1, "hook_lifecycle.go:ClaimRecovery": 1,
 		"hook_registration.go:registerPromptAbsent": 1,
 		"listener.go:Arm": 1, "listener.go:Confirm": 1, "listener.go:Close": 1,
-		"process.go:rememberOwner": 1, "prune.go:sweepRetired": 1, "prune.go:retireIfDue": 1,
+		"process.go:rememberOwner": 1, "process.go:rememberOwnerFor": 1, "prune.go:sweepRetired": 1, "prune.go:retireIfDue": 1,
 		"event_commit.go:saveSessionWith": 1, "event_commit.go:saveSessionFor": 1,
 		"session.go:registerSession": 1, "session.go:updateSession": 1, "session.go:saveSession": 1,
 		"session_names.go:hookName": 1, "task.go:SetTask": 1,

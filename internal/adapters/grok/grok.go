@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/clientconfig"
@@ -19,8 +20,9 @@ import (
 // label is the public name in list_agents, doctor, the installer notice and the
 // docs; it is one constant so that a rename touches one place.
 const (
-	kind  = "grok"
-	label = "Grok Build"
+	kind      = "grok"
+	label     = "Grok Build"
+	ownerRole = "client"
 )
 
 // Adapter implements the Grok Build client.
@@ -29,6 +31,7 @@ type Adapter struct{ agent.StandardHooks }
 var (
 	_ agent.HookAdapter          = Adapter{}
 	_ agent.ConfigurationAdapter = Adapter{}
+	_ agent.ForeignClientAdapter = Adapter{}
 )
 
 // New returns the Grok Build adapter.
@@ -74,10 +77,9 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 			"SessionStart": "SessionStart", "SessionEnd": "SessionEnd", "UserPromptSubmit": "UserPromptSubmit",
 			"PostToolUse": "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt",
 		},
-		// No process names: the process that runs a chat is not found by walking up from a hook. The names
-		// the client's program may have ("agent" is also another client's, "agent-host" is a daemon shared by
-		// many chats) would make a shared process the owner of every chat.
-		OwnerRole: "client", Executable: "grok",
+		// No process names: the owner of a chat comes from the client's own list of open chats (see
+		// RegisterHook), never from the parent processes of a hook, which run in a shared daemon.
+		OwnerRole: ownerRole, Executable: "grok",
 		InstallNotice: label + ": the client asks you to trust each new folder once, because Zalki adds a hook.",
 		Notes:         []string{"Check GROK_HOME and HOME for the client's folder. Use an absolute UTF-8 path; a leading ~ is not expanded."},
 	}
@@ -92,6 +94,36 @@ func (Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
 // Deliver leaves the message for the chat's next hook.
 func (Adapter) Deliver(context.Context, model.Message, model.Session) model.Receipt {
 	return model.NewReceipt(model.StatusPendingActivity)
+}
+
+// RegisterHook registers a chat at its start. Its owner is the process the client lists for the
+// chat. A resumed chat (the source is "load") keeps its registration once its earlier process is
+// gone, as the other clients do.
+func (Adapter) RegisterHook(event agent.HookInput) (agent.HookRegistration, error) {
+	return agent.HookRegistration{PreserveUnlessLive: event.Source == "load", Owner: ownerOf(Adapter{}.ConfigDir(), event.SessionID)}, nil
+}
+
+// ForeignClient says what makes a hook call not look like a call of a Grok Build chat that is open:
+// "env" when the client's own variables (the chat id and the event name) are missing, "session" when
+// the chat id of the input is not the one in the environment, and "not_listed" when a start hook
+// comes from a chat that the client does not list as open with a running process. Only a start can
+// register a chat, so only a start needs the listing: the end of a chat may come after the client
+// has dropped its row.
+func (Adapter) ForeignClient(event agent.HookInput, decoded bool) []string {
+	id := os.Getenv("GROK_SESSION_ID")
+	if id == "" || os.Getenv("GROK_HOOK_EVENT") == "" {
+		return []string{"env"}
+	}
+	if !decoded {
+		return nil
+	}
+	if !strings.EqualFold(id, event.SessionID) {
+		return []string{"session"}
+	}
+	if event.Event == "SessionStart" && !openChat(Adapter{}.ConfigDir(), id) {
+		return []string{"not_listed"}
+	}
+	return nil
 }
 
 // ConfigDir is the client's folder: GROK_HOME when it is an absolute path, else ~/.grok.

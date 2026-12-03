@@ -271,7 +271,7 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 	runtime := hookRuntime{store: s.Store, actor: id, kind: kind, event: event.Event, generation: session.Generation, generationBound: true}
 	fence := fenceOf(runtime)
 	trace.stage = "owner"
-	if err := s.Store.rememberOwner(id, kind, true, fence); err != nil {
+	if err := s.Store.rememberOwnerFor(id, kind, registration.Owner, fence); err != nil {
 		return err
 	}
 	if event.SessionTitle != nil {

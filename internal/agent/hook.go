@@ -53,6 +53,11 @@ type HookRegistration struct {
 	// the chat is not known to be running (a resume, or a start of a known chat).
 	// A chat whose liveness is unknown counts as not running.
 	PreserveUnlessLive bool
+	// Owner is the process of the chat, for an adapter that reads it from the client's own record
+	// instead of from the hook's parent processes. Core records it only after it has checked that
+	// the process exists, belongs to this user and has this start fingerprint; an owner that fails
+	// the check is treated as no owner. A nil Owner leaves the owner to core's usual lookup.
+	Owner *model.ProcessRef
 }
 
 // HookAdapter normalizes lifecycle hooks and supplies client startup output.
