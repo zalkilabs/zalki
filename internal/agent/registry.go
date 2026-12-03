@@ -30,6 +30,9 @@ func NewRegistry(adapters ...Adapter) (*Registry, error) {
 		}
 		r.adapters[d.Kind] = adapter
 	}
+	if err := validateCallSources(r.CallSources()); err != nil {
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -70,6 +73,7 @@ func declarationProblems(adapter Adapter, d AdapterDescriptor) []error {
 	add(validateInstallNotice(d))
 	add(validatePromptReply(d))
 	add(validateActivityRule(d))
+	add(validateCallSource(adapter, d.Kind))
 	return problems
 }
 

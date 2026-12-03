@@ -195,7 +195,7 @@ func discoveryOutput(service Bus, value discoveryResult, err error) DiscoveryOut
 func addToolOutput[T, O any](server *mcp.Server, service Bus, tool *mcp.Tool, call func(context.Context, toolArgs) (T, error), wrap func(Bus, T, error) O) {
 	mcp.AddTool(server, tool, func(ctx context.Context, request *mcp.CallToolRequest, args toolArgs) (*mcp.CallToolResult, O, error) {
 		started := time.Now()
-		value, err := call(ctx, args)
+		value, err := call(ctx, withProof(ctx, args))
 		service.ObserveTool(tool.Name, args.Actor, args.MessageID, time.Since(started), err)
 		output := wrap(service, value, err)
 		if err != nil {
@@ -219,6 +219,8 @@ type Bus interface {
 	DiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, error)
 	// SessionLimits are the times after which a session is said to show no activity.
 	SessionLimits() bus.SessionLimits
+	// AttestCall finds the session that makes a tool call from the call's _meta.
+	AttestCall(meta map[string]any) (bus.CallGrant, bool, error)
 	// UncertainDelivery gives a client's own wording for an unconfirmed delivery to it.
 	UncertainDelivery(kind string) (receiver, acknowledged string)
 }
@@ -235,7 +237,7 @@ func newServer(service Bus) *mcp.Server {
 			"runtime.needs_restart means reconnect this server.",
 	})
 	definitions := toolTable()
-	server.AddReceivingMiddleware(argumentHints(definitions))
+	server.AddReceivingMiddleware(attestCalls(service), argumentHints(definitions))
 	for _, definition := range definitions {
 		definition.register(server, service)
 	}

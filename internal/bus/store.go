@@ -32,6 +32,8 @@ type Store struct {
 	sessionLimits SessionLimits
 	// wakePerPair and wakePerReceiver are the wake limits per hour; zero is off.
 	wakePerPair, wakePerReceiver int
+	// grants holds the proofs of the tool calls that run now. Copies of a Store share it.
+	grants *callGrants
 }
 
 // StoreOption sets one optional part of a Store.
@@ -59,7 +61,7 @@ func WithPluginDelivery(check pluginDeliveryCheck) StoreOption {
 // StoreAt returns a Store for the state directory dir. It does not check the
 // registry: use NewStore when the Store must resolve agent kinds.
 func StoreAt(dir string, opts ...StoreOption) Store {
-	return Store{dir: dir, sessionLimits: defaultSessionLimits}.With(opts...)
+	return Store{dir: dir, sessionLimits: defaultSessionLimits, grants: newCallGrants()}.With(opts...)
 }
 
 // With returns a copy of the Store with the options applied.
@@ -85,7 +87,7 @@ func NewStore(dir string, registry *agent.Registry, logger *slog.Logger, opts ..
 	if len(registry.Kinds()) == 0 {
 		return Store{}, errors.New("an agent registry with at least one adapter is required")
 	}
-	return Store{dir: dir, registry: registry, logger: logger, maxBodyBytes: model.MaxMessageBodyBytes, sessionLimits: defaultSessionLimits}.With(opts...), nil
+	return Store{dir: dir, registry: registry, logger: logger, maxBodyBytes: model.MaxMessageBodyBytes, sessionLimits: defaultSessionLimits, grants: newCallGrants()}.With(opts...), nil
 }
 
 func privateDir(path string) error {

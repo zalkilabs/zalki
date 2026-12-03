@@ -7396,5 +7396,195 @@
       }
     },
     "reason": "The Grok Build adapter now says who owns a chat and which start hooks to accept: its Adapter gets ForeignClient and RegisterHook (so six methods become eight), it reads the process list of a chat through internal/procwatch, and a hook registration (agent.HookRegistration) can name its owner process (new field Owner). Store gets two small methods in core for remembering that owner. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "c1a76091279777bad278fad0944d939238408d11",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/agent.CallSource",
+          "internal/agent.CallSourceAdapter",
+          "internal/agent.KindCallSource",
+          "internal/agent.Registry.CallSources",
+          "internal/bus.CallGrant",
+          "internal/bus.CallProofPrefix",
+          "internal/bus.Service.AttestCall",
+          "internal/bus.Store.AttestCall",
+          "internal/bus.Store.RecordCall"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/bus.CallProofPrefix": "const CallProofPrefix = \"call-\"",
+          "function:internal/agent.Registry.CallSources": "func(*Registry) func() []KindCallSource",
+          "function:internal/bus.Service.AttestCall": "func(*Service) func(meta map[string]any) (CallGrant, bool, error)",
+          "function:internal/bus.Store.AttestCall": "func(Store) func(meta map[string]any) (grant CallGrant, attested bool, err error)",
+          "function:internal/bus.Store.RecordCall": "func(Store) func(actor, callID string) error",
+          "type:internal/agent.CallSource": "CallSource struct {\n\tCallKey\t\tstring\n\tSessionKey\tstring\n}",
+          "type:internal/agent.CallSourceAdapter": "CallSourceAdapter interface{ CallSource() CallSource }",
+          "type:internal/agent.KindCallSource": "KindCallSource struct {\n\tKind\tstring\n\tCallSource\n}",
+          "type:internal/bus.CallGrant": "CallGrant struct {\n\tActor\tstring\n\tProof\tstring\n\tRelease\tfunc()\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n}"
+          },
+          "type:internal/mcpserver.Bus": {
+            "before": "Bus interface {\n\tSend(ctx context.Context, request bus.SendRequest) (model.Message, error)\n\tReply(ctx context.Context, request bus.ReplyRequest) (model.Message, error)\n\tWatch(actor, key, to string) (bus.WatchResult, error)\n\tSetTask(actor, key, task string) (bus.TaskResult, error)\n\tObserveTool(name, actor, id string, elapsed time.Duration, err error)\n\tRuntimeStatus() bus.RuntimeStatus\n\tAck(actor, key, id string) (model.Message, error)\n\tReadMessages(query bus.MessageQuery) (bus.MessageBatch, error)\n\tDiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, error)\n\tSessionLimits() bus.SessionLimits\n\tUncertainDelivery(kind string) (receiver, acknowledged string)\n}",
+            "after": "Bus interface {\n\tSend(ctx context.Context, request bus.SendRequest) (model.Message, error)\n\tReply(ctx context.Context, request bus.ReplyRequest) (model.Message, error)\n\tWatch(actor, key, to string) (bus.WatchResult, error)\n\tSetTask(actor, key, task string) (bus.TaskResult, error)\n\tObserveTool(name, actor, id string, elapsed time.Duration, err error)\n\tRuntimeStatus() bus.RuntimeStatus\n\tAck(actor, key, id string) (model.Message, error)\n\tReadMessages(query bus.MessageQuery) (bus.MessageBatch, error)\n\tDiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, error)\n\tSessionLimits() bus.SessionLimits\n\tAttestCall(meta map[string]any) (bus.CallGrant, bool, error)\n\tUncertainDelivery(kind string) (receiver, acknowledged string)\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.callGrants": {
+            "Methods": 2,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/agent.Registry": {
+            "before": {
+              "Methods": 3,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 4,
+              "Files": 3
+            }
+          },
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 33,
+              "Files": 13
+            },
+            "after": {
+              "Methods": 34,
+              "Files": 13
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 80,
+              "Files": 24
+            },
+            "after": {
+              "Methods": 84,
+              "Files": 25
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A tool call can be identified by its client. The agent package gets the type CallSource (the metadata key that holds the call id, and an optional key for the client's own session id), the interface CallSourceAdapter that an adapter implements to declare it, the type KindCallSource and the method Registry.CallSources. The bus package gets Store.RecordCall (the client's hook records a call for a session), Store.AttestCall and Service.AttestCall (the server reads that record once and finds the session), the type CallGrant (the proof of one running call) and the constant CallProofPrefix (every proof starts with it, so the server can refuse such a value as an argument). The MCP server's Bus interface gets AttestCall, and the Store holds a small table of the proofs of running calls. The export count goes from 596 to 605 (9 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "c1a76091279777bad278fad0944d939238408d11",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/agent.CallSource",
+          "internal/agent.CallSourceAdapter",
+          "internal/agent.KindCallSource",
+          "internal/agent.Registry.CallSources",
+          "internal/bus.CallGrant",
+          "internal/bus.CallProofPrefix",
+          "internal/bus.Service.AttestCall",
+          "internal/bus.Store.AttestCall",
+          "internal/bus.Store.RecordCall"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/bus.CallProofPrefix": "const CallProofPrefix = \"call-\"",
+          "function:internal/agent.Registry.CallSources": "func(*Registry) func() []KindCallSource",
+          "function:internal/bus.Service.AttestCall": "func(*Service) func(meta map[string]any) (CallGrant, bool, error)",
+          "function:internal/bus.Store.AttestCall": "func(Store) func(meta map[string]any) (grant CallGrant, attested bool, err error)",
+          "function:internal/bus.Store.RecordCall": "func(Store) func(actor, callID string) error",
+          "type:internal/agent.CallSource": "CallSource struct {\n\tCallKey\t\tstring\n\tSessionKey\tstring\n}",
+          "type:internal/agent.CallSourceAdapter": "CallSourceAdapter interface{ CallSource() CallSource }",
+          "type:internal/agent.KindCallSource": "KindCallSource struct {\n\tKind\tstring\n\tCallSource\n}",
+          "type:internal/bus.CallGrant": "CallGrant struct {\n\tActor\tstring\n\tProof\tstring\n\tRelease\tfunc()\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n}"
+          },
+          "type:internal/mcpserver.Bus": {
+            "before": "Bus interface {\n\tSend(ctx context.Context, request bus.SendRequest) (model.Message, error)\n\tReply(ctx context.Context, request bus.ReplyRequest) (model.Message, error)\n\tWatch(actor, key, to string) (bus.WatchResult, error)\n\tSetTask(actor, key, task string) (bus.TaskResult, error)\n\tObserveTool(name, actor, id string, elapsed time.Duration, err error)\n\tRuntimeStatus() bus.RuntimeStatus\n\tAck(actor, key, id string) (model.Message, error)\n\tReadMessages(query bus.MessageQuery) (bus.MessageBatch, error)\n\tDiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, error)\n\tSessionLimits() bus.SessionLimits\n\tUncertainDelivery(kind string) (receiver, acknowledged string)\n}",
+            "after": "Bus interface {\n\tSend(ctx context.Context, request bus.SendRequest) (model.Message, error)\n\tReply(ctx context.Context, request bus.ReplyRequest) (model.Message, error)\n\tWatch(actor, key, to string) (bus.WatchResult, error)\n\tSetTask(actor, key, task string) (bus.TaskResult, error)\n\tObserveTool(name, actor, id string, elapsed time.Duration, err error)\n\tRuntimeStatus() bus.RuntimeStatus\n\tAck(actor, key, id string) (model.Message, error)\n\tReadMessages(query bus.MessageQuery) (bus.MessageBatch, error)\n\tDiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, error)\n\tSessionLimits() bus.SessionLimits\n\tAttestCall(meta map[string]any) (bus.CallGrant, bool, error)\n\tUncertainDelivery(kind string) (receiver, acknowledged string)\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.callGrants": {
+            "Methods": 2,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/agent.Registry": {
+            "before": {
+              "Methods": 3,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 4,
+              "Files": 3
+            }
+          },
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 33,
+              "Files": 13
+            },
+            "after": {
+              "Methods": 34,
+              "Files": 13
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 80,
+              "Files": 24
+            },
+            "after": {
+              "Methods": 84,
+              "Files": 25
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A tool call can be identified by its client. The agent package gets the type CallSource (the metadata key that holds the call id, and an optional key for the client's own session id), the interface CallSourceAdapter that an adapter implements to declare it, the type KindCallSource and the method Registry.CallSources. The bus package gets Store.RecordCall (the client's hook records a call for a session), Store.AttestCall and Service.AttestCall (the server reads that record once and finds the session), the type CallGrant (the proof of one running call) and the constant CallProofPrefix (every proof starts with it, so the server can refuse such a value as an argument). The MCP server's Bus interface gets AttestCall, and the Store holds a small table of the proofs of running calls. The export count goes from 596 to 605 (9 added, 0 removed). No import or OS call changes."
   }
 ]

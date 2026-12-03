@@ -23,6 +23,7 @@
 //	RecoveryHintAdapter  diagnostics hints                     no client-specific hint
 //	Listener             cursor-style wake-up listener         sessions never listen
 //	DiagnosticsAdapter   doctor section about the client         no section for this adapter
+//	CallSourceAdapter    which chat makes a tool call          the capability argument decides
 //
 // Package agenttest runs a shared conformance check against any adapter.
 package agent
