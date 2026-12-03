@@ -248,9 +248,10 @@ linters:
           list-mode: lax
           allow:
             - github.com/zalkilabs/zalki/internal/adapters/internal/socketio$
+            - github.com/zalkilabs/zalki/internal/adapters/internal/wakelisten$
           deny:
             - pkg: github.com/zalkilabs/zalki/internal/adapters
-              desc: Clients must not import the composition root or each other; only socketio is shared.
+              desc: Clients must not import the composition root or each other; only socketio and wakelisten are shared.
             - pkg: github.com/zalkilabs/zalki/internal/install
               desc: Clients build configuration patches with clientconfig, not the installer.
         # Client production code reaches bus only through the agent contract.
@@ -271,6 +272,14 @@ linters:
           list-mode: strict
           allow:
             - $gostd
+        wake-listen:
+          files: ["**/internal/adapters/internal/wakelisten/**"]
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/zalkilabs/zalki/internal/agent$
+            - github.com/zalkilabs/zalki/internal/model$
+            - github.com/zalkilabs/zalki/internal/adapters/internal/socketio$
     staticcheck:
       # ST1005 flags product names ("Cursor", "Claude") that start error strings.
       checks: ["all", "-ST1000", "-ST1003", "-ST1005", "-ST1016", "-ST1020", "-ST1021", "-ST1022"]

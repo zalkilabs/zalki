@@ -7,20 +7,15 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
-	"time"
 
+	"github.com/zalkilabs/zalki/internal/adapters/internal/wakelisten"
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
 // wakeHint binds a native listener notification to a message and receiving
 // registration. Peer text and credentials never enter this wire contract.
-type wakeHint struct {
-	MessageID  string `json:"message_id"`
-	Generation string `json:"generation"`
-}
+type wakeHint = wakelisten.Hint
 
 // deliveryLease is the part of a core listener lease that hint handling uses.
 type deliveryLease interface {
@@ -50,25 +45,12 @@ func Listen(ctx context.Context, acquire func(actor, key string) (agent.Listener
 		return err
 	}
 	defer func() { lease.Close(resultErr) }()
-	// Keep below macOS's Unix-socket path limit, independent of long home/TMPDIR
-	// paths. Each listener owns a fresh private directory and removes only that.
-	dir, err := os.MkdirTemp("/tmp", "zalki-cursor-")
+	listener, cleanup, err := wakelisten.Open("zalki-cursor-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of this listener's private temporary directory.
-	dir, err = filepath.EvalSymlinks(dir)
-	if err != nil {
-		return err
-	}
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "inbox.sock"), Net: "unix"})
-	if err != nil {
-		return err
-	}
+	defer cleanup()
 	defer listener.Close() //nolint:errcheck // Cancellation may already have closed the listener.
-	if err := os.Chmod(listener.Addr().String(), 0600); err != nil {
-		return err
-	}
 	endpoint, err := inspect(listener.Addr().String())
 	if err != nil {
 		return err
@@ -86,25 +68,9 @@ func Listen(ctx context.Context, acquire func(actor, key string) (agent.Listener
 	if err := lease.Confirm(listenerConfirmed); err != nil {
 		return err
 	}
-	for {
-		conn, err := listener.AcceptUnix()
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
-		}
-		err = consumeHint(conn, lease, output)
-		_ = conn.Close() // The wake attempt has already completed.
-		if errors.Is(err, errListenerOutput) {
-			return err
-		}
-		if err != nil {
-			lease.RejectHint(err)
-		}
-		// Invalid or stale hints cannot terminate the valid listener, and neither
-		// their content nor their errors are printed into the model's inbox.
-	}
+	// Invalid or stale hints cannot terminate the valid listener, and neither
+	// their content nor their errors are printed into the model's inbox.
+	return wakelisten.Serve(ctx, listener, lease, "Cursor", printWake(output), func(err error) bool { return errors.Is(err, errListenerOutput) }, lease.RejectHint)
 }
 
 // listenerConfirmed resets the recovery guard once a listener is announced.
@@ -114,27 +80,19 @@ func listenerConfirmed(v model.SessionView) (json.RawMessage, error) {
 	return encodeCursorState(state), nil
 }
 
-func consumeHint(conn net.Conn, lease deliveryLease, output io.Writer) error {
-	if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
-		return err
-	}
-	var hint wakeHint
-	if err := json.NewDecoder(io.LimitReader(conn, 4096)).Decode(&hint); err != nil {
-		return err
-	}
-	if hint.Generation != lease.Generation() {
-		return errors.New("stale Cursor wake generation")
-	}
-	acknowledged, err := lease.ValidateDelivery(hint.MessageID)
-	if err != nil {
-		return err
-	}
-	if !acknowledged {
-		// Only validated IDs enter notifications; peer text stays in the journal.
-		if _, err := fmt.Fprintln(output, "ZALKI_WAKE", hint.MessageID); err != nil {
+// printWake is the Cursor wake action: one ZALKI_WAKE line for a validated,
+// unread message. Only validated IDs enter notifications; peer text stays in the
+// journal. A failed write ends the listener (errListenerOutput).
+func printWake(output io.Writer) func(messageID string) error {
+	return func(id string) error {
+		if _, err := fmt.Fprintln(output, "ZALKI_WAKE", id); err != nil {
 			return fmt.Errorf("%w: %w", errListenerOutput, err)
 		}
-		lease.WakeEmitted(hint.MessageID)
+		return nil
 	}
-	return json.NewEncoder(conn).Encode(hint)
+}
+
+// consumeHint handles one hint on conn.
+func consumeHint(conn net.Conn, lease deliveryLease, output io.Writer) error {
+	return wakelisten.Consume(conn, lease, "Cursor", printWake(output))
 }
