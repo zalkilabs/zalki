@@ -76,13 +76,16 @@ func (s Store) register(kind, id, cwd string, endpoint *model.Endpoint, compact 
 }
 
 // keepRule says when a registration keeps the generation of the chat it
-// replaces: never, always (a compaction) or when the earlier process is gone.
+// replaces: never, always (a compaction), always with its credential, or when
+// the earlier process is gone.
 type keepRule int
 
 const (
 	keepNever keepRule = iota
 	keepAlways
 	keepUnlessLive
+	// keepWithCredential is keepAlways that also keeps the credential of the chat it keeps.
+	keepWithCredential
 )
 
 // Compaction refreshes the model's private capability without replacing the
@@ -104,7 +107,7 @@ func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, ru
 			return err
 		}
 		compact := keepsRegistration(s, rule, exists, current, session)
-		if err := checkCompactConfigRoot(current, session, rule == keepAlways && exists); err != nil {
+		if err := checkCompactConfigRoot(current, session, rule.keepsAlways() && exists); err != nil {
 			return err
 		}
 		if err := retainSessionPluginPolicy(s, current, &session, compact, exists); err != nil {
@@ -112,7 +115,7 @@ func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, ru
 		}
 		if compact && exists && !current.Retired {
 			preserved = true
-			keepRegistration(&session, current)
+			keepRegistrationFor(rule, &session, current)
 		}
 		if !preserved && exists {
 			if session.ApprovalHeld, err = settleReplaced(s, current); err != nil {
@@ -134,13 +137,28 @@ func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, ru
 // keepsRegistration says whether a start with this rule keeps the registration
 // of the chat that exists.
 func keepsRegistration(s Store, rule keepRule, exists bool, current, next model.Session) bool {
-	return rule == keepAlways || (rule == keepUnlessLive && exists && earlierProcessGone(s, current, next))
+	return rule.keepsAlways() || (rule == keepUnlessLive && exists && earlierProcessGone(s, current, next))
 }
 
 // settleReplaced settles the messages held for the permission prompt of a
 // registration that a new one replaces, and returns what could not be settled.
 func settleReplaced(s Store, current model.Session) (int, error) {
 	return approvals(s).settleApprovalQueue(current.ID, "destination registration changed before delivery", current.ApprovalHeld)
+}
+
+// keepsAlways says whether the rule keeps the registration of a chat that is registered and not retired,
+// whether or not its earlier process runs.
+func (r keepRule) keepsAlways() bool { return r == keepAlways || r == keepWithCredential }
+
+// keepRegistrationFor keeps the registration as the rule asks. For keepWithCredential the chat stays as it
+// is: its credential and its working directory too (the name is kept by keepRegistration, and a start does
+// not rename a chat it keeps: see startSession). Every other rule gives the chat a fresh credential and
+// takes the working directory of the start.
+func keepRegistrationFor(rule keepRule, session *model.Session, current model.Session) {
+	keepRegistration(session, current)
+	if rule == keepWithCredential {
+		session.KeyHash, session.CWD = current.KeyHash, current.CWD
+	}
 }
 
 // keepRegistration gives a new registration what the one it keeps had: its

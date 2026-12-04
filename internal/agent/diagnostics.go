@@ -1,5 +1,7 @@
 package agent
 
+import "encoding/json"
+
 // DiagnosticInput is the data the doctor gives an adapter that reports its own
 // diagnostic section. It is plain data: the adapter reads the files of its own
 // client, and everything that belongs to core is collected by the caller.
@@ -14,6 +16,9 @@ type DiagnosticInput struct {
 	// SessionScanComplete says whether the doctor read every session record;
 	// HasSessions says whether one of them belongs to this adapter.
 	SessionScanComplete, HasSessions bool
+	// SessionStates are the persisted adapter states of this adapter's chats that are not retired and
+	// whose owner process is not known to have exited. Each is a copy of what the adapter's own state codec wrote.
+	SessionStates []json.RawMessage
 	// RecordReason is why the installation record could not be read as this
 	// installation's ("" when it was, "missing_file" when there is none,
 	// "unsafe_file", "invalid_data" or "ambiguous_ownership" otherwise).

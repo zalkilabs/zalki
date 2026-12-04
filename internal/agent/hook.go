@@ -49,6 +49,11 @@ type HookRegistration struct {
 	// PreserveGeneration keeps the registration of an existing chat: its
 	// generation, held and unread messages. Core never keeps a retired chat.
 	PreserveGeneration bool
+	// KeepCredential, with PreserveGeneration, keeps the chat's credential and adapter state as well
+	// as its registration when the chat is registered and not retired. A start then changes nothing
+	// of the chat's identity, whoever sends it: the credential of such a chat is claimed later (and
+	// once), not handed out at the start. Without it a kept registration still gets a fresh credential.
+	KeepCredential bool
 	// PreserveUnlessLive keeps it as well, but only when the earlier process of
 	// the chat is not known to be running (a resume, or a start of a known chat).
 	// A chat whose liveness is unknown counts as not running.

@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -101,6 +102,37 @@ func (h hookRuntime) ApplyLifecycle(policy func(model.SessionView) (agent.Lifecy
 	})
 }
 
+// storeRefusal keeps the credential of a refused claim and stores the state the policy names. A
+// refusal that changes no state writes no record.
+func (h hookRuntime) storeRefusal(v *model.Session, decision agent.RecoveryDecision) error {
+	before := v.AdapterState
+	if err := h.store.applyAdapterState(v, decision.AdapterState); err != nil {
+		return err
+	}
+	if bytes.Equal(before, v.AdapterState) {
+		return nil
+	}
+	return saveSessionFor(h.store, *v, model.CauseRecovery)
+}
+
+// reissueKey gives the session a new credential with the state the policy names, in one save, and
+// returns the new key. Only the hash is stored: this reissues the session's own capability rather
+// than recovering plaintext from terminal logs or another session. Every credential rotation retires
+// the lease: a listener armed under the old capability must not keep receiving for the new one.
+func (h hookRuntime) reissueKey(v *model.Session, decision agent.RecoveryDecision) (string, error) {
+	if err := h.store.applyAdapterState(v, decision.AdapterState); err != nil {
+		return "", err
+	}
+	next := newID() + newID()
+	hash := sha256.Sum256([]byte(next))
+	v.KeyHash = hex.EncodeToString(hash[:])
+	releaseListenerLease(v)
+	if err := saveSessionFor(h.store, *v, model.CauseRecovery); err != nil {
+		return "", err
+	}
+	return next, nil
+}
+
 // ClaimRecovery reissues the session's own capability when the adapter policy
 // asks for it. Core first excludes retired, exited, approval-pending and
 // actively listening sessions; the new credential, the policy's next state and
@@ -110,40 +142,54 @@ func (h hookRuntime) ClaimRecovery(policy func(model.SessionView) (agent.Recover
 	if !recoveryEvents[h.event] {
 		return agent.RecoveryGrant{}, model.NewError(model.CodeInvalidTransition, "recovery is not allowed for this hook event")
 	}
-	var key, instructions string
+	var outcome claimOutcome
 	err := WithJournalWrite(h.store, func(view JournalView) error {
-		v, ok, err := lifecycleSessionForHook(h)
-		if !ok || err != nil {
-			return err
-		}
-		if v.Retired || h.store.sessionLiveness(v) == model.LivenessExited || v.State == model.StateApproval || listeners(h.store).listenerStatus(v) == model.ListenerRunning {
-			return nil
-		}
-		decision, err := policy(viewOf(v))
-		if err != nil || !decision.Recover {
-			return err
-		}
-		if err := h.store.applyAdapterState(&v, decision.AdapterState); err != nil {
-			return err
-		}
-		// Only the hash is stored. Reissue this session's own capability rather
-		// than recover plaintext from terminal logs or another session.
-		next := newID() + newID()
-		hash := sha256.Sum256([]byte(next))
-		v.KeyHash = hex.EncodeToString(hash[:])
-		// Every credential rotation retires the lease: a listener armed under
-		// the old capability must not keep receiving for the new one.
-		releaseListenerLease(&v)
-		if err := saveSessionFor(h.store, v, model.CauseRecovery); err != nil {
-			return err
-		}
-		key = next
-		instructions = startupInstructions(h.actor, key) + "\n" + currentPluginStartup(view, h.store, v, h.pluginStartup, false, nil)
-		return nil
+		var err error
+		outcome, err = h.claim(view, policy)
+		return err
 	})
-	if err != nil || key == "" {
+	if outcome.warn && err == nil {
+		h.store.logEvent(slog.LevelWarn, "identity.claim_repeated", eventData{Actor: h.actor})
+	}
+	if err != nil || outcome.key == "" {
 		return agent.RecoveryGrant{}, err
 	}
 	h.store.logEvent(slog.LevelInfo, "listener.recovery_requested", eventData{Actor: h.actor})
-	return agent.RecoveryGrant{Instructions: instructions, Actor: h.actor, Capability: key, StateDir: h.store.dir, ConfigFile: h.store.configFile}, nil
+	return agent.RecoveryGrant{Instructions: outcome.instructions, Actor: h.actor, Capability: outcome.key, StateDir: h.store.dir, ConfigFile: h.store.configFile}, nil
+}
+
+// claimOutcome is what one claim leaves for ClaimRecovery to report once the journal lock is released.
+type claimOutcome struct {
+	key, instructions string
+	// warn says a refused claim is to be written to the log.
+	warn bool
+}
+
+// claim runs the policy for the session of the hook, under the journal lock, and carries out its decision.
+func (h hookRuntime) claim(view JournalView, policy func(model.SessionView) (agent.RecoveryDecision, error)) (claimOutcome, error) {
+	v, ok, err := lifecycleSessionForHook(h)
+	if !ok || err != nil {
+		return claimOutcome{}, err
+	}
+	if v.Retired || h.store.sessionLiveness(v) == model.LivenessExited || v.State == model.StateApproval || listeners(h.store).listenerStatus(v) == model.ListenerRunning {
+		return claimOutcome{}, nil
+	}
+	decision, err := policy(viewOf(v))
+	if err != nil {
+		return claimOutcome{}, err
+	}
+	switch {
+	case decision.Recover && decision.Refused:
+		return claimOutcome{}, errors.New("a recovery policy cannot both recover and refuse")
+	case decision.Refused:
+		return claimOutcome{warn: !decision.Quiet}, h.storeRefusal(&v, decision)
+	case !decision.Recover:
+		return claimOutcome{}, nil
+	}
+	next, err := h.reissueKey(&v, decision)
+	if err != nil {
+		return claimOutcome{}, err
+	}
+	instructions := startupInstructions(h.actor, next) + "\n" + currentPluginStartup(view, h.store, v, h.pluginStartup, false, nil)
+	return claimOutcome{key: next, instructions: instructions}, nil
 }
