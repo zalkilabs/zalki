@@ -266,6 +266,8 @@ func (host) CompletedNativePrompt(string, string) (string, error) { return "", n
 func (host) ApplyLifecycle(func(model.SessionView) (agent.LifecycleChange, error)) error {
 	return nil
 }
+func (host) OfferListenNonce() (string, error) { return "", errors.New("no offers in a fixture") }
+
 func (host) ClaimRecovery(func(model.SessionView) (agent.RecoveryDecision, error)) (agent.RecoveryGrant, error) {
 	return agent.RecoveryGrant{}, nil
 }

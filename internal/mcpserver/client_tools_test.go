@@ -2,10 +2,12 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/zalkilabs/zalki/internal/adapters/grok"
 	"github.com/zalkilabs/zalki/internal/bus"
 )
 
@@ -15,7 +17,7 @@ func listedTools(t *testing.T, client string) []*mcp.Tool {
 	defer cancel()
 	service := newTestService(t)
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
-	server, err := newServerFor(service, client).Connect(ctx, serverTransport, nil)
+	server, err := newServerFor(service, client, grok.StartInstruction).Connect(ctx, serverTransport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,21 +44,26 @@ func TestTheToolListOfEveryOtherServerIsUnchanged(t *testing.T) {
 		}
 	}
 	for _, tool := range listedTools(t, "") {
-		if tool.Name == "connect" {
-			t.Fatal("the connect tool is in the common list")
+		if tool.Name == "connect" || tool.Name == "listen" {
+			t.Fatalf("the %s tool is in the common list", tool.Name)
 		}
 	}
 }
 
 func TestTheGrokServerListsTheCommonToolsAndConnect(t *testing.T) {
 	common, grok := listedTools(t, ""), listedTools(t, "grok")
-	if len(grok) != len(common)+1 {
+	if len(grok) != len(common)+2 {
 		t.Fatalf("%d tools for grok, %d common", len(grok), len(common))
 	}
 	var connectSchema []byte
 	found := false
 	var rest []*mcp.Tool
+	listens := 0
 	for _, tool := range grok {
+		if tool.Name == "listen" {
+			listens++
+			continue
+		}
 		if tool.Name == "connect" {
 			connectSchema, found = marshalled(tool.InputSchema), true
 			continue
@@ -67,8 +74,8 @@ func TestTheGrokServerListsTheCommonToolsAndConnect(t *testing.T) {
 	// ones, unchanged.
 	a, _ := json.Marshal(common)
 	b, _ := json.Marshal(rest)
-	if !found {
-		t.Fatal("the connect tool is not listed for grok")
+	if !found || listens != 1 {
+		t.Fatalf("the grok tools: connect listed %v, listen listed %d times", found, listens)
 	}
 	if string(a) != string(b) {
 		t.Fatalf("the common tools changed for grok:\n%s\n%s", a, b)
@@ -87,7 +94,7 @@ func TestTheConnectToolTakesNoArgumentsAndAnswersWithAFixedSentence(t *testing.T
 	ctx := t.Context()
 	service := newTestService(t)
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
-	server, err := newServerFor(service, "grok").Connect(ctx, serverTransport, nil)
+	server, err := newServerFor(service, "grok", grok.StartInstruction).Connect(ctx, serverTransport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +126,43 @@ func TestOnlyKnownClientsHaveTools(t *testing.T) {
 	}
 }
 
+// The listen tool is for a chat that shows its key: it asks the bus for a start code with that key and
+// answers with the one command. A refusal answers with the error and no command.
+func TestTheListenToolAnswersWithTheStartCommandForTheChatsOwnKey(t *testing.T) {
+	ctx := t.Context()
+	run := func(fake *fakeBus, arguments map[string]any) *mcp.CallToolResult {
+		clientTransport, serverTransport := mcp.NewInMemoryTransports()
+		server, err := newServerFor(fake, "grok", grok.StartInstruction).Connect(ctx, serverTransport, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer server.Close()
+		session, err := mcp.NewClient(&mcp.Implementation{Name: "listen", Version: "0"}, nil).Connect(ctx, clientTransport, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "listen", Arguments: arguments})
+		if err != nil {
+			return &mcp.CallToolResult{IsError: true}
+		}
+		return result
+	}
+	fake := &fakeBus{}
+	result := run(fake, map[string]any{"actor": "grok:x", "capability": "k"})
+	raw, _ := json.Marshal(result.StructuredContent)
+	if result.IsError || len(fake.calls) != 1 || fake.calls[0] != "IssueListenNonce:grok:x:k" || !strings.HasSuffix(string(raw), ` grok-listen nonce-x"}`) {
+		t.Fatalf("listen: %s calls %v", raw, fake.calls)
+	}
+	refused := &fakeBus{err: errors.New("refused: grok:x")}
+	if result := run(refused, map[string]any{"actor": "grok:x", "capability": "k"}); !result.IsError {
+		t.Fatal("a refused listen was not an error")
+	}
+	if result := run(&fakeBus{}, map[string]any{"actor": "grok:x"}); !result.IsError {
+		t.Fatal("listen without a key was accepted")
+	}
+}
+
 // A refused key is answered in the words of the client for Grok Build only; every other refusal and every
 // other client keeps the usual text.
 func TestAWrongKeyIsAnsweredInTheWordsOfTheClientForGrokOnly(t *testing.T) {
@@ -131,7 +175,7 @@ func TestAWrongKeyIsAnsweredInTheWordsOfTheClientForGrokOnly(t *testing.T) {
 	service := &bus.Service{Store: store}
 	text := func(client string, arguments map[string]any) string {
 		clientTransport, serverTransport := mcp.NewInMemoryTransports()
-		server, err := newServerFor(service, client).Connect(ctx, serverTransport, nil)
+		server, err := newServerFor(service, client, grok.StartInstruction).Connect(ctx, serverTransport, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

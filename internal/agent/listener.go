@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 
 	"github.com/zalkilabs/zalki/internal/model"
@@ -27,6 +28,11 @@ type ListenerHandle interface {
 	// Close releases this handle's lease and lifetime lock. It is idempotent.
 	Close(cause error)
 }
+
+// ErrHandoffPending is joined into the refusal of a listener that could not take the chat's lifetime lock
+// because the helper the chat had before is still ending, after a repair revoked its lease. A refusal for a
+// healthy helper (its lease is recorded) does not carry it.
+var ErrHandoffPending = errors.New("the previous wake helper has not ended yet")
 
 // Listener is an optional adapter capability: a long-running native listener
 // that wakes an idle session. The caller supplies lease acquisition; the

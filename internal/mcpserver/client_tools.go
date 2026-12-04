@@ -16,9 +16,9 @@ const clientGrok = "grok"
 func ValidClient(name string) bool { return name == "" || name == clientGrok }
 
 // clientTools are the tools of one client, after the common ones.
-func clientTools(client string) []toolSpec {
+func clientTools(client string, start StartText) []toolSpec {
 	if client == clientGrok {
-		return []toolSpec{connectToolSpec()}
+		return []toolSpec{connectToolSpec(), listenToolSpec(start)}
 	}
 	return nil
 }
@@ -35,6 +35,29 @@ func connectToolSpec() toolSpec {
 		description: "Connect this chat to Zalki. Call it only because the user typed /zalki-connect. It takes no arguments; the answer comes with the text that arrives with its result.",
 		input:       schema(map[string]any{}),
 	}, func(context.Context, Bus, toolArgs) (string, error) { return connectAnswer, nil })
+}
+
+// listenToolSpec is the tool a chat calls to start its wake helper again, after a wake ended the last one.
+// The chat shows its own key, so the answer may carry the command with a new start code: it is the chat's
+// private channel, like every other result for that key.
+// StartText turns a start code into the text that tells a chat how to start its wake helper.
+type StartText func(startCode string) string
+
+func listenToolSpec(start StartText) toolSpec {
+	return defineTool(toolDefinition{
+		name:        "listen",
+		description: "Get the command that starts your wake helper, so messages can wake this chat while it is idle. Needs actor and capability.",
+		input: schema(map[string]any{
+			"actor":      stringField("Newest SessionStart actor."),
+			"capability": stringField("Newest SessionStart capability; older are void."),
+		}, "actor", "capability"),
+	}, func(_ context.Context, service Bus, args toolArgs) (string, error) {
+		nonce, err := service.IssueListenNonce(args.Actor, args.Capability)
+		if err != nil {
+			return "", err
+		}
+		return start(nonce), nil
+	})
 }
 
 // keyNoLongerValid is what a chat of Grok Build is told when its key is refused: the key can only be
@@ -93,4 +116,9 @@ func (b grokBus) ReadMessages(query bus.MessageQuery) (bus.MessageBatch, error) 
 func (b grokBus) DiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, error) {
 	rows, skipped, err := b.Bus.DiscoverWithWarnings(actor, key)
 	return rows, skipped, refusedKey(err)
+}
+
+func (b grokBus) IssueListenNonce(actor, key string) (string, error) {
+	nonce, err := b.Bus.IssueListenNonce(actor, key)
+	return nonce, refusedKey(err)
 }

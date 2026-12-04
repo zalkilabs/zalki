@@ -127,10 +127,18 @@ func TestChecksNameChatsWhoseClaimWasRefused(t *testing.T) {
 // fakeHost runs the policies a handler hands to core, on a state of its own, and answers as core does: a
 // grant for a recovery, none for a refusal. It keeps the state the policies name.
 type fakeHost struct {
-	state   json.RawMessage
-	pending string
-	busy    int
-	claims  int
+	state    json.RawMessage
+	pending  string
+	busy     int
+	claims   int
+	nonce    string
+	nonceErr error
+	offers   int
+}
+
+func (h *fakeHost) OfferListenNonce() (string, error) {
+	h.offers++
+	return h.nonce, h.nonceErr
 }
 
 func (h *fakeHost) UpdateSession(_ string, state model.SessionState, _ bool) error {
@@ -185,5 +193,78 @@ func TestClaimIdentityGivesTheKeyOnceThroughCore(t *testing.T) {
 	}
 	if string(host.state) != `{"identity":"issued","refused":3}` {
 		t.Fatalf("state after one claim and three repeats: %s", host.state)
+	}
+}
+
+func runningView(state string) model.SessionView {
+	v := view(state)
+	v.ListenerRunning = true
+	return v
+}
+
+// The user's permit while a wake helper runs is a takeover: counted, and its log line limited like the
+// refusals (counts 1, 2, 3, 10, 100 and the cap only).
+func TestARepairWhileAHelperRunsIsATakeoverThatIsCountedAndLimited(t *testing.T) {
+	first, err := claimPolicy(epoch)(runningView(`{"identity":"issued","permit_until":1000300}`))
+	if err != nil || !first.Recover || !first.Takeover || first.Quiet || string(first.AdapterState) != `{"identity":"issued","reissued":1,"takeovers":1}` {
+		t.Fatalf("takeover: %+v %v", first, err)
+	}
+	state, quiet := first.AdapterState, 0
+	for n := 2; n <= 12; n++ {
+		var next chatState
+		_ = json.Unmarshal(state, &next)
+		next.PermitUntil = 1000300
+		state = encodeState(next)
+		again, err := claimPolicy(epoch)(runningView(string(state)))
+		if err != nil || !again.Takeover {
+			t.Fatalf("takeover %d: %+v %v", n, again, err)
+		}
+		if again.Quiet {
+			quiet++
+		}
+		state = again.AdapterState
+	}
+	if quiet != 8 { // counts 4-9, 11 and 12 are quiet; 2, 3 and 10 warn
+		t.Fatalf("%d quiet takeovers of 11 more, want 8", quiet)
+	}
+}
+
+func TestTheTakeoverCountHasABound(t *testing.T) {
+	capped := chatState{Identity: issued, Takeovers: maxReissued, PermitUntil: 1000300}
+	if again, _ := claimPolicy(epoch)(runningView(string(encodeState(capped)))); !strings.Contains(string(again.AdapterState), `"takeovers":1000`) {
+		t.Fatalf("the count has no bound: %s", again.AdapterState)
+	}
+}
+
+// With no helper the same permit is a plain repair: no takeover, the count is cleared. A keyless chat's first
+// claim and a refusal are never takeovers, whatever the listener does.
+func TestARepairWithNoHelperAndAFirstClaimAreNeverTakeovers(t *testing.T) {
+	plain, err := claimPolicy(epoch)(view(`{"identity":"issued","reissued":4,"takeovers":3,"permit_until":1000300}`))
+	if err != nil || !plain.Recover || plain.Takeover || string(plain.AdapterState) != `{"identity":"issued","reissued":5}` {
+		t.Fatalf("repair with no helper: %+v %v", plain, err)
+	}
+	for _, state := range []string{`{"identity":"unclaimed"}`, `{"identity":"issued"}`} {
+		decision, err := claimPolicy(epoch)(runningView(state))
+		if err != nil || decision.Takeover {
+			t.Fatalf("%s: %+v %v", state, decision, err)
+		}
+	}
+}
+
+func TestTheStateOfATakeoverCountHasBounds(t *testing.T) {
+	for _, good := range []string{`{"identity":"issued","takeovers":1000}`, `{"identity":"issued","reissued":2,"takeovers":2}`} {
+		if _, err := (Adapter{}).DecodeState(agent.StateInput{State: json.RawMessage(good)}); err != nil {
+			t.Fatalf("%s: %v", good, err)
+		}
+	}
+	for _, bad := range []string{`{"identity":"issued","takeovers":-1}`, `{"identity":"issued","takeovers":1001}`, `{"identity":"unclaimed","takeovers":1}`} {
+		if _, err := (Adapter{}).DecodeState(agent.StateInput{State: json.RawMessage(bad)}); err == nil {
+			t.Fatalf("%s was accepted", bad)
+		}
+	}
+	// A chat whose helper was replaced is in the same doctor line as one with refused claims.
+	checks := (Adapter{}).Checks(agent.DiagnosticInput{SessionStates: []json.RawMessage{json.RawMessage(`{"identity":"issued","takeovers":1}`), json.RawMessage(`{"identity":"issued","refused":2}`), json.RawMessage(`{"identity":"issued","reissued":3}`)}})
+	if len(checks) != 1 || !strings.Contains(checks[0].Name, "2 chats had their identity claimed more than once") {
+		t.Fatalf("checks: %+v", checks)
 	}
 }

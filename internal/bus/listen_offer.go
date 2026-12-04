@@ -2,6 +2,7 @@ package bus
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -42,6 +43,10 @@ type listenOffer struct {
 	callRecord
 	OwnerPID   int    `json:"owner_pid"`
 	OwnerStart string `json:"owner_start"`
+	// SecretHash is the sha256 (hex) of the start code of an offer that only a helper holding that code
+	// may take. It is set only by IssueListenNonce; an offer without it (every offer of RecordListenOffer)
+	// encodes as it always did.
+	SecretHash string `json:"secret_hash,omitempty"`
 }
 
 func offerOwner(o listenOffer) *model.ProcessRef {
@@ -67,6 +72,13 @@ func (s Store) RecordListenOffer(actor string) error {
 	if !isOwnerProcess(current.Owner, observeCallerOwner(s, current.Kind)) {
 		return model.NewError(model.CodeUnauthorized, "the offer to start the listener must come from the client process that the chat runs under")
 	}
+	return writeListenOffer(s, current, "")
+}
+
+// writeListenOffer stores the one offer of a chat, for ten minutes and for one take, and replaces the
+// chat's own earlier offer. secretHash is empty for an offer that the conversation id alone may take.
+func writeListenOffer(s Store, current model.Session, secretHash string) error {
+	actor := current.ID
 	dir := filepath.Join(s.dir, listenOffersDir)
 	if err := privateDir(dir); err != nil {
 		return err
@@ -80,7 +92,7 @@ func (s Store) RecordListenOffer(actor string) error {
 	trimOffersOfOwner(dir, *current.Owner, listenOfferPath(s.dir, actor), maxOffersPerOwner)
 	record := listenOffer{
 		callRecord: callRecord{Actor: actor, Generation: current.Generation, ExpiresAt: time.Now().Add(listenOfferTTL).UTC().Format(time.RFC3339Nano)},
-		OwnerPID:   current.Owner.PID, OwnerStart: current.Owner.Start,
+		OwnerPID:   current.Owner.PID, OwnerStart: current.Owner.Start, SecretHash: secretHash,
 	}
 	encoded, err := json.Marshal(record)
 	if err != nil {
@@ -89,11 +101,92 @@ func (s Store) RecordListenOffer(actor string) error {
 	return fsutil.WriteAtomic(listenOfferPath(s.dir, actor), append(encoded, '\n'))
 }
 
+// IssueListenNonce is for a chat that proves itself with its own capability and whose client cannot
+// show a helper its ancestry. It stores the chat's one offer with the hash of a new start code and returns
+// the code, once; only a helper that presents the code can take that offer. It is refused for a wrong
+// capability, a retired chat, a client that does not take a listener, and a chat with no recorded owner
+// process. The code is never logged and never in an error.
+func (s Store) IssueListenNonce(actor, key string) (nonce string, err error) {
+	var current model.Session
+	err = s.locked(func() error {
+		var err error
+		if current, err = s.authenticate(actor, key); err != nil {
+			return err
+		}
+		nonce, err = offerWithNonce(s, current)
+		return err
+	})
+	return nonce, err
+}
+
+// offerWithNonce stores the offer of a chat with the hash of a new start code. The caller holds the lock.
+func offerWithNonce(s Store, current model.Session) (string, error) {
+	if err := requireListenerKind(s, current); err != nil {
+		return "", err
+	}
+	if current.Owner == nil {
+		return "", model.NewError(model.CodeUnavailable, "the process of this chat is not known; it cannot start a listener yet")
+	}
+	nonce := newID()
+	if err := writeListenOffer(s, current, nonceHash(nonce)); err != nil {
+		return "", err
+	}
+	return nonce, nil
+}
+
+// IssueListenNonce makes the start code for the chat that shows its key (the listen tool).
+func (s *Service) IssueListenNonce(actor, key string) (string, error) {
+	return s.Store.IssueListenNonce(actor, key)
+}
+
+// OfferListenNonce is IssueListenNonce for the chat of a hook: the hook runs for one registered chat and has
+// no capability to show, so the adapter's handler asks for the code for its own chat only.
+func (h hookRuntime) OfferListenNonce() (nonce string, err error) {
+	if h.actor == "" {
+		return "", model.NewError(model.CodeUnauthorized, "hook operation must use its bound session")
+	}
+	err = h.store.locked(func() error {
+		current, ok, err := lifecycleSessionForHook(h)
+		if err != nil || !ok {
+			return errors.Join(err, model.NewError(model.CodeNotFound, "the chat of this hook is not registered"))
+		}
+		if current.Retired {
+			return model.NewError(model.CodeUnavailable, "session is retired; registration is required")
+		}
+		nonce, err = offerWithNonce(h.store, current)
+		return err
+	})
+	return nonce, err
+}
+
+// nonceHash is the hash of a start code, as stored in an offer.
+func nonceHash(nonce string) string {
+	sum := sha256.Sum256([]byte(nonce))
+	return hex.EncodeToString(sum[:])
+}
+
+// nonceMatches says whether the offer holds the hash of this start code.
+func nonceMatches(offer listenOffer, nonce string) bool {
+	return offer.SecretHash != "" && subtle.ConstantTimeCompare([]byte(offer.SecretHash), []byte(nonceHash(nonce))) == 1
+}
+
+// peekListenOffer reads the chat's offer without taking it. A missing or unreadable file is the same
+// answer as no offer.
+func peekListenOffer(s Store, actor string) (listenOffer, error) {
+	var offer listenOffer
+	raw, err := statefile.ReadBytes(listenOfferPath(s.dir, actor), callRecordSize)
+	if err != nil || statefile.DecodeStrictRecordJSON(raw, &offer) != nil || offer.Actor != actor {
+		return offer, model.NewError(model.CodeUnauthorized, "this chat has no offer to start the listener: the chat offers it itself, once")
+	}
+	return offer, nil
+}
+
 // AcquireListenerLeaseByConversation takes the chat's one-use offer and the
 // lifetime lock of its listener. The chat is kind plus its native conversation
 // id. The lease proves itself with an in-memory proof, like a running tool call:
 // the proof is valid only while this lease lives, only for the generation that
-// was offered, and it never reaches a file or the model.
+// was offered, and it never reaches a file or the model. An offer that holds a
+// start code is not taken here: it is for AcquireListenerLeaseByNonce.
 func (s Store) AcquireListenerLeaseByConversation(kind, conversationID string) (lease *Lease, err error) {
 	actor := kind + ":" + conversationID
 	defer func() { logListenerStartFailure(s, actor, err) }()
@@ -102,6 +195,10 @@ func (s Store) AcquireListenerLeaseByConversation(kind, conversationID string) (
 	}
 	if s.grants == nil {
 		return nil, model.NewError(model.CodeInternal, "this store does not issue proofs")
+	}
+	// An offer with a start code is refused before anything else touches it.
+	if offer, peekErr := peekListenOffer(s, actor); peekErr == nil && offer.SecretHash != "" {
+		return nil, errStartCodeNeeded
 	}
 	// A helper that does not run under the chat's client process is refused before
 	// the offer is touched, so it cannot use the offer up.
@@ -112,9 +209,62 @@ func (s Store) AcquireListenerLeaseByConversation(kind, conversationID string) (
 	if err != nil {
 		return nil, err
 	}
+	// A second line: the offer was replaced by one with a start code between the look and the take.
+	if record.SecretHash != "" {
+		return nil, errStartCodeNeeded
+	}
+	return leaseFromOffer(s, actor, record, false)
+}
+
+// AcquireListenerLeaseByNonce is AcquireListenerLeaseByConversation for a client whose helper cannot show
+// that it runs under the chat's client process (hooks and the model's commands share one process, and
+// several chats can live in it). The chat is named by its native conversation id and bound by the start
+// code of its offer: the offer is read first, the code is checked against the hash in it, and only then
+// is the offer taken, so a wrong code does not use the offer up. The taken record is checked again,
+// because the file can be replaced in between. The code never reaches a log or an error.
+func (s Store) AcquireListenerLeaseByNonce(kind, conversationID, nonce string) (lease *Lease, err error) {
+	actor := kind + ":" + conversationID
+	defer func() { logListenerStartFailure(s, actor, err) }()
+	if !validCallID(conversationID) {
+		return nil, model.NewError(model.CodeInvalidInput, "conversation id is empty, too long or has a control character")
+	}
+	if !validCallID(nonce) {
+		return nil, errWrongStartCode
+	}
+	if s.grants == nil {
+		return nil, model.NewError(model.CodeInternal, "this store does not issue proofs")
+	}
+	if err = checkListenerKind(s, actor); err != nil {
+		return nil, err
+	}
+	offer, err := peekListenOffer(s, actor)
+	if err != nil {
+		return nil, err
+	}
+	if !nonceMatches(offer, nonce) {
+		return nil, errWrongStartCode
+	}
+	record, err := takeListenOffer(s, actor)
+	if err != nil {
+		return nil, err
+	}
+	if !nonceMatches(record, nonce) {
+		return nil, errWrongStartCode
+	}
+	return leaseFromOffer(s, actor, record, true)
+}
+
+var (
+	errStartCodeNeeded = model.NewError(model.CodeUnauthorized, "this offer needs its start code")
+	errWrongStartCode  = model.NewError(model.CodeUnauthorized, "the start code is wrong, was used or has expired")
+)
+
+// leaseFromOffer turns an offer that was taken into a lease: the proof, the checks that the chat is
+// still the one that was offered, and the lifetime lock.
+func leaseFromOffer(s Store, actor string, record listenOffer, waitForRevoked bool) (*Lease, error) {
 	proof, release := s.grants.add(record.callRecord)
 	var v model.Session
-	err = s.locked(func() error {
+	err := s.locked(func() error {
 		var err error
 		if current, lookup := s.session(actor); lookup == nil && current.Generation != record.Generation {
 			return model.NewError(model.CodeUnauthorized, "the chat registered again after its offer; it offers the listener again at its next hook")
@@ -132,12 +282,66 @@ func (s Store) AcquireListenerLeaseByConversation(kind, conversationID string) (
 		release()
 		return nil, err
 	}
-	lease, err = takeListenerLock(s, v, actor, proof, release)
+	take := takeListenerLock
+	if waitForRevoked {
+		take = takeListenerLockAfterRepair
+	}
+	lease, err := take(s, v, actor, proof, release)
 	if err != nil {
 		release()
 		return nil, err
 	}
 	return lease, nil
+}
+
+// Wait for the previous helper to end, after a repair took its lease away: it checks its lease every second.
+var (
+	handoffWait = 5 * time.Second
+	handoffStep = 100 * time.Millisecond
+)
+
+// takeListenerLockAfterRepair is takeListenerLock, with one difference. When the lock is held and the chat
+// records no lease, the holder lost its lease to a repair and is about to end: the lock is tried again for a
+// few seconds, and a refusal after that says so. When a lease is recorded the holder is a healthy helper, and
+// the refusal is immediate, as before.
+func takeListenerLockAfterRepair(s Store, v model.Session, actor, proof string, release func()) (*Lease, error) {
+	lease, err := takeListenerLock(s, v, actor, proof, release)
+	if err == nil || model.ErrorCodeOf(err) != model.CodeConflict || recordsLease(s, actor) {
+		return lease, err
+	}
+	for waited := time.Duration(0); waited < handoffWait; waited += handoffStep {
+		time.Sleep(handoffStep)
+		if recordsLease(s, actor) {
+			return nil, err // Another helper took the lease meanwhile: that is a healthy one.
+		}
+		if lease, err = takeListenerLock(s, v, actor, proof, release); err == nil || model.ErrorCodeOf(err) != model.CodeConflict {
+			return lease, err
+		}
+	}
+	return nil, errors.Join(model.NewError(model.CodeConflict, "the previous wake helper has not ended yet"), agent.ErrHandoffPending)
+}
+
+// recordsLease says whether the chat's session records a listener lease now.
+func recordsLease(s Store, actor string) bool {
+	recorded := false
+	_ = s.readLocked(func() error {
+		current, err := s.session(actor)
+		recorded = err == nil && current.Listener != nil
+		return nil
+	})
+	return recorded
+}
+
+// checkListenerKind refuses a chat that is not known or whose client takes no listener. Unlike
+// checkListenerCaller it does not ask where the caller runs.
+func checkListenerKind(s Store, actor string) error {
+	return s.readLocked(func() error {
+		v, err := s.session(actor)
+		if err != nil {
+			return actorLookupError(actor, err)
+		}
+		return requireListenerKind(s, v)
+	})
 }
 
 // checkListenerCaller refuses a caller that is not under the chat's own client
