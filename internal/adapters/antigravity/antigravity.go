@@ -3,8 +3,8 @@
 // registers the conversation and gives it its credentials, PreInvocation, which
 // runs before each model call (it registers a resumed chat that sent no start
 // hook, revives a retired one and delivers messages), and Stop, which can
-// continue a turn that is about to end. Antigravity has no way to wake an idle chat, so a
-// message to an idle chat waits for its next hook.
+// continue a turn that is about to end. An idle chat is woken by a Zalki helper that
+// the chat starts (see agy-listen); without one a message waits for its next hook.
 package antigravity
 
 import (
@@ -39,8 +39,8 @@ const (
 	uncertainAcknowledgedText = "The receiver ACKed message %s, but Antigravity did not confirm the earlier delivery attempt."
 )
 
-func (Adapter) Descriptor() agent.AdapterDescriptor {
-	return agent.AdapterDescriptor{
+func (a Adapter) Descriptor() agent.AdapterDescriptor {
+	d := agent.AdapterDescriptor{
 		Kind: "antigravity", Label: "Antigravity", HookEventKey: "hookEventName",
 		// PreInvocation fires before every model call, also in a resumed chat that sent
 		// no start hook. It is the Activity event, which may register the chat.
@@ -50,11 +50,25 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 		ProcessNames: []string{"agy"}, OwnerRole: "client", Executable: "agy", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText,
 		InstallNotice: "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions.",
 		Notes: []string{
-			"Antigravity cannot wake an idle chat. A message reaches a running chat before its next model call or when its turn ends, and an idle chat gets it at its next hook.",
 			"A chat that was resumed with agy --resume sends no start hook. Zalki registers it at its first model call and gives it new credentials if it had none.",
 		},
 	}
+	if !a.wake {
+		d.Notes = append([]string{"Antigravity idle wake is off. A message reaches a running chat before its next model call or when its turn ends, and an idle chat gets it at its next hook."}, d.Notes...)
+		return d
+	}
+	d.InstallNotice += " " + idleWakeFact
+	d.Notes = append([]string{idleWakeNote, closedChatLimit, idleWakeFact}, d.Notes...)
+	return d
 }
+
+// idleWakeFact says how an idle chat is woken, that the interface can change, and
+// how to turn it off. Install, doctor and the notes all say it the same way.
+const idleWakeFact = "Idle Antigravity chats are woken through Antigravity's internal agentapi command, run by a Zalki helper that the chat starts; this interface is not documented for the CLI and can change. Turn it off with: zalki config set antigravity.idle_wake false."
+
+const idleWakeNote = "Antigravity CLI: with the Zalki helper running, an idle chat that is open on screen is woken when a message arrives; otherwise the message waits for the chat's next model call."
+
+const closedChatLimit = "If an Antigravity chat was closed and another Antigravity window is running, idle wake for the reopened chat may not work until that other window closes."
 
 func (a Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
 	c := model.ReceiveCapabilities{

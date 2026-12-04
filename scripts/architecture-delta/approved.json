@@ -8560,5 +8560,107 @@
       }
     },
     "reason": "The installer learns a third kind of file next to JSON settings and TOML fragments: a file that zalki owns as a whole. A declaration (model.ConfigDeclaration) and the installer's file declaration (install.ConfigFile) get two new fields: Text, with the whole content, and OwnedFolder, which says the folder of that file is named for zalki and may be removed when it is a real, empty folder; the installation record (an unexported type) gets one more method for checking its recorded fragments. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "dd4dfbb0d835821fffbdb93e3a27b9440be2b209",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/agent.ListenerOffer",
+          "internal/agent.ListenerOfferHost",
+          "internal/bus.hookRuntime.OfferListener",
+          "internal/platform.SilenceStdout"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.hookRuntime.OfferListener": "func(hookRuntime) func() agent.ListenerOffer",
+          "function:internal/platform.SilenceStdout": "func() error",
+          "type:internal/agent.ListenerOffer": "ListenerOffer struct {\n\tOffered\t\t\tbool\n\tConfigFile, StateDir\tstring\n}",
+          "type:internal/agent.ListenerOfferHost": "ListenerOfferHost interface{ OfferListener() ListenerOffer }"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.hookRuntime": {
+            "before": {
+              "Methods": 9,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 10,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity wake helper offer. The agent package gets ListenerOffer and ListenerOfferHost (a hook asks core whether the chat should be offered the helper). The hook host of core (hookRuntime) answers it with OfferListener: it leaves the chat's one-use offer when no helper runs and no offer is open, and says no for a client that takes no helper or a hook that does not run under the chat's own client process. The Antigravity adapter builds the offer text with the one exact command (clientconfig.ListenCommand), and its doctor check also reports an agy program that another user owns. The texts of the install notice and notes change. list_agents shows idle_wake false for a chat that is not on screen. platform gets SilenceStdout: after its one report the helper points its standard output at the null device, so a later write cannot end it with a signal."
+  },
+  {
+    "base_commit": "dd4dfbb0d835821fffbdb93e3a27b9440be2b209",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/agent.ListenerOffer",
+          "internal/agent.ListenerOfferHost",
+          "internal/bus.hookRuntime.OfferListener",
+          "internal/platform.SilenceStdout"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.hookRuntime.OfferListener": "func(hookRuntime) func() agent.ListenerOffer",
+          "function:internal/platform.SilenceStdout": "func() error",
+          "type:internal/agent.ListenerOffer": "ListenerOffer struct {\n\tOffered\t\t\tbool\n\tConfigFile, StateDir\tstring\n}",
+          "type:internal/agent.ListenerOfferHost": "ListenerOfferHost interface{ OfferListener() ListenerOffer }"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.hookRuntime": {
+            "before": {
+              "Methods": 9,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 10,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity wake helper offer. The agent package gets ListenerOffer and ListenerOfferHost (a hook asks core whether the chat should be offered the helper). The hook host of core (hookRuntime) answers it with OfferListener: it leaves the chat's one-use offer when no helper runs and no offer is open, and says no for a client that takes no helper or a hook that does not run under the chat's own client process. The Antigravity adapter builds the offer text with the one exact command (clientconfig.ListenCommand), and its doctor check also reports an agy program that another user owns. The texts of the install notice and notes change. list_agents shows idle_wake false for a chat that is not on screen. platform gets SilenceStdout: after its one report the helper points its standard output at the null device, so a later write cannot end it with a signal."
   }
 ]

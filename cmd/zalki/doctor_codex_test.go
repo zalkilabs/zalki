@@ -17,7 +17,7 @@ import (
 	"syscall"
 )
 
-const antigravityNoticeForTest = "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions.\n"
+const antigravityNoticeForTest = "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions. Idle Antigravity chats are woken through Antigravity's internal agentapi command, run by a Zalki helper that the chat starts; this interface is not documented for the CLI and can change. Turn it off with: zalki config set antigravity.idle_wake false.\n"
 
 const cursorNoticeForTest = "Cursor: in each new chat, allow the one cursor-listen task that Zalki asks for, so that an idle chat is woken when a message arrives.\n"
 

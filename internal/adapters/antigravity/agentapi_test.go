@@ -1,10 +1,12 @@
 package antigravity
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -53,6 +55,31 @@ func TestTheWakeCallIsTheFixedAgentAPICall(t *testing.T) {
 	}
 	if want := "agentapi\nsend-message\nconv-1\n" + WakeText + "\n"; string(argv) != want {
 		t.Fatalf("argv %q, want %q", argv, want)
+	}
+}
+
+func TestTheWakeCallTimesOut(t *testing.T) {
+	const timeout = 300 * time.Millisecond
+	previous := agentAPITimeout
+	agentAPITimeout = timeout
+	t.Cleanup(func() { agentAPITimeout = previous })
+
+	exe := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	started := time.Now()
+	result := sendWake(ctx, WakeEnv{Exe: exe})
+	if ctx.Err() != nil {
+		t.Fatalf("agentapi call exceeded the watchdog: %v", ctx.Err())
+	}
+	if elapsed := time.Since(started); elapsed < timeout {
+		t.Fatalf("agentapi call returned after %v before its %v timeout", elapsed, timeout)
+	}
+	if result.kind != callUnknown || result.reason != ReasonUnknown {
+		t.Fatalf("timed-out call: got %+v, want unknown result", result)
 	}
 }
 

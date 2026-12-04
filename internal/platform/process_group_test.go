@@ -124,3 +124,29 @@ func TestFDIsPipeSeesOnlyOpenPipes(t *testing.T) {
 		t.Fatal("a descriptor that is not open is a pipe")
 	}
 }
+
+// After SilenceStdout a write to standard output goes nowhere, also when the
+// reader of the pipe it was has gone (which would otherwise end the process with a
+// signal).
+func TestSilenceStdoutSurvivesAReaderThatHasGone(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := syscall.Dup(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = redirectFD(saved, 1); _ = syscall.Close(saved) })
+	if err := redirectFD(int(write.Fd()), 1); err != nil {
+		t.Fatal(err)
+	}
+	_ = read.Close()
+	_ = write.Close()
+	if err := SilenceStdout(); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := syscall.Write(1, []byte("after the reader left\n")); err != nil || n == 0 {
+		t.Fatalf("a write after SilenceStdout: %d %v", n, err)
+	}
+}

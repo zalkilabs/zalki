@@ -60,6 +60,9 @@ func beforeModelCall(host agent.HookHost, event agent.HookInput, id string, outp
 	if text != "" {
 		parts = append(parts, text)
 	}
+	if part := offerPart(host); part != "" {
+		parts = append(parts, part)
+	}
 	return true, errors.Join(err, writeParts(output, parts))
 }
 

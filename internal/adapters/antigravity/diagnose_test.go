@@ -438,6 +438,48 @@ func TestChecksReplyNeedsItsOwnAllowRule(t *testing.T) {
 	}
 }
 
+func TestChecksShowWakeNotesAlongsidePermissionNotes(t *testing.T) {
+	f := newDiagnoseFixture(t)
+	executable := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(executable, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	oldLook, oldOwned := lookAgy, ownedByUser
+	t.Cleanup(func() { lookAgy, ownedByUser = oldLook, oldOwned })
+	lookAgy = func() (string, error) { return executable, nil }
+	ownedByUser = func(os.FileInfo) bool { return false }
+
+	in := f.input
+	in.HasSessions = true
+	tests := []struct {
+		name       string
+		config     string
+		permission string
+	}{
+		{"no tools", `{"permissions":{"allow":[]}}`, "Antigravity: no allow rule for the Zalki tools"},
+		{"send only", `{"permissions":{"allow":["mcp(zalki/send_message)"]}}`, "Antigravity: no allow rule for reply_message"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f.writeRaw(t, permissionRulesPath, test.config)
+			checks := New(true).Checks(in)
+			want := []string{
+				test.permission,
+				"Antigravity: a chat is asked once for each start or resume to run the wake helper",
+				"Antigravity: the agy program is not owned by you, so the wake helper will not start and idle chats are not woken",
+			}
+			if len(checks) != len(want) {
+				t.Fatalf("checks = %+v, want %q", checks, want)
+			}
+			for i, name := range want {
+				if checks[i].Name != name || checks[i].Status != "note" || checks[i].Reply != (i == 0) {
+					t.Errorf("check %d = %+v, want note %q with Reply=%t", i, checks[i], name, i == 0)
+				}
+			}
+		})
+	}
+}
+
 // A settings file is one complete JSON document: a second document after it is
 // invalid data, while spaces after it and keys Zalki does not know are fine.
 func TestDiagnoseRequiresOneCompleteJSONDocument(t *testing.T) {

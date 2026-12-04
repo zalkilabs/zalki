@@ -117,7 +117,9 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 	if recordReason == "" && anyClientFound(report) {
 		clientChecks = settingsChecks(opts)
 	}
-	clientChecks = append(clientChecks, adapterSections(opts, report, out, recorded, recordReason)...)
+	adapterOpts := *opts
+	adapterOpts.registry = store.Registry()
+	clientChecks = append(clientChecks, adapterSections(&adapterOpts, report, out, recorded, recordReason)...)
 	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, background: background, clientChecks: clientChecks})
 	checks = append(checks, foreignHooksChecks(report.ForeignHooks, time.Now())...)
 	if opts.snapshot != nil {
