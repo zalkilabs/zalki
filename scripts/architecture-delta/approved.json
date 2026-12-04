@@ -8460,5 +8460,105 @@
       }
     },
     "reason": "Antigravity wake helper. The agent package gets the helper contract: WakeListener (an optional adapter capability), WakeLease, WakeOptions, WakeEnv and StopError. The Antigravity adapter gets ListenWake, the wake policy (Waker, NewWaker, Probe), the fixed reasons and the fixed wake text; its Deliver sends a hint to a listening helper. The bus Lease gets four views that the policy asks (OnScreen, Idle, WakeConfirmed, Held) and Store gets CallerOwner and OwnerAlive, because the helper command runs in another package. clientconfig.ListenCommand builds the one command the chat runs, for the hook text and the helper's own check. platform gets GroupChild, DetachChild, KillGroup, OwnedByUser and FDIsPipe (with a fallback for other systems), and procwatch gets Executable (the file a process runs); the adapter now imports platform and the shared wake hint package."
+  },
+  {
+    "base_commit": "9aa5ed7b8f21255b4eeb789aef0aa8b618030de6",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/install.installation": {
+            "after": {
+              "Files": 2,
+              "Methods": 3
+            },
+            "before": {
+              "Files": 2,
+              "Methods": 2
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/install.ConfigFile": {
+            "after": "ConfigFile struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tText\t\t\t\tstring\n\tOwnedFolder\t\t\tbool\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}",
+            "before": "ConfigFile struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}"
+          },
+          "type:internal/model.ConfigDeclaration": {
+            "after": "ConfigDeclaration struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tText\t\t\t\tstring\n\tOwnedFolder\t\t\tbool\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}",
+            "before": "ConfigDeclaration struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "The installer learns a third kind of file next to JSON settings and TOML fragments: a file that zalki owns as a whole. A declaration (model.ConfigDeclaration) and the installer's file declaration (install.ConfigFile) get two new fields: Text, with the whole content, and OwnedFolder, which says the folder of that file is named for zalki and may be removed when it is a real, empty folder; the installation record (an unexported type) gets one more method for checking its recorded fragments. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "9aa5ed7b8f21255b4eeb789aef0aa8b618030de6",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/install.installation": {
+            "after": {
+              "Files": 2,
+              "Methods": 3
+            },
+            "before": {
+              "Files": 2,
+              "Methods": 2
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/install.ConfigFile": {
+            "after": "ConfigFile struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tText\t\t\t\tstring\n\tOwnedFolder\t\t\tbool\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}",
+            "before": "ConfigFile struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}"
+          },
+          "type:internal/model.ConfigDeclaration": {
+            "after": "ConfigDeclaration struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tText\t\t\t\tstring\n\tOwnedFolder\t\t\tbool\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}",
+            "before": "ConfigDeclaration struct {\n\tPath\t\t\t\tstring\n\tDraft\t\t\t\tstring\n\tJSON\t\t\t\tmap[string]any\n\tTOML\t\t\t\tstring\n\tConfigRootEnv\t\t\tstring\n\tOwnedEntry\t\t\tstring\n\tClient, ClientLabel, Executable\tstring\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "The installer learns a third kind of file next to JSON settings and TOML fragments: a file that zalki owns as a whole. A declaration (model.ConfigDeclaration) and the installer's file declaration (install.ConfigFile) get two new fields: Text, with the whole content, and OwnedFolder, which says the folder of that file is named for zalki and may be removed when it is a real, empty folder; the installation record (an unexported type) gets one more method for checking its recorded fragments. Nothing else in the exported surface changes."
   }
 ]

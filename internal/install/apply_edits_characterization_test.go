@@ -302,3 +302,15 @@ func TestApplyConfigEditsAppliesEditsInOrder(t *testing.T) {
 		t.Errorf("created parent directory: %v %v, want mode 0700", info, err)
 	}
 }
+
+// The rollback of an uninstall puts the file back together with the folder that the removal took away.
+func TestRollbackOfARemovedFileRecreatesItsFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "commands", "zalki")
+	path := filepath.Join(dir, "COMMAND.md")
+	if err := rollbackConfigEdits([]configEdit{{path: path, before: []byte("zalki\n"), existed: true, remove: true, removeDir: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustRead(t, path); got != "zalki\n" {
+		t.Fatalf("the file holds %q after the rollback", got)
+	}
+}

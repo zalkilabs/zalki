@@ -38,7 +38,7 @@ func WriteSetup(declare Declare, binary, state, out, home, configFile string) er
 			}
 			data = append(data, '\n')
 		} else {
-			data = []byte(file.TOML)
+			data = []byte(file.TOML + file.Text)
 		}
 		if err := fsutil.WriteExclusive(filepath.Join(out, file.Draft), data); err != nil {
 			return err
@@ -187,6 +187,9 @@ type configEdit struct {
 	existed       bool
 	backup        string
 	remove        bool
+	// removeDir also removes the folder of a removed file when it is empty; noBackup skips the
+	// backup of a file that only ever holds zalki's own text.
+	removeDir, noBackup bool
 	// client is the kind of the client the file belongs to, or "".
 	client string
 	// notes are the owner's sentences about this edit, for a preview and a result.

@@ -610,7 +610,7 @@ func prepareConfigEdit(e *configEdit, stamp string) error {
 	if err := os.MkdirAll(filepath.Dir(e.path), 0700); err != nil {
 		return err
 	}
-	if exists {
+	if exists && !e.noBackup {
 		e.backup = e.path + ".zalki-backup-" + stamp
 		return fsutil.WriteExclusive(e.backup, e.before)
 	}
@@ -620,9 +620,23 @@ func prepareConfigEdit(e *configEdit, stamp string) error {
 // writeConfigEdit removes the file or replaces it with the new content.
 func writeConfigEdit(edit configEdit) error {
 	if edit.remove {
-		return os.Remove(edit.path)
+		err := os.Remove(edit.path)
+		if err == nil && edit.removeDir {
+			removeOwnedFolder(filepath.Dir(edit.path))
+		}
+		return err
 	}
 	return fsutil.WriteAtomic(edit.path, edit.after)
+}
+
+// removeOwnedFolder removes the folder of a text file that zalki owns, only when it is a real folder (not
+// a link: a link is the user's and its target is never followed) and empty; anything else is left as it is.
+func removeOwnedFolder(dir string) {
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return
+	}
+	_ = os.Remove(dir) // Fails for a folder that holds anything.
 }
 
 // rollbackConfigEdits restores the files of the given edits: files that
@@ -632,6 +646,9 @@ func rollbackConfigEdits(edits []configEdit) error {
 	var rollback error
 	for _, prior := range edits {
 		if prior.existed {
+			if prior.removeDir {
+				rollback = errors.Join(rollback, os.MkdirAll(filepath.Dir(prior.path), 0700))
+			}
 			rollback = errors.Join(rollback, fsutil.WriteAtomic(prior.path, prior.before))
 		} else if e := os.Remove(prior.path); e != nil && !errors.Is(e, os.ErrNotExist) {
 			rollback = errors.Join(rollback, e)

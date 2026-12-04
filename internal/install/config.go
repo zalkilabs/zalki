@@ -18,6 +18,10 @@ type ConfigFile struct {
 	Draft string
 	JSON  map[string]any
 	TOML  string
+	// Text is the whole content of a file zalki owns as a whole; see model.ConfigDeclaration.
+	Text string
+	// OwnedFolder: the folder of a Text file belongs to zalki; see model.ConfigDeclaration.
+	OwnedFolder bool
 	// ConfigRootEnv relocates this file below the client's root (its path under the first folder of Path); Path remains its stable ownership key.
 	ConfigRootEnv string
 	// OwnedEntry is the top-level key whose value zalki owns as a whole; JSON is
