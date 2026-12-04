@@ -97,6 +97,15 @@ func privateDir(path string) error {
 	return fsutil.CheckPrivateDir(path)
 }
 
+// privateStateDir is privateDir for the state directory itself: a state directory that is a symbolic
+// link is refused with words that name the real path.
+func privateStateDir(path string) error {
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return err
+	}
+	return fsutil.CheckPrivateStateDir(path)
+}
+
 // readLocked takes the journal lock for a read. It is the same as locked: it
 // also runs recovery, so a read never sees a half-applied event commit or reply.
 func (s Store) readLocked(fn func() error) error {
@@ -104,7 +113,7 @@ func (s Store) readLocked(fn func() error) error {
 }
 
 func (s Store) locked(fn func() error) error {
-	if err := privateDir(s.dir); err != nil {
+	if err := privateStateDir(s.dir); err != nil {
 		return err
 	}
 	for _, dir := range []string{"sessions", "messages", openMessagesDir} {

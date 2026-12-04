@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/bus"
+	"github.com/zalkilabs/zalki/internal/fsutil"
 )
 
 func newListCommand(opts *commandOptions) *cobra.Command {
@@ -29,7 +30,7 @@ func newListCommand(opts *commandOptions) *cobra.Command {
 func runList(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) error {
 	sessions, skipped, err := port.ListWithWarnings()
 	if err != nil {
-		return failure("Zalki could not read the session records.", sessionRecordsNext, err)
+		return recordsFailure("Zalki could not read the session records.", err)
 	}
 	if skipped > 0 {
 		mark := markText(cmd.ErrOrStderr(), markNote)
@@ -68,6 +69,18 @@ func hiddenIdleLine(n int, after time.Duration) string {
 // sessionRecordsNext is the one next step when the session records cannot be
 // read at all.
 const sessionRecordsNext = "run zalki doctor; the Zalki log has the details."
+
+// recordsFailure is the failure of a command that could not use the session records. When the cause
+// is a state folder that is itself a symbolic link, it says so and names the real path, instead of
+// sending the user to the doctor, which fails for the same reason.
+func recordsFailure(what string, cause error) error {
+	var linked *fsutil.LinkedDirError
+	if errors.As(cause, &linked) {
+		return failure("state directory is a symbolic link: "+plainText(linked.Path)+"; use its real path "+plainText(linked.Real)+" with --state or ZALKI_STATE",
+			"run the command again with --state "+plainText(linked.Real), cause)
+	}
+	return failure(what, sessionRecordsNext, cause)
+}
 
 func skippedRecordsLine(n int) string {
 	if n == 1 {
@@ -108,7 +121,7 @@ func newDoctorOutput(state string, report bus.DiagnosticReport, background docto
 func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, store bus.Store, asJSON bool) error {
 	report, err := port.Diagnostics(cmd.Context())
 	if err != nil {
-		return failure("Zalki could not collect the doctor report.", sessionRecordsNext, err)
+		return recordsFailure("Zalki could not collect the doctor report.", err)
 	}
 	background := doctorBackground(cmd, opts, store)
 	out := newDoctorOutput(port.Dir(), report, background)
@@ -120,7 +133,7 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 	adapterOpts := *opts
 	adapterOpts.registry = store.Registry()
 	clientChecks = append(clientChecks, adapterSections(&adapterOpts, report, out, recorded, recordReason)...)
-	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, background: background, clientChecks: clientChecks})
+	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, stateDir: opts.snapshot.Paths.StateDir.Value, background: background, clientChecks: clientChecks})
 	checks = append(checks, foreignHooksChecks(report.ForeignHooks, time.Now())...)
 	if opts.snapshot != nil {
 		checks = append(checks, wakeLimitCheck(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value))
