@@ -254,7 +254,7 @@ func TestDoctorWithARecordButNoClientLeftHasNoProblem(t *testing.T) {
 // only a note.
 func TestDoctorSaysTheCodexHooksAreNotTrustedRightAfterInstall(t *testing.T) {
 	home, state := doctorSettingsFixture(t)
-	if out, err := doctorWords(t, home, state); err != nil || !strings.Contains(out, "[note]    Codex: hook trust could not be checked") {
+	if out, err := doctorWords(t, home, state); err != nil || !strings.Contains(out, "[note]    Codex: hook trust could not be checked (CLI version 0.150.0)\n") {
 		t.Fatalf("an unknown Codex version: %v\n%s", err, out)
 	}
 	writeCodexFixture(t, filepath.Join(home, "bin", "codex"), "#!/bin/sh\nprintf 'codex-cli 0.167.2\\n'\n")
@@ -262,7 +262,7 @@ func TestDoctorSaysTheCodexHooksAreNotTrustedRightAfterInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := doctorWords(t, home, state)
-	want := "[problem] Codex: its 8 zalki hooks are not trusted yet\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
+	want := "[problem] Codex: its 8 zalki hooks are not trusted yet (CLI version 0.167.2)\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
 	if !errors.Is(err, errReported) || !strings.Contains(out, want) {
 		t.Fatalf("a known Codex version: %v\n%s", err, out)
 	}
@@ -278,7 +278,7 @@ func TestDoctorCodexGuidanceBeforeAndAfterInstall(t *testing.T) {
 	t.Setenv("PATH", filepath.Join(home, "bin"))
 
 	before, stderr, err := executeBare(t, home, "", "doctor", "--state", state)
-	wantBefore := "[note]    Codex: Zalki hooks are not installed\n          Next: run zalki install\n"
+	wantBefore := "[note]    Codex: Zalki hooks are not installed (CLI version 0.171.0)\n          Next: run zalki install\n"
 	if !errors.Is(err, errReported) || stderr != "" || !strings.Contains(before, wantBefore) || strings.Contains(before, "/hooks") {
 		t.Fatalf("before install: %v, stderr=%q\n%s", err, stderr, before)
 	}
@@ -286,7 +286,7 @@ func TestDoctorCodexGuidanceBeforeAndAfterInstall(t *testing.T) {
 		t.Fatalf("install: %v, stderr=%q", err, stderr)
 	}
 	after, stderr, err := executeBare(t, home, "", "doctor", "--state", state)
-	wantAfter := "[problem] Codex: its 8 zalki hooks are not trusted yet\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
+	wantAfter := "[problem] Codex: its 8 zalki hooks are not trusted yet (CLI version 0.171.0)\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
 	if !errors.Is(err, errReported) || stderr != "" || !strings.Contains(after, wantAfter) || strings.Contains(after, wantBefore) {
 		t.Fatalf("after install: %v, stderr=%q\n%s", err, stderr, after)
 	}

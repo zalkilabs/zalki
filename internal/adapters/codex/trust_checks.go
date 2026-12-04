@@ -17,7 +17,13 @@ func (a Adapter) Checks(in agent.DiagnosticInput) []agent.Check {
 	if !in.Found {
 		return nil
 	}
-	return codexHookChecks(a.diagnoseCodexHooks(in))
+	checks := codexHookChecks(a.diagnoseCodexHooks(in))
+	if in.Version != "" {
+		for i := range checks {
+			checks[i].Name += " (CLI version " + in.Version + ")"
+		}
+	}
+	return checks
 }
 
 func codexHookChecks(d codexHooksDiagnostic) []agent.Check {
