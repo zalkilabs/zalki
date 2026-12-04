@@ -3,7 +3,10 @@
 package antigravity
 
 import (
+	"bufio"
 	"context"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,40 +16,91 @@ import (
 	"time"
 )
 
-// A call that is stopped (by its timeout, or by the end of its context, which is
-// the same mechanism) takes its whole group with it. The test waits until the
-// call has left its child behind, so that no time bound decides the result.
 func TestACallThatTakesTooLongIsEndedWithItsWholeGroup(t *testing.T) {
-	env, dir := fakeAgy(t, "sleep 60 &\necho $! > \""+"$0.child\"\nwait")
+	env, dir := fakeAgy(t, `sh -c 'printf "%s\n" "$$" > "$1"; exec sleep 60' sh "$0.child" &
+wait`)
+	ready := openChildReadyFIFO(t, filepath.Join(dir, "agy.child"))
+	defer ready.Close()
+	if err := ready.SetReadDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	// The test owns the timeout so it can start the clock after the child
+	// signals. Disable the call's startup timer for this fixture only.
+	previous := agentAPITimeout
+	agentAPITimeout = math.MaxInt64
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	done := make(chan callResult, 1)
-	go func() { done <- sendWake(ctx, env) }()
-	var pid int
-	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		raw, err := os.ReadFile(filepath.Join(dir, "agy.child"))
-		if parsed, convErr := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && convErr == nil {
-			pid = parsed
-			break
+	go func() {
+		defer close(done)
+		done <- sendWake(ctx, env)
+	}()
+	defer func() {
+		cancel()
+		<-done
+		agentAPITimeout = previous
+	}()
+
+	raw, err := bufio.NewReader(ready).ReadString('\n')
+	if err != nil {
+		t.Fatalf("child never signaled readiness: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || pid <= 1 {
+		t.Fatalf("invalid child PID %q", raw)
+	}
+	defer func() {
+		if pid != 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
-	}
-	if pid == 0 {
-		t.Fatal("the call did not leave its child")
-	}
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
-	cancel()
+	}()
+	timeout := time.AfterFunc(2*time.Second, cancel)
+	defer timeout.Stop()
 	select {
 	case result := <-done:
-		if result.kind != callUnknown || result.reason != ReasonUnknown {
-			t.Fatalf("result %+v", result)
+		if timeout.Stop() || result.kind != callUnknown || result.reason != ReasonUnknown {
+			t.Fatalf("unexpected result from timed-out call: %+v", result)
 		}
 	case <-time.After(30 * time.Second):
-		t.Fatal("a stopped call did not return")
+		t.Fatal("a timed-out call did not return")
 	}
-	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if syscall.Kill(pid, 0) != nil {
+
+	waitForAgyChildExit(t, pid)
+	pid = 0
+}
+
+func waitForAgyChildExit(t *testing.T, pid int) {
+	t.Helper()
+	poll := time.NewTicker(20 * time.Millisecond)
+	defer poll.Stop()
+	reaped := time.NewTimer(5 * time.Second)
+	defer reaped.Stop()
+	for {
+		err := syscall.Kill(pid, 0)
+		if errors.Is(err, syscall.ESRCH) {
 			return
 		}
+		if err != nil {
+			t.Fatalf("check child %d: %v", pid, err)
+		}
+		select {
+		case <-poll.C:
+		case <-reaped.C:
+			t.Fatal("a child of the call ran on after the timeout")
+		}
 	}
-	t.Fatal("a child of the call ran on after the call was stopped")
+}
+
+func openChildReadyFIFO(t *testing.T, path string) *os.File {
+	t.Helper()
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Keep a writer open while waiting for the child's PID. Open the FIFO
+	// nonblocking so Go can poll it with a read deadline on Darwin as well.
+	fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.NewFile(uintptr(fd), path)
 }
