@@ -109,3 +109,19 @@ func TestInstallNoticeIsOneLineThatNamesTheRule(t *testing.T) {
 		t.Fatalf("install notice = %q, want %q", got, want)
 	}
 }
+
+// A chat whose helper listens can be woken: the capabilities say so, and only
+// when idle wake is on.
+func TestAChatWithAHelperCanBeWokenOnlyWithIdleWakeOn(t *testing.T) {
+	armed := model.Session{Listener: &model.ListenerLease{ID: "l1", Generation: "g1"}}
+	on := New(true).ReceiveCapabilities(armed)
+	if !on.IdleWake || on.Delivery != "agentapi_wake_helper" || !on.RequiresListener {
+		t.Fatalf("with a helper and idle wake on: %+v", on)
+	}
+	if off := New(false).ReceiveCapabilities(armed); off.IdleWake || off.RequiresListener {
+		t.Fatalf("with idle wake off: %+v", off)
+	}
+	if without := New(true).ReceiveCapabilities(model.Session{}); without.IdleWake {
+		t.Fatalf("with no helper: %+v", without)
+	}
+}

@@ -10,6 +10,7 @@ package antigravity
 import (
 	"context"
 
+	"github.com/zalkilabs/zalki/internal/adapters/internal/wakelisten"
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
 )
@@ -55,16 +56,24 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 	}
 }
 
-func (a Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
-	return model.ReceiveCapabilities{
+func (a Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
+	c := model.ReceiveCapabilities{
 		Delivery: "next_invocation_or_stop_hook", Inbox: model.InboxJournal, BusyDelivery: model.DeliveryNextHook,
 		LifecycleHooks: true, HookDelivery: true, RequiresListener: a.wake,
 	}
+	if a.wake && v.Listener != nil {
+		c.IdleWake, c.Delivery = true, "agentapi_wake_helper"
+	}
+	return c
 }
 
-// Deliver stores the message for the next hook: there is no live path to a chat.
-func (Adapter) Deliver(context.Context, model.Message, model.Session) model.Receipt {
-	return model.NewReceipt(model.StatusPendingActivity)
+// Deliver stores the message for the next hook. A chat whose helper listens gets a
+// hint on the helper's socket as well, so that an idle chat is woken.
+func (Adapter) Deliver(ctx context.Context, msg model.Message, target model.Session) model.Receipt {
+	if target.Listener == nil {
+		return model.NewReceipt(model.StatusPendingActivity)
+	}
+	return wakelisten.Signal(ctx, wakelisten.Hint{MessageID: msg.ID, Generation: target.Generation}, target, "Antigravity helper")
 }
 
 // Health reports that messages are delivered by hooks only.

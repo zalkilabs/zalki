@@ -280,6 +280,47 @@ func (l *Lease) ValidateDelivery(messageID string) (acknowledged bool, err error
 	return acknowledged, err
 }
 
+// Held reports whether the session still records this lease, so that it can still
+// confirm, validate and clear. A superseded or released lease reports false.
+func (l *Lease) Held() bool {
+	held := false
+	_ = l.store.readLocked(func() error {
+		current, err := l.store.session(l.actor)
+		held = err == nil && l.owns(current)
+		return nil
+	})
+	return held
+}
+
+// OnScreen reports whether this lease's chat is the chat on screen in its client
+// process. A closed lease reports false.
+func (l *Lease) OnScreen() bool { return !l.closed && l.store.IsActiveChat(l.actor) }
+
+// Idle reports whether this lease's chat is ready to start a turn: the session is
+// still the one that holds this lease and its state is ready, not busy and not
+// waiting for a permission answer.
+func (l *Lease) Idle() bool {
+	idle := false
+	_ = l.store.readLocked(func() error {
+		current, err := l.store.session(l.actor)
+		idle = err == nil && !current.Retired && l.owns(current) && current.State == model.StateReady
+		return nil
+	})
+	return idle
+}
+
+// WakeConfirmed reports whether a hook has taken the message into a model call
+// since it was sent, or the recipient already acknowledged it.
+func (l *Lease) WakeConfirmed(messageID string) bool {
+	taken := false
+	_ = l.store.readLocked(func() error {
+		message, err := l.store.message(messageID)
+		taken = err == nil && message.To == l.actor && (message.Status == model.StatusContextEmitted || message.AcknowledgedAt != "")
+		return nil
+	})
+	return taken
+}
+
 // RejectHint records an invalid or stale wake attempt without exposing it to the model.
 func (l *Lease) RejectHint(err error) {
 	l.store.logEvent(slog.LevelDebug, "listener.hint_rejected", eventData{Actor: l.actor, Err: err})

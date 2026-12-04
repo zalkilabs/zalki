@@ -74,7 +74,7 @@ func newRootCommand(home string) *cobra.Command {
 	root.PersistentFlags().StringVar(&opts.logFile, "log-file", os.Getenv("ZALKI_LOG_FILE"), "private JSON log file; default STATE/logs/zalki.jsonl, - for stderr (ZALKI_LOG_FILE)")
 	root.AddCommand(
 		newConfigCommand(opts),
-		newMCPCommand(opts), newHookCommand(opts), newCursorListenCommand(opts),
+		newMCPCommand(opts), newHookCommand(opts), newCursorListenCommand(opts), newAgyListenCommand(opts),
 		newSendCommand(opts), newListCommand(opts), newDoctorCommand(opts),
 		newPruneCommand(opts), newSetupCommand(opts), newInstallCommand(opts),
 		newUpgradeCommand(opts), newUninstallCommand(opts),

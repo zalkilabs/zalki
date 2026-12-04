@@ -8108,5 +8108,357 @@
       }
     },
     "reason": "Doctor can say that another program ran a client's hooks. The bus package gets the type ForeignHooks (the record of those calls: client kind and label, the number, the first and last time, and counts by event word and by check word) and the Store method ForeignHooks that lists the records, and the diagnostics report DiagnosticReport gets the list ForeignHooks. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "9a995ceb0021571b9cb50685aa1eaed92d39418b",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/antigravity.Adapter.ListenWake",
+          "internal/adapters/antigravity.NewWaker",
+          "internal/adapters/antigravity.Probe",
+          "internal/adapters/antigravity.ReasonGone",
+          "internal/adapters/antigravity.ReasonLeaseLost",
+          "internal/adapters/antigravity.ReasonNoConnection",
+          "internal/adapters/antigravity.ReasonOff",
+          "internal/adapters/antigravity.ReasonOwnerGone",
+          "internal/adapters/antigravity.ReasonSandbox",
+          "internal/adapters/antigravity.ReasonUnknown",
+          "internal/adapters/antigravity.StopError",
+          "internal/adapters/antigravity.WakeEnv",
+          "internal/adapters/antigravity.WakeLease",
+          "internal/adapters/antigravity.WakeOptions",
+          "internal/adapters/antigravity.WakeText",
+          "internal/adapters/antigravity.Waker",
+          "internal/adapters/antigravity.Waker.Wake",
+          "internal/adapters/antigravity.capture.Write",
+          "internal/adapters/antigravity.leaseProbe.Active",
+          "internal/adapters/antigravity.leaseProbe.Confirmed",
+          "internal/adapters/antigravity.leaseProbe.Idle",
+          "internal/agent.StopError",
+          "internal/agent.StopError.Error",
+          "internal/agent.WakeEnv",
+          "internal/agent.WakeLease",
+          "internal/agent.WakeListener",
+          "internal/agent.WakeOptions",
+          "internal/bus.Lease.Held",
+          "internal/bus.Lease.Idle",
+          "internal/bus.Lease.OnScreen",
+          "internal/bus.Lease.WakeConfirmed",
+          "internal/bus.Store.CallerOwner",
+          "internal/bus.Store.OwnerAlive",
+          "internal/clientconfig.ListenCommand",
+          "internal/platform.DetachChild",
+          "internal/platform.FDIsPipe",
+          "internal/platform.GroupChild",
+          "internal/platform.KillGroup",
+          "internal/platform.OwnedByUser",
+          "internal/procwatch.Executable"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/adapters/antigravity.ReasonGone": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.ReasonLeaseLost": "const (\n\tReasonOwnerGone\t= \"Antigravity has quit\"\n\tReasonOff\t= \"idle wake is off\"\n\tReasonLeaseLost\t= \"the helper was replaced\"\n)",
+          "const:internal/adapters/antigravity.ReasonNoConnection": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.ReasonOff": "const (\n\tReasonOwnerGone\t= \"Antigravity has quit\"\n\tReasonOff\t= \"idle wake is off\"\n\tReasonLeaseLost\t= \"the helper was replaced\"\n)",
+          "const:internal/adapters/antigravity.ReasonOwnerGone": "const (\n\tReasonOwnerGone\t= \"Antigravity has quit\"\n\tReasonOff\t= \"idle wake is off\"\n\tReasonLeaseLost\t= \"the helper was replaced\"\n)",
+          "const:internal/adapters/antigravity.ReasonSandbox": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.ReasonUnknown": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.WakeText": "const WakeText = \"[Zalki] New messages were delivered to this chat. Read them in the Zalki system message of this turn and handle them.\"",
+          "function:internal/adapters/antigravity.Adapter.ListenWake": "func(Adapter) func(ctx context.Context, acquire func() (WakeLease, error), opts WakeOptions) (resultErr error)",
+          "function:internal/adapters/antigravity.NewWaker": "func(env WakeEnv, probe Probe, stop func(reason string)) *Waker",
+          "function:internal/adapters/antigravity.Waker.Wake": "func(*Waker) func(ctx context.Context, messageID string) error",
+          "function:internal/adapters/antigravity.capture.Write": "func(*capture) func(p []byte) (int, error)",
+          "function:internal/adapters/antigravity.leaseProbe.Active": "func(leaseProbe) func() bool",
+          "function:internal/adapters/antigravity.leaseProbe.Confirmed": "func(leaseProbe) func(messageID string) bool",
+          "function:internal/adapters/antigravity.leaseProbe.Idle": "func(leaseProbe) func() bool",
+          "function:internal/agent.StopError.Error": "func(*StopError) func() string",
+          "function:internal/bus.Lease.Held": "func(*Lease) func() bool",
+          "function:internal/bus.Lease.Idle": "func(*Lease) func() bool",
+          "function:internal/bus.Lease.OnScreen": "func(*Lease) func() bool",
+          "function:internal/bus.Lease.WakeConfirmed": "func(*Lease) func(messageID string) bool",
+          "function:internal/bus.Store.CallerOwner": "func(Store) func(kind string) *model.ProcessRef",
+          "function:internal/bus.Store.OwnerAlive": "func(Store) func(owner model.ProcessRef) bool",
+          "function:internal/clientconfig.ListenCommand": "func(binary string, args []string, words ...string) string",
+          "function:internal/platform.DetachChild": "func(cmd *exec.Cmd)",
+          "function:internal/platform.FDIsPipe": "func(fd int) bool",
+          "function:internal/platform.GroupChild": "func(cmd *exec.Cmd)",
+          "function:internal/platform.KillGroup": "func(pid int) error",
+          "function:internal/platform.OwnedByUser": "func(info os.FileInfo) bool",
+          "function:internal/procwatch.Executable": "func(pid int) (string, error)",
+          "type:internal/adapters/antigravity.Probe": "Probe interface {\n\tActive() bool\n\tIdle() bool\n\tConfirmed(messageID string) bool\n}",
+          "type:internal/adapters/antigravity.StopError": "StopError = agent.StopError",
+          "type:internal/adapters/antigravity.WakeEnv": "WakeEnv = agent.WakeEnv",
+          "type:internal/adapters/antigravity.WakeLease": "WakeLease = agent.WakeLease",
+          "type:internal/adapters/antigravity.WakeOptions": "WakeOptions = agent.WakeOptions",
+          "type:internal/adapters/antigravity.Waker": "Waker struct {\n\tenv\t\tWakeEnv\n\tprobe\t\tProbe\n\tStop\t\tfunc(reason string)\n\tNow\t\tfunc() time.Time\n\tSleep\t\tfunc(time.Duration)\n\tmu\t\tsync.Mutex\n\tlast\t\ttime.Time\n\thour\t\t[]time.Time\n\tawaiting\tstring\n\tmisses\t\tint\n}",
+          "type:internal/agent.StopError": "StopError struct{ Reason string }",
+          "type:internal/agent.WakeEnv": "WakeEnv struct {\n\tExe\t\tstring\n\tConversationID\tstring\n\tAddress, CSRF\tstring\n}",
+          "type:internal/agent.WakeLease": "WakeLease interface {\n\tListenerHandle\n\tOnScreen() bool\n\tIdle() bool\n\tWakeConfirmed(messageID string) bool\n\tHeld() bool\n}",
+          "type:internal/agent.WakeListener": "WakeListener interface {\n\tListenWake(ctx context.Context, acquire func() (WakeLease, error), opts WakeOptions) error\n}",
+          "type:internal/agent.WakeOptions": "WakeOptions struct {\n\tEnv\t\tWakeEnv\n\tOwnerAlive\tfunc() bool\n\tEnabled\t\tfunc() bool\n\tReady\t\tfunc() error\n\tInterval\ttime.Duration\n}"
+        },
+        "removed": {},
+        "changed": {
+          "function:internal/adapters/antigravity.Adapter.Deliver": {
+            "before": "func(Adapter) func(context.Context, model.Message, model.Session) model.Receipt",
+            "after": "func(Adapter) func(ctx context.Context, msg model.Message, target model.Session) model.Receipt"
+          },
+          "function:internal/adapters/antigravity.Adapter.ReceiveCapabilities": {
+            "before": "func(Adapter) func(model.Session) model.ReceiveCapabilities",
+            "after": "func(Adapter) func(v model.Session) model.ReceiveCapabilities"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/adapters/antigravity.Waker": {
+            "Methods": 2,
+            "Files": 1
+          },
+          "internal/adapters/antigravity.capture": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/adapters/antigravity.leaseProbe": {
+            "Methods": 3,
+            "Files": 1
+          },
+          "internal/adapters/antigravity.stopReason": {
+            "Methods": 2,
+            "Files": 1
+          },
+          "internal/agent.StopError": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/antigravity.Adapter": {
+            "before": {
+              "Methods": 14,
+              "Files": 6
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 7
+            }
+          },
+          "internal/bus.Lease": {
+            "before": {
+              "Methods": 8,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 12,
+              "Files": 1
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 91,
+              "Files": 28
+            },
+            "after": {
+              "Methods": 93,
+              "Files": 28
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/antigravity -> internal/adapters/internal/wakelisten",
+          "internal/adapters/antigravity -> internal/platform"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity wake helper. The agent package gets the helper contract: WakeListener (an optional adapter capability), WakeLease, WakeOptions, WakeEnv and StopError. The Antigravity adapter gets ListenWake, the wake policy (Waker, NewWaker, Probe), the fixed reasons and the fixed wake text; its Deliver sends a hint to a listening helper. The bus Lease gets four views that the policy asks (OnScreen, Idle, WakeConfirmed, Held) and Store gets CallerOwner and OwnerAlive, because the helper command runs in another package. clientconfig.ListenCommand builds the one command the chat runs, for the hook text and the helper's own check. platform gets GroupChild, DetachChild, KillGroup, OwnedByUser and FDIsPipe (with a fallback for other systems), and procwatch gets Executable (the file a process runs); the adapter now imports platform and the shared wake hint package."
+  },
+  {
+    "base_commit": "9a995ceb0021571b9cb50685aa1eaed92d39418b",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/antigravity.Adapter.ListenWake",
+          "internal/adapters/antigravity.NewWaker",
+          "internal/adapters/antigravity.Probe",
+          "internal/adapters/antigravity.ReasonGone",
+          "internal/adapters/antigravity.ReasonLeaseLost",
+          "internal/adapters/antigravity.ReasonNoConnection",
+          "internal/adapters/antigravity.ReasonOff",
+          "internal/adapters/antigravity.ReasonOwnerGone",
+          "internal/adapters/antigravity.ReasonSandbox",
+          "internal/adapters/antigravity.ReasonUnknown",
+          "internal/adapters/antigravity.StopError",
+          "internal/adapters/antigravity.WakeEnv",
+          "internal/adapters/antigravity.WakeLease",
+          "internal/adapters/antigravity.WakeOptions",
+          "internal/adapters/antigravity.WakeText",
+          "internal/adapters/antigravity.Waker",
+          "internal/adapters/antigravity.Waker.Wake",
+          "internal/adapters/antigravity.capture.Write",
+          "internal/adapters/antigravity.leaseProbe.Active",
+          "internal/adapters/antigravity.leaseProbe.Confirmed",
+          "internal/adapters/antigravity.leaseProbe.Idle",
+          "internal/agent.StopError",
+          "internal/agent.StopError.Error",
+          "internal/agent.WakeEnv",
+          "internal/agent.WakeLease",
+          "internal/agent.WakeListener",
+          "internal/agent.WakeOptions",
+          "internal/bus.Lease.Held",
+          "internal/bus.Lease.Idle",
+          "internal/bus.Lease.OnScreen",
+          "internal/bus.Lease.WakeConfirmed",
+          "internal/bus.Store.CallerOwner",
+          "internal/bus.Store.OwnerAlive",
+          "internal/clientconfig.ListenCommand",
+          "internal/platform.DetachChild",
+          "internal/platform.FDIsPipe",
+          "internal/platform.GroupChild",
+          "internal/platform.KillGroup",
+          "internal/platform.OwnedByUser",
+          "internal/procwatch.Executable"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/adapters/antigravity.ReasonGone": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.ReasonLeaseLost": "const (\n\tReasonOwnerGone\t= \"Antigravity has quit\"\n\tReasonOff\t= \"idle wake is off\"\n\tReasonLeaseLost\t= \"the helper was replaced\"\n)",
+          "const:internal/adapters/antigravity.ReasonNoConnection": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.ReasonOff": "const (\n\tReasonOwnerGone\t= \"Antigravity has quit\"\n\tReasonOff\t= \"idle wake is off\"\n\tReasonLeaseLost\t= \"the helper was replaced\"\n)",
+          "const:internal/adapters/antigravity.ReasonOwnerGone": "const (\n\tReasonOwnerGone\t= \"Antigravity has quit\"\n\tReasonOff\t= \"idle wake is off\"\n\tReasonLeaseLost\t= \"the helper was replaced\"\n)",
+          "const:internal/adapters/antigravity.ReasonSandbox": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.ReasonUnknown": "const (\n\tReasonNoConnection\t= \"no Antigravity connection in this shell\"\n\tReasonSandbox\t\t= \"the helper runs inside the terminal sandbox\"\n\tReasonGone\t\t= \"Antigravity is no longer running\"\n\tReasonUnknown\t\t= \"the wake was not confirmed\"\n)",
+          "const:internal/adapters/antigravity.WakeText": "const WakeText = \"[Zalki] New messages were delivered to this chat. Read them in the Zalki system message of this turn and handle them.\"",
+          "function:internal/adapters/antigravity.Adapter.ListenWake": "func(Adapter) func(ctx context.Context, acquire func() (WakeLease, error), opts WakeOptions) (resultErr error)",
+          "function:internal/adapters/antigravity.NewWaker": "func(env WakeEnv, probe Probe, stop func(reason string)) *Waker",
+          "function:internal/adapters/antigravity.Waker.Wake": "func(*Waker) func(ctx context.Context, messageID string) error",
+          "function:internal/adapters/antigravity.capture.Write": "func(*capture) func(p []byte) (int, error)",
+          "function:internal/adapters/antigravity.leaseProbe.Active": "func(leaseProbe) func() bool",
+          "function:internal/adapters/antigravity.leaseProbe.Confirmed": "func(leaseProbe) func(messageID string) bool",
+          "function:internal/adapters/antigravity.leaseProbe.Idle": "func(leaseProbe) func() bool",
+          "function:internal/agent.StopError.Error": "func(*StopError) func() string",
+          "function:internal/bus.Lease.Held": "func(*Lease) func() bool",
+          "function:internal/bus.Lease.Idle": "func(*Lease) func() bool",
+          "function:internal/bus.Lease.OnScreen": "func(*Lease) func() bool",
+          "function:internal/bus.Lease.WakeConfirmed": "func(*Lease) func(messageID string) bool",
+          "function:internal/bus.Store.CallerOwner": "func(Store) func(kind string) *model.ProcessRef",
+          "function:internal/bus.Store.OwnerAlive": "func(Store) func(owner model.ProcessRef) bool",
+          "function:internal/clientconfig.ListenCommand": "func(binary string, args []string, words ...string) string",
+          "function:internal/platform.DetachChild": "func(cmd *exec.Cmd)",
+          "function:internal/platform.FDIsPipe": "func(fd int) bool",
+          "function:internal/platform.GroupChild": "func(cmd *exec.Cmd)",
+          "function:internal/platform.KillGroup": "func(pid int) error",
+          "function:internal/platform.OwnedByUser": "func(info os.FileInfo) bool",
+          "function:internal/procwatch.Executable": "func(pid int) (string, error)",
+          "type:internal/adapters/antigravity.Probe": "Probe interface {\n\tActive() bool\n\tIdle() bool\n\tConfirmed(messageID string) bool\n}",
+          "type:internal/adapters/antigravity.StopError": "StopError = agent.StopError",
+          "type:internal/adapters/antigravity.WakeEnv": "WakeEnv = agent.WakeEnv",
+          "type:internal/adapters/antigravity.WakeLease": "WakeLease = agent.WakeLease",
+          "type:internal/adapters/antigravity.WakeOptions": "WakeOptions = agent.WakeOptions",
+          "type:internal/adapters/antigravity.Waker": "Waker struct {\n\tenv\t\tWakeEnv\n\tprobe\t\tProbe\n\tStop\t\tfunc(reason string)\n\tNow\t\tfunc() time.Time\n\tSleep\t\tfunc(time.Duration)\n\tmu\t\tsync.Mutex\n\tlast\t\ttime.Time\n\thour\t\t[]time.Time\n\tawaiting\tstring\n\tmisses\t\tint\n}",
+          "type:internal/agent.StopError": "StopError struct{ Reason string }",
+          "type:internal/agent.WakeEnv": "WakeEnv struct {\n\tExe\t\tstring\n\tConversationID\tstring\n\tAddress, CSRF\tstring\n}",
+          "type:internal/agent.WakeLease": "WakeLease interface {\n\tListenerHandle\n\tOnScreen() bool\n\tIdle() bool\n\tWakeConfirmed(messageID string) bool\n\tHeld() bool\n}",
+          "type:internal/agent.WakeListener": "WakeListener interface {\n\tListenWake(ctx context.Context, acquire func() (WakeLease, error), opts WakeOptions) error\n}",
+          "type:internal/agent.WakeOptions": "WakeOptions struct {\n\tEnv\t\tWakeEnv\n\tOwnerAlive\tfunc() bool\n\tEnabled\t\tfunc() bool\n\tReady\t\tfunc() error\n\tInterval\ttime.Duration\n}"
+        },
+        "removed": {},
+        "changed": {
+          "function:internal/adapters/antigravity.Adapter.Deliver": {
+            "before": "func(Adapter) func(context.Context, model.Message, model.Session) model.Receipt",
+            "after": "func(Adapter) func(ctx context.Context, msg model.Message, target model.Session) model.Receipt"
+          },
+          "function:internal/adapters/antigravity.Adapter.ReceiveCapabilities": {
+            "before": "func(Adapter) func(model.Session) model.ReceiveCapabilities",
+            "after": "func(Adapter) func(v model.Session) model.ReceiveCapabilities"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/adapters/antigravity.Waker": {
+            "Methods": 2,
+            "Files": 1
+          },
+          "internal/adapters/antigravity.capture": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/adapters/antigravity.leaseProbe": {
+            "Methods": 3,
+            "Files": 1
+          },
+          "internal/adapters/antigravity.stopReason": {
+            "Methods": 2,
+            "Files": 1
+          },
+          "internal/agent.StopError": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/antigravity.Adapter": {
+            "before": {
+              "Methods": 14,
+              "Files": 6
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 7
+            }
+          },
+          "internal/bus.Lease": {
+            "before": {
+              "Methods": 8,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 12,
+              "Files": 1
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 91,
+              "Files": 28
+            },
+            "after": {
+              "Methods": 93,
+              "Files": 28
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/antigravity -> internal/adapters/internal/wakelisten",
+          "internal/adapters/antigravity -> internal/platform"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity wake helper. The agent package gets the helper contract: WakeListener (an optional adapter capability), WakeLease, WakeOptions, WakeEnv and StopError. The Antigravity adapter gets ListenWake, the wake policy (Waker, NewWaker, Probe), the fixed reasons and the fixed wake text; its Deliver sends a hint to a listening helper. The bus Lease gets four views that the policy asks (OnScreen, Idle, WakeConfirmed, Held) and Store gets CallerOwner and OwnerAlive, because the helper command runs in another package. clientconfig.ListenCommand builds the one command the chat runs, for the hook text and the helper's own check. platform gets GroupChild, DetachChild, KillGroup, OwnedByUser and FDIsPipe (with a fallback for other systems), and procwatch gets Executable (the file a process runs); the adapter now imports platform and the shared wake hint package."
   }
 ]

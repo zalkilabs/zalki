@@ -9,8 +9,16 @@ import "strings"
 
 // HookCommand builds the shell command a client runs for lifecycle hooks.
 func HookCommand(binary string, args []string, kind string) string {
+	return ListenCommand(binary, args, "hook", "--agent", kind)
+}
+
+// ListenCommand builds a shell command of the zalki binary: the quoted binary,
+// the pinned arguments of the install, then the subcommand words. The hook text,
+// the doctor advice and the helper's own check of its command line all use it, so
+// that they cannot differ.
+func ListenCommand(binary string, args []string, words ...string) string {
 	parts := append([]string{binary}, args...)
-	parts = append(parts, "hook", "--agent", kind)
+	parts = append(parts, words...)
 	for i := range parts {
 		parts[i] = ShellQuote(parts[i])
 	}
