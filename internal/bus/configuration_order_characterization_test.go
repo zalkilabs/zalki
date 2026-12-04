@@ -12,7 +12,7 @@ func TestRegistryConfigurationValidationOrder(t *testing.T) {
 	good := declared{Path: ".a/one.json", Draft: "one.json", JSON: jsonPatch("hooks")}
 	const unsafe = "alpha declares an unsafe configuration path"
 	const unique = "agent configuration paths and draft names must be unique"
-	const format = "configuration must declare exactly one JSON patch or TOML fragment"
+	const format = "configuration must declare exactly one JSON patch, TOML fragment or text file"
 	for _, test := range []struct {
 		name  string
 		files []declared

@@ -273,16 +273,30 @@ func (record installation) validate(request Request, declarations map[string]Con
 			return err
 		}
 	}
+	if err := record.validateFragments(declarations); err != nil {
+		return err
+	}
+	return record.validateTargets(declarations, manifestPath)
+}
+
+// validateFragments checks the recorded fragments: an MCP table for a TOML file, the exact text for a text file.
+func (record installation) validateFragments(declarations map[string]ConfigFile) error {
 	for path, fragment := range record.Fragments {
 		file, exists := declarations[path]
 		if !exists || file.JSON != nil {
 			return errors.New("installation record has unexpected fragment paths")
 		}
+		if file.Text != "" {
+			if len(fragment) > maxRecordedText {
+				return errors.New("installation record holds a text file that is too large")
+			}
+			continue
+		}
 		if _, _, err := mcpFragmentTable(fragment); err != nil {
 			return err
 		}
 	}
-	return record.validateTargets(declarations, manifestPath)
+	return nil
 }
 
 // desired builds the next record. An upgrade keeps every target that the
@@ -312,9 +326,12 @@ func (declare Declare) desired(request Request, declarations map[string]ConfigFi
 			target = kept
 		}
 		next.Targets[file.Path] = target
-		if file.JSON != nil {
+		switch {
+		case file.JSON != nil:
 			next.Patches[file.Path] = file.JSON
-		} else {
+		case file.Text != "":
+			next.Fragments[file.Path] = file.Text
+		default:
 			next.Fragments[file.Path] = file.TOML
 		}
 	}
@@ -489,6 +506,8 @@ func changeFor(path string, owners []installation, ownerKeys []map[string]string
 		change.ownedFragments = append(change.ownedFragments, owner.Fragments[ownerKey])
 	}
 	change.isJSON = declarations[key].JSON != nil
+	change.isText = declarations[key].Text != ""
+	change.ownedFolder = declarations[key].OwnedFolder
 	change.ownedEntry = declarations[key].OwnedEntry
 	return change, key
 }
@@ -519,6 +538,10 @@ func absentPaths(owners []installation, next installation, declarations map[stri
 type settingsChange struct {
 	path   string
 	isJSON bool
+	// isText marks a file that zalki owns as a whole: its recorded "fragments" are its exact texts.
+	isText bool
+	// ownedFolder: the folder of a text file belongs to zalki (see ConfigFile.OwnedFolder).
+	ownedFolder bool
 	// ownedEntry is the declared top-level key that zalki owns as a whole; empty
 	// for a file merged by the rules of the built-in settings keys.
 	ownedEntry     string
@@ -535,6 +558,9 @@ func (change settingsChange) plan(action string) (configEdit, error) {
 		return edit, err
 	}
 	switch {
+	case change.isText:
+		edit.after, edit.remove, err = planTextFile(change, action, before, exists)
+		edit.removeDir, edit.noBackup = edit.remove && change.ownedFolder, true
 	case change.isJSON && change.ownedEntry != "":
 		edit.after, edit.notes, err = planOwnedEntryFile(change, action, before, exists)
 	case change.isJSON:
@@ -575,6 +601,34 @@ func planJSONFile(change settingsChange, action string, before []byte, exists bo
 		after = preserveFormat(before, after)
 	}
 	return after, notes, nil
+}
+
+// maxRecordedText bounds the text of a whole file in an installation record.
+const maxRecordedText = 32 * 1024
+
+// planTextFile plans a file that zalki owns as a whole. It writes the next text when the file is not
+// there, or holds exactly the next text or a text zalki wrote earlier (the recorded and the pending
+// records); it removes the file on an uninstall only while it holds exactly such a text. A file with
+// any other content is never changed: the run is refused with a sentence that says so.
+func planTextFile(change settingsChange, action string, before []byte, exists bool) (after []byte, remove bool, err error) {
+	owned := slices.DeleteFunc(slices.Clone(change.ownedFragments), func(text string) bool { return text == "" })
+	ours := exists && (string(before) == change.nextFragment || slices.Contains(owned, string(before)))
+	if action == "uninstall" {
+		switch {
+		case !exists || len(owned) == 0:
+			return before, false, nil
+		case ours:
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("%s: the file zalki manages was edited; review it before removing or upgrading", change.path)
+	}
+	switch {
+	case change.nextFragment == "":
+		return before, false, nil
+	case !exists || ours:
+		return []byte(change.nextFragment), false, nil
+	}
+	return nil, false, fmt.Errorf("%s: a file is there that zalki did not write or that was edited; review it before installing or upgrading", change.path)
 }
 
 // planTOMLFile plans a Codex TOML file. Uninstall removes the recorded table when it

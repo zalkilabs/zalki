@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/zalkilabs/zalki/internal/fsutil"
 	"github.com/zalkilabs/zalki/internal/model"
@@ -49,6 +50,20 @@ func (r *Registry) Configuration(binary string, args []string) ([]model.ConfigDe
 	return files, nil
 }
 
+// maxDeclaredText bounds the content of a text file an adapter declares.
+const maxDeclaredText = 16 * 1024
+
+// declaredKinds counts how many of JSON, TOML and Text a declaration sets.
+func declaredKinds(file model.ConfigDeclaration) int {
+	kinds := 0
+	for _, set := range []bool{file.JSON != nil, file.TOML != "", file.Text != ""} {
+		if set {
+			kinds++
+		}
+	}
+	return kinds
+}
+
 func validateConfigurationDeclaration(kind string, file model.ConfigDeclaration, paths, drafts map[string]bool) error {
 	if !fsutil.SafeRelativePath(file.Path) || !fsutil.SafeRelativePath(file.Draft) || filepath.Base(file.Draft) != file.Draft {
 		return fmt.Errorf("%s declares an unsafe configuration path", kind)
@@ -56,8 +71,14 @@ func validateConfigurationDeclaration(kind string, file model.ConfigDeclaration,
 	if paths[file.Path] || drafts[file.Draft] {
 		return errors.New("agent configuration paths and draft names must be unique")
 	}
-	if (file.JSON == nil) == (file.TOML == "") {
-		return errors.New("configuration must declare exactly one JSON patch or TOML fragment")
+	if declaredKinds(file) != 1 {
+		return errors.New("configuration must declare exactly one JSON patch, TOML fragment or text file")
+	}
+	if len(file.Text) > maxDeclaredText || strings.ContainsRune(file.Text, 0) {
+		return errors.New("configuration text file is too large or holds a NUL byte")
+	}
+	if file.OwnedFolder && (file.Text == "" || !strings.Contains(file.Path, "/")) {
+		return errors.New("an owned folder needs a text file in a folder of its own")
 	}
 	if file.JSON != nil && len(file.JSON) == 0 {
 		return errors.New("configuration JSON patch must not be empty")

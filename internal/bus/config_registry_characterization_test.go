@@ -2,6 +2,7 @@ package bus_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	agentapi "github.com/zalkilabs/zalki/internal/agent"
@@ -119,8 +120,13 @@ func TestRegistryConfigurationRefusals(t *testing.T) {
 		{"duplicate path across adapters", []agentapi.Adapter{declaring(kind, good), declaring("beta", with(func(f *declared) { f.Draft = "b.json" }))}, unique},
 		{"duplicate draft across adapters", []agentapi.Adapter{declaring(kind, good), declaring("beta", with(func(f *declared) { f.Path = ".b/x.json" }))}, unique},
 		{"the reserved draft name", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.Draft = "targets.json" }))}, unique},
-		{"both JSON and TOML", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.TOML = "x = 1" }))}, "configuration must declare exactly one JSON patch or TOML fragment"},
-		{"neither JSON nor TOML", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.JSON = nil }))}, "configuration must declare exactly one JSON patch or TOML fragment"},
+		{"both JSON and TOML", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.TOML = "x = 1" }))}, "configuration must declare exactly one JSON patch, TOML fragment or text file"},
+		{"neither JSON nor TOML", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.JSON = nil }))}, "configuration must declare exactly one JSON patch, TOML fragment or text file"},
+		{"JSON and a text file", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.Text = "x" }))}, "configuration must declare exactly one JSON patch, TOML fragment or text file"},
+		{"a text file that is too large", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.JSON = nil; f.Text = strings.Repeat("x", 16*1024+1) }))}, "configuration text file is too large or holds a NUL byte"},
+		{"a text file with a NUL byte", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.JSON = nil; f.Text = "a\x00b" }))}, "configuration text file is too large or holds a NUL byte"},
+		{"an owned folder with no text file", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.OwnedFolder = true }))}, "an owned folder needs a text file in a folder of its own"},
+		{"an owned folder with a file that has no folder", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.JSON = nil; f.Text = "x"; f.Path = "one.md"; f.OwnedFolder = true }))}, "an owned folder needs a text file in a folder of its own"},
 		{"an empty JSON patch", []agentapi.Adapter{declaring(kind, with(func(f *declared) { f.JSON = map[string]any{} }))}, "configuration JSON patch must not be empty"},
 		{"uniqueness is checked before the JSON/TOML rule", []agentapi.Adapter{declaring(kind, good, with(func(f *declared) { f.JSON = nil }))}, unique},
 		{"one bad adapter refuses the whole set", []agentapi.Adapter{declaring(kind, other), declaring("beta", with(func(f *declared) { f.Path = "../x" }))}, "beta declares an unsafe configuration path"},

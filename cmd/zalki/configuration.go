@@ -6,7 +6,7 @@ import (
 )
 
 // installDeclarations adapts the registry's neutral configuration declarations
-// to the installer's execution specification. All five fields are converted by
+// to the installer's execution specification. All fields are converted by
 // name. The JSON maps are passed on as they are, never copied: the installer
 // reads them but does not modify them.
 func installDeclarations(registry *agent.Registry, configFile string) install.Declare {
@@ -22,6 +22,8 @@ func installDeclarations(registry *agent.Registry, configFile string) install.De
 				Draft:         declaration.Draft,
 				JSON:          declaration.JSON,
 				TOML:          declaration.TOML,
+				Text:          declaration.Text,
+				OwnedFolder:   declaration.OwnedFolder,
 				ConfigRootEnv: declaration.ConfigRootEnv,
 				OwnedEntry:    declaration.OwnedEntry,
 				Client:        declaration.Client,

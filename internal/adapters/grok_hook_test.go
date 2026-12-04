@@ -73,7 +73,7 @@ func TestAnOpenGrokChatRegistersAtItsStart(t *testing.T) {
 	if session.Owner == nil || session.Owner.PID != os.Getpid() || session.Owner.Role != "client" || session.Owner.Start == "" {
 		t.Fatalf("the owner is the listed process: %+v", session.Owner)
 	}
-	if strings.TrimSpace(out) != `{"systemMessage":"Zalki is connected to this Grok Build chat."}` {
+	if strings.TrimSpace(out) != "{\"systemMessage\":\"Type `/zalki-connect` to let incoming Zalki messages wake this chat while it's idle.\"}" {
 		t.Fatalf("the start reply is one fixed line for the user, never the capability: %q", out)
 	}
 }

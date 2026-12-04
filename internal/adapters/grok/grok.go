@@ -45,26 +45,29 @@ func New() Adapter { return Adapter{} }
 const (
 	hooksPath  = ".grok/hooks/zalki.json"
 	configPath = ".grok/config.toml"
+	skillPath  = ".grok/skills/zalki-connect/SKILL.md"
 	rootEnv    = "GROK_HOME"
 )
 
-// Configuration declares the hook file and the MCP entry. The hook file uses the matcher-group shape
-// the client documents for its hooks folder. The MCP entry is a TOML block named zalki: by the
+// Configuration declares the hook file, the MCP entry and the command file. The hook file and the
+// command file are files zalki owns as a whole, so uninstall removes them again. The hook file uses
+// the matcher-group shape the client documents for its hooks folder. The MCP entry is a TOML block named zalki: by the
 // client's rule that its own config outranks the Claude-compatible source, it replaces a
 // Claude-sourced entry of the same name instead of adding a second copy.
 func (a Adapter) Configuration(binary string, args []string) []model.ConfigDeclaration {
 	return declarations(a.Descriptor().Hooks, binary, args)
 }
 
-// declarations are the hook file and the MCP entry.
+// declarations are the hook file, the MCP entry and the command file.
 func declarations(events map[string]string, binary string, args []string) []model.ConfigDeclaration {
-	hooks := clientconfig.HookConfig(events, clientconfig.HookCommand(binary, args, kind), false)
+	hooks, _ := json.MarshalIndent(clientconfig.HookConfig(events, clientconfig.HookCommand(binary, args, kind), false), "", "  ")
 	command, _ := json.Marshal(binary)
 	arguments, _ := json.Marshal(append(append([]string{}, args...), "mcp"))
 	mcp := fmt.Sprintf("\n[mcp_servers.zalki]\ncommand = %s\nargs = %s\n", command, arguments)
 	return []model.ConfigDeclaration{
-		{Path: hooksPath, ConfigRootEnv: rootEnv, Draft: "grok-hooks.json", JSON: hooks},
+		{Path: hooksPath, ConfigRootEnv: rootEnv, Draft: "grok-hooks.json", Text: string(hooks) + "\n"},
 		{Path: configPath, ConfigRootEnv: rootEnv, Draft: "grok-mcp.toml", TOML: mcp},
+		{Path: skillPath, ConfigRootEnv: rootEnv, Draft: "grok-connect-skill.md", Text: connectSkill(binary), OwnedFolder: true},
 	}
 }
 
@@ -140,5 +143,5 @@ func (Adapter) ConfigDir() string {
 // else the reply holds is discarded. So the reply is one fixed line for the user: the startup text, with
 // the capability, is never put in it.
 func (Adapter) StartupOutput(agent.StartupContext) (any, error) {
-	return map[string]any{"systemMessage": "Zalki is connected to this " + label + " chat."}, nil
+	return map[string]any{"systemMessage": startLine}, nil
 }
