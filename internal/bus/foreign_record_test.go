@@ -480,3 +480,44 @@ func TestANegativeCountIsHiddenAndStartsAgain(t *testing.T) {
 		t.Fatalf("the count did not start again from one: %+v", got)
 	}
 }
+
+// The record is written only where the store would use the state folder: a state folder that is a
+// link, or is not private, gets nothing written, and the refused call logs one Warn line.
+func TestARefusedCallWritesNothingIntoALinkedStateFolder(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, link := filepath.Join(root, "target"), filepath.Join(root, "link")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	store, sink := loggingStore(t)
+	store.dir = link
+	store.recordForeign("claude", "Stop", []string{"env"}, time.Now())
+	if entries, err := os.ReadDir(target); err != nil || len(entries) != 0 {
+		t.Fatalf("the link target holds %d entries (%v), want none", len(entries), err)
+	}
+	if got := droppedWrites(t, sink); got != 1 {
+		t.Fatalf("%d Warn lines, want one", got)
+	}
+}
+
+// A state folder that does not exist is not created and says nothing: this is the quiet case of
+// a refused call on a machine that has no state yet.
+func TestARefusedCallWithoutAStateFolderCreatesNothingAndLogsNothing(t *testing.T) {
+	store, sink := loggingStore(t)
+	if err := os.RemoveAll(store.dir); err != nil {
+		t.Fatal(err)
+	}
+	store.recordForeign("claude", "Stop", []string{"env"}, time.Now())
+	if _, err := os.Stat(store.dir); !os.IsNotExist(err) {
+		t.Fatalf("the state folder was created (%v)", err)
+	}
+	if got := droppedWrites(t, sink); got != 0 {
+		t.Fatalf("%d Warn lines, want none", got)
+	}
+}

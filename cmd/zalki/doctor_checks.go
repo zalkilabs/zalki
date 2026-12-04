@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ func isFindingNote(note string) bool {
 type doctorFacts struct {
 	report       bus.DiagnosticReport
 	recordReason string // "": the installation record is usable
+	stateDir     string // the state folder as it is spelled; names the reason of an unsafe record
 	background   doctorBackgroundView
 	// clientChecks are the lines about the clients' settings and their adapters;
 	// they are listed right after the installation record, next to the client lines.
@@ -67,7 +69,7 @@ func coreChecks(f doctorFacts) []doctorCheck {
 		}
 	}
 	if found > 0 {
-		checks = append(checks, recordCheck(f.recordReason))
+		checks = append(checks, recordCheck(f.recordReason, f.stateDir))
 	}
 	checks = append(checks, f.clientChecks...)
 	checks = append(checks, sessionChecks(f.report)...)
@@ -102,12 +104,20 @@ func clientCheck(client bus.AgentDiagnostic) (doctorCheck, bool) {
 	return doctorCheck{Name: client.Label + ": found", Status: checkOK}, true
 }
 
-func recordCheck(reason string) doctorCheck {
+func recordCheck(reason, stateDir string) doctorCheck {
 	switch reason {
 	case "":
 		return doctorCheck{Name: "Zalki installation found", Status: checkOK}
 	case "missing_file":
 		return doctorCheck{Name: "Zalki is not set up for the clients above", Status: checkProblem, Fix: "run zalki install, then zalki doctor again"}
+	case "unsafe_file":
+		if resolved, linked := linkedStatePath(stateDir); linked {
+			return doctorCheck{
+				Name:   "Zalki's installed files were not checked: " + plainText(stateDir) + " is reached through a symbolic link (real path " + plainText(resolved) + "). Zalki works with it.",
+				Status: checkNote,
+				Fix:    "To let doctor check them, run zalki uninstall, then zalki install with the real path.",
+			}
+		}
 	}
 	return doctorCheck{Name: "Zalki's installation record cannot be used", Status: checkProblem, Fix: "run zalki upgrade, then zalki doctor again"}
 }
@@ -330,4 +340,15 @@ func foreignHooksChecks(records []bus.ForeignHooks, now time.Time) []doctorCheck
 		})
 	}
 	return checks
+}
+
+// linkedStatePath says whether the state folder is reached through a symbolic link, and its real
+// path. The doctor does not read the installation record through a link, because the spelling of a
+// path can change the keys that clients store; the link itself does not stop Zalki from working.
+func linkedStatePath(stateDir string) (resolved string, linked bool) {
+	if stateDir == "" {
+		return "", false
+	}
+	resolved, err := filepath.EvalSymlinks(stateDir)
+	return resolved, err == nil && resolved != stateDir
 }

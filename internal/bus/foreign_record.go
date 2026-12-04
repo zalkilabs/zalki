@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zalkilabs/zalki/internal/fsutil"
 	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/platform"
 	"github.com/zalkilabs/zalki/internal/statefile"
@@ -96,7 +97,12 @@ func (s Store) recordForeignWithin(kind, event string, checks []string, now time
 	if !ok {
 		return
 	}
-	if info, err := os.Stat(s.dir); err != nil || !info.IsDir() {
+	// The record is written only where the state folder already exists, and only where the store
+	// itself would use it: a state folder that is a link, or is not private, gets nothing written.
+	if err := fsutil.CheckPrivateStateDir(s.dir); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			s.logEvent(slog.LevelWarn, "foreign.record_unavailable", eventData{Agent: kind, Err: err})
+		}
 		return
 	}
 	if err := s.writeForeign(path, kind, event, checks, now, wait); err != nil {

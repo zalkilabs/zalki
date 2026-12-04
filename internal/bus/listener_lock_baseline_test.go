@@ -72,13 +72,29 @@ func TestLockPathErrorsKeepTheirRawTypeAndText(t *testing.T) {
 	}
 }
 
+// privateDirRefusalText is the text that a refused state directory gives. A state directory that is a
+// link is refused with words that name the real path; every other shape has the plain words.
+func privateDirRefusalText(t *testing.T, shape, dir, linkTarget string) string {
+	t.Helper()
+	if shape != "symlink" {
+		return "state directory must be a private directory owned by you: " + dir
+	}
+	resolved, err := filepath.EvalSymlinks(linkTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "state directory is a symbolic link: " + dir + "; use its real path " + resolved + " with --state or ZALKI_STATE"
+}
+
 func TestPrivateDirectoryRejectionsKeepTheirTextAndPrecedeLockCreation(t *testing.T) {
 	for _, shape := range []string{"symlink", "public permissions", "regular file"} {
 		t.Run(shape, func(t *testing.T) {
 			store := fixtureStore(t)
+			var linkTarget string
 			switch shape {
 			case "symlink":
-				if err := os.Symlink(t.TempDir(), store.dir); err != nil {
+				linkTarget = t.TempDir()
+				if err := os.Symlink(linkTarget, store.dir); err != nil {
 					t.Fatal(err)
 				}
 			case "public permissions":
@@ -95,7 +111,7 @@ func TestPrivateDirectoryRejectionsKeepTheirTextAndPrecedeLockCreation(t *testin
 			}
 			called := false
 			err := store.locked(func() error { called = true; return nil })
-			want := "state directory must be a private directory owned by you: " + store.dir
+			want := privateDirRefusalText(t, shape, store.dir, linkTarget)
 			if shape == "regular file" {
 				// MkdirAll fails first, before the custom private-directory check.
 				pathError, ok := err.(*os.PathError)                                                                                                                                                                            //nolint:errorlint // Pin the direct PathError produced by MkdirAll, with no additional wrapper.

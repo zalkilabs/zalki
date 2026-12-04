@@ -199,7 +199,7 @@ func keepsRecordedTargets(recorded, next map[string]string) bool {
 
 func readInstallationManifest(request Request, declarations map[string]ConfigFile) (installationManifest, error) {
 	manifest := installationManifest{path: filepath.Join(request.StateDir, "installation.json")}
-	if err := fsutil.CheckPrivateDir(request.StateDir); errors.Is(err, os.ErrNotExist) {
+	if err := fsutil.CheckPrivateStateDir(request.StateDir); errors.Is(err, os.ErrNotExist) {
 		return manifest, nil
 	} else if err != nil {
 		return manifest, err

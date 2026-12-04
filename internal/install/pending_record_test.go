@@ -200,7 +200,7 @@ func TestInstallationStateMustBePrivate(t *testing.T) {
 	if err := os.Symlink(state, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := install.Manage(declare, install.Request{Action: "uninstall", Binary: "/old/zalki", StateDir: link, HomeDir: home, Apply: false}); err == nil || !strings.Contains(err.Error(), "private directory") {
+	if _, err := install.Manage(declare, install.Request{Action: "uninstall", Binary: "/old/zalki", StateDir: link, HomeDir: home, Apply: false}); err == nil || !strings.Contains(err.Error(), "state directory is a symbolic link: "+link) {
 		t.Fatal("symlinked state directory trusted", err)
 	}
 	home, state = setup(t)

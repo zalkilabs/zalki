@@ -78,3 +78,32 @@ func checkPrivateDirOwner(path string, uid int) error {
 	}
 	return nil
 }
+
+// LinkedDirError says that the state directory is itself a symbolic link. The rule stays: a link is
+// never used as the state directory. The error names the real directory, so the user can use it.
+type LinkedDirError struct{ Path, Real string }
+
+func (e *LinkedDirError) Error() string {
+	return "state directory is a symbolic link: " + e.Path + "; use its real path " + e.Real + " with --state or ZALKI_STATE"
+}
+
+// CheckPrivateStateDir is CheckPrivateDir for the state directory itself. When the directory is a
+// symbolic link to a directory, the error is a *LinkedDirError that names the real path. Folders
+// inside the state directory keep the plain CheckPrivateDir answer.
+func CheckPrivateStateDir(path string) error {
+	err := CheckPrivateDir(path)
+	if err == nil {
+		return nil
+	}
+	if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+		if resolved, rerr := filepath.EvalSymlinks(path); rerr == nil && isDir(resolved) {
+			return &LinkedDirError{Path: path, Real: resolved}
+		}
+	}
+	return err
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}

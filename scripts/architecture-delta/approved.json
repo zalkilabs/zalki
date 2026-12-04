@@ -8762,5 +8762,91 @@
       }
     },
     "reason": "Antigravity gives the doctor a per-chat next step through the existing recovery-hint interface, as Cursor does; its Health method now names its parameters because it uses them."
+  },
+  {
+    "base_commit": "26fb47c1af25fbe6ef98054b02cfe0a172d44723",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/fsutil.CheckPrivateStateDir",
+          "internal/fsutil.LinkedDirError",
+          "internal/fsutil.LinkedDirError.Error"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/fsutil.CheckPrivateStateDir": "func(path string) error",
+          "function:internal/fsutil.LinkedDirError.Error": "func(*LinkedDirError) func() string",
+          "type:internal/fsutil.LinkedDirError": "LinkedDirError struct{ Path, Real string }"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/fsutil.LinkedDirError": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The check of the state directory learns to say when the directory is itself a symbolic link. The fsutil package gets the error type LinkedDirError (the path and its real path) and the function CheckPrivateStateDir, which the store and the installer use for the state directory itself, so that install, list and doctor can name the real path instead of a general refusal. Folders inside the state directory keep the check CheckPrivateDir. No state format changes."
+  },
+  {
+    "base_commit": "26fb47c1af25fbe6ef98054b02cfe0a172d44723",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/fsutil.CheckPrivateStateDir",
+          "internal/fsutil.LinkedDirError",
+          "internal/fsutil.LinkedDirError.Error"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/fsutil.CheckPrivateStateDir": "func(path string) error",
+          "function:internal/fsutil.LinkedDirError.Error": "func(*LinkedDirError) func() string",
+          "type:internal/fsutil.LinkedDirError": "LinkedDirError struct{ Path, Real string }"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/fsutil.LinkedDirError": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The check of the state directory learns to say when the directory is itself a symbolic link. The fsutil package gets the error type LinkedDirError (the path and its real path) and the function CheckPrivateStateDir, which the store and the installer use for the state directory itself, so that install, list and doctor can name the real path instead of a general refusal. Folders inside the state directory keep the check CheckPrivateDir. No state format changes."
   }
 ]
