@@ -24,6 +24,8 @@ type DiagnosticReport struct {
 	// AdapterStates holds, for each client kind, the adapter states of its chats that are not retired
 	// and whose owner is not known to have exited. It is read by the adapters' own doctor checks, never printed.
 	AdapterStates map[string][]json.RawMessage `json:"-"`
+	// ForeignHooks lists the adapter kinds whose hooks another program ran (see foreign_record.go).
+	ForeignHooks []ForeignHooks `json:"foreign_hooks"`
 }
 
 type AgentDiagnostic struct {
@@ -41,7 +43,7 @@ type AgentDiagnostic struct {
 
 func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
 	report := DiagnosticReport{Runtime: currentRuntimeInfo(), Runtimes: []RuntimeInfo{},
-		UntrackedProcesses: []model.ProcessRef{}, Sessions: []model.SessionDiagnostic{}, Notes: []string{
+		UntrackedProcesses: []model.ProcessRef{}, Sessions: []model.SessionDiagnostic{}, ForeignHooks: s.ForeignHooks(), Notes: []string{
 			"Process liveness does not establish an attached terminal.",
 			"Untracked processes have an unknown loaded build; they may predate runtime tracking.",
 		}}

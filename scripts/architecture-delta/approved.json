@@ -7994,5 +7994,119 @@
       }
     },
     "reason": "Antigravity idle wake, first part. adapters.Settings and adapters.BuiltinWith carry the invocation-local settings (Codex queue fallback, Antigravity idle wake) into the adapters; the old Builtin and BuiltinWithCodex stay. antigravity.New takes the wake setting, and the adapter says a chat may take a listener when it is on. agent.Lifecycle gets TracksActiveChat. The bus package gets Store.RecordListenOffer (the client's own hook leaves a one-use offer for a chat), Store.AcquireListenerLeaseByConversation (the listener takes the offer once and gets a lease that proves itself with an in-memory call proof) and Store.IsActiveChat (is this chat on screen in its owner process). Store gains three methods because the listener helper and the hooks call them from other packages, like RecordCall and AttestCall. agent.Lifecycle also gets KeepsLiveOwner: a client that sets it never has a running owner process replaced by a hook."
+  },
+  {
+    "base_commit": "b28e34a9df6bae0c03673aac5aba9c949376a85f",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ForeignHooks",
+          "internal/bus.Store.ForeignHooks"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Store.ForeignHooks": "func(Store) func() []ForeignHooks",
+          "type:internal/bus.ForeignHooks": "ForeignHooks struct {\n\tKind\tstring\t\t`json:\"kind\"`\n\tLabel\tstring\t\t`json:\"label\"`\n\tCount\tint\t\t`json:\"count\"`\n\tFirst\tstring\t\t`json:\"first\"`\n\tLast\tstring\t\t`json:\"last\"`\n\tEvents\tmap[string]int\t`json:\"events\"`\n\tChecks\tmap[string]int\t`json:\"checks\"`\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.DiagnosticReport": {
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n}",
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.foreignRecord": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 87,
+              "Files": 27
+            },
+            "after": {
+              "Methods": 91,
+              "Files": 28
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Doctor can say that another program ran a client's hooks. The bus package gets the type ForeignHooks (the record of those calls: client kind and label, the number, the first and last time, and counts by event word and by check word) and the Store method ForeignHooks that lists the records, and the diagnostics report DiagnosticReport gets the list ForeignHooks. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "b28e34a9df6bae0c03673aac5aba9c949376a85f",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ForeignHooks",
+          "internal/bus.Store.ForeignHooks"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Store.ForeignHooks": "func(Store) func() []ForeignHooks",
+          "type:internal/bus.ForeignHooks": "ForeignHooks struct {\n\tKind\tstring\t\t`json:\"kind\"`\n\tLabel\tstring\t\t`json:\"label\"`\n\tCount\tint\t\t`json:\"count\"`\n\tFirst\tstring\t\t`json:\"first\"`\n\tLast\tstring\t\t`json:\"last\"`\n\tEvents\tmap[string]int\t`json:\"events\"`\n\tChecks\tmap[string]int\t`json:\"checks\"`\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.DiagnosticReport": {
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n}",
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.foreignRecord": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 87,
+              "Files": 27
+            },
+            "after": {
+              "Methods": 91,
+              "Files": 28
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Doctor can say that another program ran a client's hooks. The bus package gets the type ForeignHooks (the record of those calls: client kind and label, the number, the first and last time, and counts by event word and by check word) and the Store method ForeignHooks that lists the records, and the diagnostics report DiagnosticReport gets the list ForeignHooks. Nothing else in the exported surface changes."
   }
 ]
