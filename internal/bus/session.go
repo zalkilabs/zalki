@@ -242,9 +242,21 @@ func (s Store) authenticate(id, key string) (model.Session, error) {
 		if strings.HasPrefix(key, CallProofPrefix) {
 			return current, model.NewError(model.CodeUnauthorized, "this call is no longer valid: the chat changed or the call ended; call the tool again")
 		}
-		return current, model.NewError(model.CodeUnauthorized, "wrong session capability; "+sessionStartHint)
+		return current, wrongCapabilityError{model.NewError(model.CodeUnauthorized, "wrong session capability; "+sessionStartHint)}
 	}
 	return current, nil
+}
+
+// wrongCapabilityError marks the refusal of a key that is not the chat's current one (not a call proof, not
+// another kind of refusal). A client that has its own words for it asks IsWrongCapability.
+type wrongCapabilityError struct{ error }
+
+func (e wrongCapabilityError) Unwrap() error { return e.error }
+
+// IsWrongCapability says whether err is the refusal of a key that is not the chat's current key.
+func IsWrongCapability(err error) bool {
+	var wrong wrongCapabilityError
+	return errors.As(err, &wrong)
 }
 
 // Update sets a session's state with no specific cause. Hook paths use

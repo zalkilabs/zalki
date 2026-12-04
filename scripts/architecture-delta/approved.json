@@ -8848,5 +8848,157 @@
       }
     },
     "reason": "The check of the state directory learns to say when the directory is itself a symbolic link. The fsutil package gets the error type LinkedDirError (the path and its real path) and the function CheckPrivateStateDir, which the store and the installer use for the state directory itself, so that install, list and doctor can name the real path instead of a general refusal. Folders inside the state directory keep the check CheckPrivateDir. No state format changes."
+  },
+  {
+    "base_commit": "5856c2f30ba06ef76781ec090332fce988a55868",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.HandleHook",
+          "internal/bus.IsWrongCapability",
+          "internal/bus.wrongCapabilityError.Unwrap",
+          "internal/mcpserver.RunFor",
+          "internal/mcpserver.ValidClient",
+          "internal/mcpserver.grokBus.Ack",
+          "internal/mcpserver.grokBus.DiscoverWithWarnings",
+          "internal/mcpserver.grokBus.ReadMessages",
+          "internal/mcpserver.grokBus.Reply",
+          "internal/mcpserver.grokBus.Send",
+          "internal/mcpserver.grokBus.SetTask",
+          "internal/mcpserver.grokBus.Watch"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.HandleHook": "func(Adapter) func(host agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error)",
+          "function:internal/bus.IsWrongCapability": "func(err error) bool",
+          "function:internal/bus.wrongCapabilityError.Unwrap": "func(wrongCapabilityError) func() error",
+          "function:internal/mcpserver.RunFor": "func(ctx context.Context, service Bus, client string, input io.ReadCloser, output io.WriteCloser) error",
+          "function:internal/mcpserver.ValidClient": "func(name string) bool",
+          "function:internal/mcpserver.grokBus.Ack": "func(grokBus) func(actor, key, id string) (model.Message, error)",
+          "function:internal/mcpserver.grokBus.DiscoverWithWarnings": "func(grokBus) func(actor, key string) ([]bus.AgentInfo, int, error)",
+          "function:internal/mcpserver.grokBus.ReadMessages": "func(grokBus) func(query bus.MessageQuery) (bus.MessageBatch, error)",
+          "function:internal/mcpserver.grokBus.Reply": "func(grokBus) func(ctx context.Context, request bus.ReplyRequest) (model.Message, error)",
+          "function:internal/mcpserver.grokBus.Send": "func(grokBus) func(ctx context.Context, request bus.SendRequest) (model.Message, error)",
+          "function:internal/mcpserver.grokBus.SetTask": "func(grokBus) func(actor, key, task string) (bus.TaskResult, error)",
+          "function:internal/mcpserver.grokBus.Watch": "func(grokBus) func(actor, key, to string) (bus.WatchResult, error)"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.wrongCapabilityError": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/mcpserver.grokBus": {
+            "Methods": 7,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "before": {
+              "Methods": 10,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 11,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A Grok Build chat gets its key and its messages in the hook text after a tool call: the adapter gets HandleHook (so ten methods become eleven). The Zalki tool server can serve the tools of one client: mcpserver gets RunFor (Run for one client) and ValidClient (the clients that have tools of their own); the server for a client with no tools of its own lists exactly the common tools. For Grok Build only, a refused key is answered in the client's own words: bus gets IsWrongCapability (says whether an error is a refused key; the error type that carries it has an Unwrap method) and the server wraps the service in a small type (grokBus) whose seven methods (Send, Reply, Watch, SetTask, Ack, ReadMessages, DiscoverWithWarnings) only change the words of a refused key; every other server is unchanged. Nothing else in the exported surface changes."
+  },
+  {
+    "base_commit": "5856c2f30ba06ef76781ec090332fce988a55868",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.HandleHook",
+          "internal/bus.IsWrongCapability",
+          "internal/bus.wrongCapabilityError.Unwrap",
+          "internal/mcpserver.RunFor",
+          "internal/mcpserver.ValidClient",
+          "internal/mcpserver.grokBus.Ack",
+          "internal/mcpserver.grokBus.DiscoverWithWarnings",
+          "internal/mcpserver.grokBus.ReadMessages",
+          "internal/mcpserver.grokBus.Reply",
+          "internal/mcpserver.grokBus.Send",
+          "internal/mcpserver.grokBus.SetTask",
+          "internal/mcpserver.grokBus.Watch"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.HandleHook": "func(Adapter) func(host agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error)",
+          "function:internal/bus.IsWrongCapability": "func(err error) bool",
+          "function:internal/bus.wrongCapabilityError.Unwrap": "func(wrongCapabilityError) func() error",
+          "function:internal/mcpserver.RunFor": "func(ctx context.Context, service Bus, client string, input io.ReadCloser, output io.WriteCloser) error",
+          "function:internal/mcpserver.ValidClient": "func(name string) bool",
+          "function:internal/mcpserver.grokBus.Ack": "func(grokBus) func(actor, key, id string) (model.Message, error)",
+          "function:internal/mcpserver.grokBus.DiscoverWithWarnings": "func(grokBus) func(actor, key string) ([]bus.AgentInfo, int, error)",
+          "function:internal/mcpserver.grokBus.ReadMessages": "func(grokBus) func(query bus.MessageQuery) (bus.MessageBatch, error)",
+          "function:internal/mcpserver.grokBus.Reply": "func(grokBus) func(ctx context.Context, request bus.ReplyRequest) (model.Message, error)",
+          "function:internal/mcpserver.grokBus.Send": "func(grokBus) func(ctx context.Context, request bus.SendRequest) (model.Message, error)",
+          "function:internal/mcpserver.grokBus.SetTask": "func(grokBus) func(actor, key, task string) (bus.TaskResult, error)",
+          "function:internal/mcpserver.grokBus.Watch": "func(grokBus) func(actor, key, to string) (bus.WatchResult, error)"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.wrongCapabilityError": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/mcpserver.grokBus": {
+            "Methods": 7,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "before": {
+              "Methods": 10,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 11,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A Grok Build chat gets its key and its messages in the hook text after a tool call: the adapter gets HandleHook (so ten methods become eleven). The Zalki tool server can serve the tools of one client: mcpserver gets RunFor (Run for one client) and ValidClient (the clients that have tools of their own); the server for a client with no tools of its own lists exactly the common tools. For Grok Build only, a refused key is answered in the client's own words: bus gets IsWrongCapability (says whether an error is a refused key; the error type that carries it has an Unwrap method) and the server wraps the service in a small type (grokBus) whose seven methods (Send, Reply, Watch, SetTask, Ack, ReadMessages, DiscoverWithWarnings) only change the words of a refused key; every other server is unchanged. Nothing else in the exported surface changes."
   }
 ]

@@ -225,7 +225,11 @@ type Bus interface {
 	UncertainDelivery(kind string) (receiver, acknowledged string)
 }
 
-func newServer(service Bus) *mcp.Server {
+func newServer(service Bus) *mcp.Server { return newServerFor(service, "") }
+
+// newServerFor builds the server for one client. A client that has tools of its own gets them after
+// the common ones; every other server is built exactly as before.
+func newServerFor(service Bus, client string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "zalki", Version: bus.BuildVersion()}, &mcp.ServerOptions{
 		Instructions: "Keep receipt bookkeeping silent; no ACK-only messages or ACK narration unless requested. " +
 			"When a message needs no reply, call ack_message (it sends nothing). reply_message also acknowledges the message you answer. " +
@@ -236,7 +240,8 @@ func newServer(service Bus) *mcp.Server {
 			"Continue useful work; yield when waiting for deferred or next-turn delivery. body_deferred: wait for native delivery; never ack a message you have not seen. If a delivered message was shortened, ack_message it and read it by message_id. " +
 			"runtime.needs_restart means reconnect this server.",
 	})
-	definitions := toolTable()
+	service = busFor(service, client)
+	definitions := append(toolTable(), clientTools(client)...)
 	server.AddReceivingMiddleware(attestCalls(service), argumentHints(definitions))
 	for _, definition := range definitions {
 		definition.register(server, service)
@@ -245,7 +250,12 @@ func newServer(service Bus) *mcp.Server {
 }
 
 func Run(ctx context.Context, service Bus, input io.ReadCloser, output io.WriteCloser) error {
+	return RunFor(ctx, service, "", input, output)
+}
+
+// RunFor is Run for one client: the client's own tools are served as well (see ValidClient).
+func RunFor(ctx context.Context, service Bus, client string, input io.ReadCloser, output io.WriteCloser) error {
 	writer := &stdioFrameWriter{output: output}
 	reader := newStdioFrameReader(input, writer)
-	return newServer(service).Run(ctx, &mcp.IOTransport{Reader: reader, Writer: writer, MaxLineLength: maxStdioFrameBytes})
+	return newServerFor(service, client).Run(ctx, &mcp.IOTransport{Reader: reader, Writer: writer, MaxLineLength: maxStdioFrameBytes})
 }

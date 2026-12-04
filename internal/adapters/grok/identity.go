@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
@@ -16,8 +17,8 @@ import (
 const (
 	unclaimed = "unclaimed"
 	issued    = "issued"
-	// maxRefused bounds the count so that the stored state stays small.
-	maxRefused = 1000
+	// maxRefused bounds the count so that the stored state stays small; maxReissued bounds the repairs.
+	maxRefused, maxReissued = 1000, 1000
 )
 
 // chatState is what the adapter keeps for a chat.
@@ -25,6 +26,12 @@ type chatState struct {
 	Identity string `json:"identity"`
 	// Refused counts the claims turned down for this chat since its key was issued.
 	Refused int `json:"refused,omitempty"`
+	// Reissued counts the keys the chat got again after the first one, each time its user typed the
+	// connect command in it.
+	Reissued int `json:"reissued,omitempty"`
+	// PermitUntil (Unix seconds) is the end of the permit that the user's typed command gives: until then
+	// one claim of the chat is a repair and gets a fresh key. It is used once.
+	PermitUntil int64 `json:"permit_until,omitempty"`
 }
 
 var _ agent.SessionStateAdapter = Adapter{}
@@ -48,7 +55,7 @@ func readState(raw json.RawMessage) (chatState, error) {
 	if err := decoder.Decode(&state); err != nil {
 		return chatState{}, fmt.Errorf("%s chat state: %w", label, err)
 	}
-	if decoder.More() || (state.Identity != unclaimed && state.Identity != issued) || state.Refused < 0 || state.Refused > maxRefused || (state.Identity == unclaimed && state.Refused != 0) {
+	if decoder.More() || (state.Identity != unclaimed && state.Identity != issued) || state.Refused < 0 || state.Refused > maxRefused || state.Reissued < 0 || state.Reissued > maxReissued || state.PermitUntil < 0 || (state.Identity == unclaimed && (state.Refused != 0 || state.Reissued != 0 || state.PermitUntil != 0)) {
 		return chatState{}, errors.New(label + " chat state is not valid")
 	}
 	return state, nil
@@ -60,27 +67,50 @@ func encodeState(state chatState) json.RawMessage {
 }
 
 // claimIdentity asks core for the key of this chat. The first claim of a chat gets it, in a grant
-// that only the hook handler sees; core stores only its hash. A later claim gets no grant: core keeps
-// the key, stores the count of refused claims and writes one warning to the log. A grant with no
+// that only the hook handler sees; core stores only its hash. So does a claim made while the user's
+// permit is valid (the user typed the connect command): the chat gets a fresh key, the old key is void,
+// the count of refused claims starts again. Any other later claim gets no grant: core keeps the key,
+// stores the count of refused claims and writes a limited warning to the log. A grant with no
 // capability is also what core returns when the chat is retired, has ended, or waits for a
 // permission prompt.
-func claimIdentity(host agent.LifecycleHost) (agent.RecoveryGrant, error) {
-	return host.ClaimRecovery(claimPolicy)
+func claimIdentity(host agent.LifecycleHost, at time.Time) (agent.RecoveryGrant, error) {
+	return host.ClaimRecovery(claimPolicy(at))
 }
 
-func claimPolicy(view model.SessionView) (agent.RecoveryDecision, error) {
-	state, err := readState(view.AdapterState)
-	if err != nil {
-		return agent.RecoveryDecision{}, err
+// claimPolicy decides one claim at the time at.
+func claimPolicy(at time.Time) func(model.SessionView) (agent.RecoveryDecision, error) {
+	return func(view model.SessionView) (agent.RecoveryDecision, error) {
+		state, err := readState(view.AdapterState)
+		if err != nil {
+			return agent.RecoveryDecision{}, err
+		}
+		switch {
+		case state.Identity == unclaimed:
+			return agent.RecoveryDecision{Recover: true, AdapterState: encodeState(chatState{Identity: issued})}, nil
+		case state.PermitUntil > at.Unix():
+			next := chatState{Identity: issued, Reissued: min(state.Reissued+1, maxReissued)}
+			return agent.RecoveryDecision{Recover: true, AdapterState: encodeState(next)}, nil
+		}
+		counted := state.Refused < maxRefused
+		if counted {
+			state.Refused++
+		}
+		state.PermitUntil = 0 // A permit that ran out is gone.
+		return agent.RecoveryDecision{Refused: true, Quiet: !counted || !warnAt(state.Refused), AdapterState: encodeState(state)}, nil
 	}
-	if state.Identity == unclaimed {
-		return agent.RecoveryDecision{Recover: true, AdapterState: encodeState(chatState{Identity: issued})}, nil
+}
+
+// permitPolicy gives the chat the user's permit for permitTTL from at: the user typed the connect
+// command. A chat that is not issued yet needs none (its first claim is free).
+func permitPolicy(at time.Time) func(model.SessionView) (agent.LifecycleChange, error) {
+	return func(view model.SessionView) (agent.LifecycleChange, error) {
+		state, err := readState(view.AdapterState)
+		if err != nil || state.Identity != issued {
+			return agent.LifecycleChange{}, err
+		}
+		state.PermitUntil = at.Add(permitTTL).Unix()
+		return agent.LifecycleChange{AdapterState: encodeState(state)}, nil
 	}
-	counted := state.Refused < maxRefused
-	if counted {
-		state.Refused++
-	}
-	return agent.RecoveryDecision{Refused: true, Quiet: !counted || !warnAt(state.Refused), AdapterState: encodeState(state)}, nil
 }
 
 // warnAt says whether the refusal with this count is written to the log: the first three and then

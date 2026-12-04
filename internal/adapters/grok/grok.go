@@ -62,7 +62,7 @@ func (a Adapter) Configuration(binary string, args []string) []model.ConfigDecla
 func declarations(events map[string]string, binary string, args []string) []model.ConfigDeclaration {
 	hooks, _ := json.MarshalIndent(clientconfig.HookConfig(events, clientconfig.HookCommand(binary, args, kind), false), "", "  ")
 	command, _ := json.Marshal(binary)
-	arguments, _ := json.Marshal(append(append([]string{}, args...), "mcp"))
+	arguments, _ := json.Marshal(append(append([]string{}, args...), "mcp", "--client", kind))
 	mcp := fmt.Sprintf("\n[mcp_servers.zalki]\ncommand = %s\nargs = %s\n", command, arguments)
 	return []model.ConfigDeclaration{
 		{Path: hooksPath, ConfigRootEnv: rootEnv, Draft: "grok-hooks.json", Text: string(hooks) + "\n"},
@@ -76,7 +76,7 @@ func declarations(events map[string]string, binary string, args []string) []mode
 // sends it twice, also in snake case under hookEventName; core reads this one).
 func (Adapter) Descriptor() agent.AdapterDescriptor {
 	return agent.AdapterDescriptor{
-		Kind: kind, Label: label, HookEventKey: "hook_event_name",
+		Kind: kind, Label: label, HookEventKey: "hook_event_name", Native: nativeFields,
 		Hooks: map[string]string{
 			"SessionStart": "SessionStart", "SessionEnd": "SessionEnd", "UserPromptSubmit": "UserPromptSubmit",
 			"PostToolUse": "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
@@ -34,31 +35,33 @@ func TestStateAcceptsOnlyItsOwnStates(t *testing.T) {
 	}
 }
 
+var epoch = time.Unix(1_000_000, 0)
+
 func view(state string) model.SessionView {
 	return model.SessionView{Actor: "grok:x", Kind: "grok", AdapterState: json.RawMessage(state)}
 }
 
 func TestTheFirstClaimGetsTheKeyAndLaterClaimsAreRefusedAndCounted(t *testing.T) {
-	first, err := claimPolicy(view(`{"identity":"unclaimed"}`))
+	first, err := claimPolicy(epoch)(view(`{"identity":"unclaimed"}`))
 	if err != nil || !first.Recover || first.Refused || string(first.AdapterState) != `{"identity":"issued"}` {
 		t.Fatalf("first claim: %+v %v", first, err)
 	}
-	second, err := claimPolicy(view(string(first.AdapterState)))
+	second, err := claimPolicy(epoch)(view(string(first.AdapterState)))
 	if err != nil || second.Recover || !second.Refused || string(second.AdapterState) != `{"identity":"issued","refused":1}` {
 		t.Fatalf("second claim: %+v %v", second, err)
 	}
-	third, err := claimPolicy(view(string(second.AdapterState)))
+	third, err := claimPolicy(epoch)(view(string(second.AdapterState)))
 	if err != nil || third.Recover || !third.Refused || string(third.AdapterState) != `{"identity":"issued","refused":2}` {
 		t.Fatalf("third claim: %+v %v", third, err)
 	}
 	// An empty state is a chat that was never initialized: it is unclaimed, not an error.
-	if empty, err := claimPolicy(view(``)); err != nil || !empty.Recover {
+	if empty, err := claimPolicy(epoch)(view(``)); err != nil || !empty.Recover {
 		t.Fatalf("empty state: %+v %v", empty, err)
 	}
 }
 
 func TestTheCountOfRefusedClaimsHasABound(t *testing.T) {
-	decision, err := claimPolicy(view(`{"identity":"issued","refused":1000}`))
+	decision, err := claimPolicy(epoch)(view(`{"identity":"issued","refused":1000}`))
 	if err != nil || !decision.Refused || !decision.Quiet || string(decision.AdapterState) != `{"identity":"issued","refused":1000}` {
 		t.Fatalf("at the bound the state does not change and the refusal is quiet: %+v %v", decision, err)
 	}
@@ -70,7 +73,7 @@ func TestOnlySomeRefusedClaimsWarn(t *testing.T) {
 	state := `{"identity":"issued"}`
 	var warned []int
 	for call := 1; call <= 1100; call++ {
-		decision, err := claimPolicy(view(state))
+		decision, err := claimPolicy(epoch)(view(state))
 		if err != nil || !decision.Refused {
 			t.Fatalf("call %d: %+v %v", call, decision, err)
 		}
@@ -91,7 +94,7 @@ func TestOnlySomeRefusedClaimsWarn(t *testing.T) {
 }
 
 func TestAClaimOnAnUnreadableStateFailsAndChangesNothing(t *testing.T) {
-	decision, err := claimPolicy(view(`{"identity":"other"}`))
+	decision, err := claimPolicy(epoch)(view(`{"identity":"other"}`))
 	if err == nil || decision.Recover || decision.Refused || decision.AdapterState != nil {
 		t.Fatalf("an unreadable state was claimed: %+v %v", decision, err)
 	}
@@ -121,17 +124,36 @@ func TestChecksNameChatsWhoseClaimWasRefused(t *testing.T) {
 	}
 }
 
-// fakeHost runs the policy a claim hands to core, on a state of its own, and answers as core does: a
-// grant for a recovery, none for a refusal. It keeps the state the policy names.
+// fakeHost runs the policies a handler hands to core, on a state of its own, and answers as core does: a
+// grant for a recovery, none for a refusal. It keeps the state the policies name.
 type fakeHost struct {
-	state json.RawMessage
+	state   json.RawMessage
+	pending string
+	busy    int
+	claims  int
 }
 
-func (*fakeHost) UpdateSession(string, model.SessionState, bool) error { return nil }
-func (*fakeHost) EmitPending(string) (string, error)                   { return "", nil }
-func (*fakeHost) CompletedNativePrompt(string, string) (string, error) { return "", nil }
-func (*fakeHost) ApplyLifecycle(func(model.SessionView) (agent.LifecycleChange, error)) error {
+func (h *fakeHost) UpdateSession(_ string, state model.SessionState, _ bool) error {
+	if state == model.StateBusy {
+		h.busy++
+	}
 	return nil
+}
+
+func (h *fakeHost) EmitPending(string) (string, error) {
+	text := h.pending
+	h.pending = ""
+	return text, nil
+}
+
+func (*fakeHost) CompletedNativePrompt(string, string) (string, error) { return "", nil }
+
+func (h *fakeHost) ApplyLifecycle(policy func(model.SessionView) (agent.LifecycleChange, error)) error {
+	change, err := policy(model.SessionView{Actor: "grok:x", Kind: "grok", AdapterState: h.state})
+	if err == nil && change.AdapterState != nil {
+		h.state = change.AdapterState
+	}
+	return err
 }
 
 func (h *fakeHost) ClaimRecovery(policy func(model.SessionView) (agent.RecoveryDecision, error)) (agent.RecoveryGrant, error) {
@@ -143,19 +165,20 @@ func (h *fakeHost) ClaimRecovery(policy func(model.SessionView) (agent.RecoveryD
 		h.state = decision.AdapterState
 	}
 	if decision.Recover {
-		return agent.RecoveryGrant{Actor: "grok:x", Capability: "key"}, nil
+		h.claims++
+		return agent.RecoveryGrant{Actor: "grok:x", Capability: "key-" + strings.Repeat("k", 4), Instructions: "credentials and plugin text"}, nil
 	}
 	return agent.RecoveryGrant{}, nil
 }
 
 func TestClaimIdentityGivesTheKeyOnceThroughCore(t *testing.T) {
 	host := &fakeHost{state: encodeState(chatState{Identity: unclaimed})}
-	first, err := claimIdentity(host)
-	if err != nil || first.Capability != "key" {
+	first, err := claimIdentity(host, epoch)
+	if err != nil || first.Capability == "" {
 		t.Fatalf("first claim: %+v %v", first, err)
 	}
 	for range 3 {
-		again, err := claimIdentity(host)
+		again, err := claimIdentity(host, epoch)
 		if err != nil || again.Capability != "" || again.Instructions != "" {
 			t.Fatalf("a repeated claim got something: %+v %v", again, err)
 		}

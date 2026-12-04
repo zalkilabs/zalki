@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/adapters/grok"
 	"github.com/zalkilabs/zalki/internal/agent"
@@ -134,5 +140,93 @@ func TestGrokBuildUninstallLeavesASymlinkedCommandFolderAlone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(target, "SKILL.md")); !os.IsNotExist(err) {
 		t.Fatalf("zalki's command file is still in the linked folder: %v", err)
+	}
+}
+
+// The MCP server is started for a client by its config; a client that has no tools of its own is refused,
+// and a server with no client flag is the common one.
+func TestTheMCPCommandRefusesAnUnknownClient(t *testing.T) {
+	home := presenceHome(t)
+	for _, client := range []string{"other", "Grok", "claude"} {
+		_, diagnostic, err := executeBare(t, home, "", "mcp", "--client", client)
+		if err == nil || !strings.Contains(err.Error()+diagnostic, "unsupported client for the MCP server") {
+			t.Errorf("--client %s: %v %q", client, err, diagnostic)
+		}
+	}
+}
+
+// closingBuffer is a write end that can be read while the command still runs.
+type closingBuffer struct {
+	mu   sync.Mutex
+	data bytes.Buffer
+}
+
+func (b *closingBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.data.Write(p)
+}
+
+func (*closingBuffer) Close() error { return nil }
+
+func (b *closingBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.data.String()
+}
+
+// toolNamesOfTheMCPCommand starts the MCP command with the given arguments, asks for the tool list over its
+// standard input, ends the input when the answer is there, and returns the names the answer holds.
+func toolNamesOfTheMCPCommand(t *testing.T, args ...string) []string {
+	t.Helper()
+	home := presenceHome(t)
+	requests := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+	}, "\n") + "\n"
+	input, feed := io.Pipe()
+	output := &closingBuffer{}
+	go func() {
+		_, _ = io.WriteString(feed, requests)
+		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !strings.Contains(output.String(), `"id":2`); {
+			time.Sleep(20 * time.Millisecond)
+		}
+		_ = feed.Close()
+	}()
+	cmd := newRootCommand(home)
+	cmd.SetIn(input)
+	cmd.SetOut(output)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs(append([]string{"mcp", "--state", filepath.Join(home, "state")}, args...))
+	_ = cmd.ExecuteContext(t.Context())
+	var names []string
+	for _, line := range strings.Split(output.String(), "\n") {
+		var reply struct {
+			ID     int `json:"id"`
+			Result struct {
+				Tools []struct {
+					Name string `json:"name"`
+				} `json:"tools"`
+			} `json:"result"`
+		}
+		if json.Unmarshal([]byte(line), &reply) == nil && reply.ID == 2 {
+			for _, tool := range reply.Result.Tools {
+				names = append(names, tool.Name)
+			}
+		}
+	}
+	return names
+}
+
+// The option of the MCP command reaches the server: with it the client's own tool is listed, without it
+// the common tools only.
+func TestTheMCPCommandServesTheToolsOfItsClient(t *testing.T) {
+	with, without := toolNamesOfTheMCPCommand(t, "--client", "grok"), toolNamesOfTheMCPCommand(t)
+	if len(without) == 0 || slices.Contains(without, "connect") || !slices.Contains(without, "send_message") {
+		t.Fatalf("the common server lists %v", without)
+	}
+	if !slices.Contains(with, "connect") || len(with) != len(without)+1 {
+		t.Fatalf("the server for the client lists %v, the common one %v", with, without)
 	}
 }
