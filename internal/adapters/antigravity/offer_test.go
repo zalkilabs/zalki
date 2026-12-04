@@ -136,7 +136,7 @@ func TestTheDoctorSaysWhenAgyBelongsToAnotherUser(t *testing.T) {
 func TestTheNotesNameTheHelperTheLimitAndTheOffSwitch(t *testing.T) {
 	d := New(true).Descriptor()
 	all := strings.Join(d.Notes, "\n") + "\n" + d.InstallNotice
-	for _, want := range []string{idleWakeNote, closedChatLimit, "zalki config set antigravity.idle_wake false", "agentapi", "can change"} {
+	for _, want := range []string{idleWakeNote, reopenedChatNote, "zalki config set antigravity.idle_wake false", "agentapi", "can change"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the texts lack %q", want)
 		}

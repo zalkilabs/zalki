@@ -43,7 +43,7 @@ func TestBinaryDoctorAntigravityIdleWake(t *testing.T) {
 
 	enabledNotes := []string{
 		"Antigravity CLI: with the Zalki helper running, an idle chat that is open on screen is woken when a message arrives; otherwise the message waits for the chat's next model call.",
-		"If an Antigravity chat was closed and another Antigravity window is running, idle wake for the reopened chat may not work until that other window closes.",
+		"A chat that is opened again in a new agy process has no wake helper until the chat starts one: the chat is asked to start it again once for each start of agy. If agy's permission rules or its auto mode allow the command, the helper starts without a question to you.",
 		"Idle Antigravity chats are woken through Antigravity's internal agentapi command, run by a Zalki helper that the chat starts; this interface is not documented for the CLI and can change. Turn it off with: zalki config set antigravity.idle_wake false.",
 		"Antigravity: agents[].receive is the value without a listener. A session with an armed listener can wake an idle chat by itself; sessions[].receive shows each session.",
 	}
@@ -112,7 +112,7 @@ func checkAgyDoctorNotes(t *testing.T, reportNotes, wantNotes []string) {
 	var notes []string
 	for _, note := range reportNotes {
 		if strings.HasPrefix(note, "Antigravity") || strings.HasPrefix(note, "Idle Antigravity") ||
-			strings.HasPrefix(note, "If an Antigravity chat") {
+			strings.HasPrefix(note, "If an Antigravity chat") || strings.HasPrefix(note, "A chat that is opened again in a new agy process") {
 			notes = append(notes, note)
 		}
 	}

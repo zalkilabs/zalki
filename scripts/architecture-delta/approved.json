@@ -8662,5 +8662,105 @@
       }
     },
     "reason": "Antigravity wake helper offer. The agent package gets ListenerOffer and ListenerOfferHost (a hook asks core whether the chat should be offered the helper). The hook host of core (hookRuntime) answers it with OfferListener: it leaves the chat's one-use offer when no helper runs and no offer is open, and says no for a client that takes no helper or a hook that does not run under the chat's own client process. The Antigravity adapter builds the offer text with the one exact command (clientconfig.ListenCommand), and its doctor check also reports an agy program that another user owns. The texts of the install notice and notes change. list_agents shows idle_wake false for a chat that is not on screen. platform gets SilenceStdout: after its one report the helper points its standard output at the null device, so a later write cannot end it with a signal."
+  },
+  {
+    "base_commit": "8723a62f9309d8d3d713d09f7ccfa87caca1cc83",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/antigravity.Adapter.RecoveryHint"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/antigravity.Adapter": {
+            "after": {
+              "Files": 7,
+              "Methods": 16
+            },
+            "before": {
+              "Files": 7,
+              "Methods": 15
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/antigravity.Adapter.RecoveryHint": "func(Adapter) func(d model.SessionDiagnostic) string"
+        },
+        "changed": {
+          "function:internal/adapters/antigravity.Adapter.Health": {
+            "after": "func(Adapter) func(host agent.HealthHost, v model.Session) (string, string)",
+            "before": "func(Adapter) func(agent.HealthHost, model.Session) (string, string)"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "Antigravity gives the doctor a per-chat next step through the existing recovery-hint interface, as Cursor does; its Health method now names its parameters because it uses them."
+  },
+  {
+    "base_commit": "8723a62f9309d8d3d713d09f7ccfa87caca1cc83",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/antigravity.Adapter.RecoveryHint"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/antigravity.Adapter": {
+            "after": {
+              "Files": 7,
+              "Methods": 16
+            },
+            "before": {
+              "Files": 7,
+              "Methods": 15
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/antigravity.Adapter.RecoveryHint": "func(Adapter) func(d model.SessionDiagnostic) string"
+        },
+        "changed": {
+          "function:internal/adapters/antigravity.Adapter.Health": {
+            "after": "func(Adapter) func(host agent.HealthHost, v model.Session) (string, string)",
+            "before": "func(Adapter) func(agent.HealthHost, model.Session) (string, string)"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "Antigravity gives the doctor a per-chat next step through the existing recovery-hint interface, as Cursor does; its Health method now names its parameters because it uses them."
   }
 ]

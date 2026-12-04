@@ -58,7 +58,7 @@ func (a Adapter) Descriptor() agent.AdapterDescriptor {
 		return d
 	}
 	d.InstallNotice += " " + idleWakeFact
-	d.Notes = append([]string{idleWakeNote, closedChatLimit, idleWakeFact}, d.Notes...)
+	d.Notes = append([]string{idleWakeNote, reopenedChatNote, idleWakeFact}, d.Notes...)
 	return d
 }
 
@@ -68,7 +68,7 @@ const idleWakeFact = "Idle Antigravity chats are woken through Antigravity's int
 
 const idleWakeNote = "Antigravity CLI: with the Zalki helper running, an idle chat that is open on screen is woken when a message arrives; otherwise the message waits for the chat's next model call."
 
-const closedChatLimit = "If an Antigravity chat was closed and another Antigravity window is running, idle wake for the reopened chat may not work until that other window closes."
+const reopenedChatNote = "A chat that is opened again in a new agy process has no wake helper until the chat starts one: the chat is asked to start it again once for each start of agy. If agy's permission rules or its auto mode allow the command, the helper starts without a question to you."
 
 func (a Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
 	c := model.ReceiveCapabilities{
@@ -90,8 +90,28 @@ func (Adapter) Deliver(ctx context.Context, msg model.Message, target model.Sess
 	return wakelisten.Signal(ctx, wakelisten.Hint{MessageID: msg.ID, Generation: target.Generation}, target, "Antigravity helper")
 }
 
-// Health reports that messages are delivered by hooks only.
-func (Adapter) Health(agent.HealthHost, model.Session) (string, string) { return "deferred", "" }
+// Health reports how messages reach the chat: by hooks, and by the wake helper
+// while it runs. With idle wake on, a chat without a running helper is "not armed".
+func (a Adapter) Health(host agent.HealthHost, v model.Session) (string, string) {
+	if !a.wake || host == nil {
+		return "deferred", ""
+	}
+	if host.Listener(v) == model.ListenerRunning {
+		return "agentapi_wake_helper", "running"
+	}
+	return "deferred", "not_armed"
+}
+
+var _ agent.RecoveryHintAdapter = Adapter{}
+
+// RecoveryHint is the doctor's next step for a chat with no running helper. The
+// chat is asked to start it once each time Antigravity starts; there is nothing to start by hand.
+func (Adapter) RecoveryHint(d model.SessionDiagnostic) string {
+	if d.ListenerHealth != "not_armed" {
+		return ""
+	}
+	return "no wake helper runs yet; the chat is asked to start it once each time Antigravity starts (you may be asked to allow it; after a refusal it asks again at the next start). To turn idle wake off: zalki config set antigravity.idle_wake false"
+}
 
 // StartupOutput gives the new conversation its Zalki instructions as a system message.
 func (Adapter) StartupOutput(startup agent.StartupContext) (any, error) {

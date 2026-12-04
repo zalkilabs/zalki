@@ -107,7 +107,7 @@ func TestTheRecordOfAPastOfferIsBoundedAndNotTrustedWhenBad(t *testing.T) {
 		t.Fatal("a record with an extra field was believed")
 	}
 	for range maxOfferedFile + 4 {
-		markOffered(store, "cursor:"+newID(), newID())
+		markOffered(store, "cursor:"+newID(), newID(), model.ProcessRef{PID: 1, Start: "s"})
 	}
 	entries, err := os.ReadDir(filepath.Join(store.dir, offeredDir))
 	if err != nil || len(entries) > maxOfferedFile {
