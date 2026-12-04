@@ -33,6 +33,7 @@ type Paths struct {
 // Settings is an invocation snapshot. Duration values are typed for callers,
 // which can format them with time.Duration.String in inspection output.
 type Settings struct {
+	AntigravityIdleWake     Value[bool]
 	CodexAllowQueueFallback Value[bool]
 	MaxBodyBytes            Value[int]
 	LogLevel                Value[string]

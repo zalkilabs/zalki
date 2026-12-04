@@ -88,7 +88,11 @@ func (s Store) RecordCall(actor, callID string) error {
 // trimCalls removes expired records and keeps room for one more under the cap.
 // The oldest records go first. Errors are ignored: a record that stays is read
 // and refused when it is old.
-func trimCalls(dir string, now time.Time) {
+func trimCalls(dir string, now time.Time) { trimRecords(dir, now, callTTL, maxCallFiles) }
+
+// trimRecords is trimCalls for any record folder: records older than ttl go,
+// then the oldest go until fewer than limit remain.
+func trimRecords(dir string, now time.Time, ttl time.Duration, limit int) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -104,7 +108,7 @@ func trimCalls(dir string, now time.Time) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
-		stale := now.Sub(info.ModTime()) > callTTL+callClockSlack
+		stale := now.Sub(info.ModTime()) > ttl+callClockSlack
 		if stale {
 			_ = os.Remove(path)
 			continue
@@ -116,7 +120,7 @@ func trimCalls(dir string, now time.Time) {
 		}
 	}
 	sort.Slice(kept, func(i, j int) bool { return kept[i].mod.Before(kept[j].mod) })
-	for len(kept) >= maxCallFiles {
+	for len(kept) >= limit {
 		_ = os.Remove(kept[0].path)
 		kept = kept[1:]
 	}
@@ -124,47 +128,68 @@ func trimCalls(dir string, now time.Time) {
 
 var errNoCallRecord = model.NewError(model.CodeUnauthorized, "Zalki cannot tell which chat this call is from: the client hook left no record for it")
 
+// Why takeRecord found no usable record. The caller words its own message.
+var (
+	errRecordMissing = errors.New("no record")
+	errRecordExpired = errors.New("record expired")
+)
+
 // takeCall reads the record of a call and removes it in the same step, so a
 // second call with the same id finds nothing.
 func (s Store) takeCall(callID string) (callRecord, error) {
-	var record callRecord
 	if !validCallID(callID) {
-		return record, errNoCallRecord
-	}
-	path := callPath(s.dir, callID)
-	taken := path + ".taken-" + newID()
-	if err := os.Rename(path, taken); err != nil {
-		return record, errNoCallRecord
-	}
-	defer os.Remove(taken) //nolint:errcheck // The record is spent either way.
-	info, err := os.Stat(taken)
-	if err != nil {
-		return record, errNoCallRecord
-	}
-	raw, err := statefile.ReadBytes(taken, callRecordSize)
-	if err != nil || statefile.DecodeStrictRecordJSON(raw, &record) != nil {
 		return callRecord{}, errNoCallRecord
 	}
-	expires, err := time.Parse(time.RFC3339Nano, record.ExpiresAt)
-	if err != nil {
-		return callRecord{}, errNoCallRecord
-	}
-	if callRecordExpired(expires, info.ModTime(), time.Now()) {
+	record, err := takeRecord(callPath(s.dir, callID), callTTL, func(r callRecord) string { return r.ExpiresAt })
+	switch {
+	case errors.Is(err, errRecordExpired):
 		return callRecord{}, model.NewError(model.CodeUnauthorized, "the hook record for this call has expired; call the tool again")
+	case err != nil:
+		return callRecord{}, errNoCallRecord
 	}
 	return record, nil
 }
 
-// callRecordExpired says whether a record is too old to be used. Three limits, none of which
-// compares the file time with the clock of the writer:
-//   - expires_at must not be more than callTTL ahead of now: a real record was written at most
-//     callTTL ago and expires callTTL after it was written, so a record that claims more is not
-//     one a hook wrote;
-//   - the file must not be older than callTTL plus callClockSlack, whatever expires_at says, so
-//     no record lives longer than that after it was written;
+// takeRecord moves the record at path away and reads it, so one reader gets it.
+// expiresAt names the record's own expiry. The file's own age caps the
+// lifetime: a record never lives longer than ttl after it was written, whatever
+// its expiry says.
+func takeRecord[T any](path string, ttl time.Duration, expiresAt func(T) string) (T, error) {
+	var record, none T
+	taken := path + ".taken-" + newID()
+	if err := os.Rename(path, taken); err != nil {
+		return none, errRecordMissing
+	}
+	defer os.Remove(taken) //nolint:errcheck // The record is spent either way.
+	info, err := os.Stat(taken)
+	if err != nil {
+		return none, errRecordMissing
+	}
+	raw, err := statefile.ReadBytes(taken, callRecordSize)
+	if err != nil || statefile.DecodeStrictRecordJSON(raw, &record) != nil {
+		return none, errRecordMissing
+	}
+	expires, err := time.Parse(time.RFC3339Nano, expiresAt(record))
+	if err != nil {
+		return none, errRecordMissing
+	}
+	if callRecordExpired(expires, info.ModTime(), time.Now(), ttl) {
+		return none, errRecordExpired
+	}
+	return record, nil
+}
+
+// callRecordExpired says whether a record is too old to be used. ttl is the lifetime of the
+// kind of record (callTTL for a call). Three limits, none of which compares the file time with
+// the clock of the writer:
+//   - expires_at must not be more than ttl ahead of now: a real record was written at most ttl
+//     ago and expires ttl after it was written, so a record that claims more is not one a hook
+//     wrote;
+//   - the file must not be older than ttl plus callClockSlack, whatever expires_at says, so no
+//     record lives longer than that after it was written;
 //   - expires_at must be later than now.
-func callRecordExpired(expires, modTime, now time.Time) bool {
-	return expires.After(now.Add(callTTL)) || now.Sub(modTime) > callTTL+callClockSlack || !now.Before(expires)
+func callRecordExpired(expires, modTime, now time.Time, ttl time.Duration) bool {
+	return expires.After(now.Add(ttl)) || now.Sub(modTime) > ttl+callClockSlack || !now.Before(expires)
 }
 
 // CallGrant is the proof of one tool call. It lives in memory of this process

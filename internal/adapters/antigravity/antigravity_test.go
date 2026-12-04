@@ -10,7 +10,7 @@ import (
 )
 
 func TestDescriptorDeclaresWhatAgyProved(t *testing.T) {
-	d := New().Descriptor()
+	d := New(true).Descriptor()
 	if d.Kind != "antigravity" || d.Label != "Antigravity" || d.HookEventKey != "hookEventName" || d.Executable != "agy" || d.OwnerRole != "client" {
 		t.Fatalf("descriptor identity = %+v", d)
 	}
@@ -25,20 +25,24 @@ func TestDescriptorDeclaresWhatAgyProved(t *testing.T) {
 	if want := []agent.NativeField{{Key: "conversationId", Kind: agent.NativeString, Capture: agent.CaptureID}, {Key: "terminationReason", Kind: agent.NativeString}}; !reflect.DeepEqual(d.Native, want) {
 		t.Fatalf("native fields = %+v", d.Native)
 	}
-	if d.Lifecycle != (agent.Lifecycle{ActivityMayRegister: true}) {
-		t.Fatalf("lifecycle %+v is not the default", d)
+	if d.Lifecycle != (agent.Lifecycle{ActivityMayRegister: true, TracksActiveChat: true, KeepsLiveOwner: true}) || d.UncertainReceiver != uncertainReceiverText || d.UncertainAcknowledged != uncertainAcknowledgedText {
+		t.Fatalf("lifecycle %+v and wording are not the declared ones", d)
 	}
 }
 
 func TestCapabilitiesAreHookDeliveryWithoutIdleWake(t *testing.T) {
 	want := model.ReceiveCapabilities{Delivery: "next_invocation_or_stop_hook", Inbox: model.InboxJournal, BusyDelivery: model.DeliveryNextHook, LifecycleHooks: true, HookDelivery: true}
-	if got := New().ReceiveCapabilities(model.Session{}); got != want {
-		t.Fatalf("capabilities = %+v, want %+v", got, want)
+	if got := New(false).ReceiveCapabilities(model.Session{}); got != want {
+		t.Fatalf("capabilities with idle wake off = %+v, want %+v", got, want)
 	}
-	if receipt := New().Deliver(t.Context(), model.Message{}, model.Session{}); receipt.Status != model.StatusPendingActivity {
+	want.RequiresListener = true
+	if got := New(true).ReceiveCapabilities(model.Session{}); got != want {
+		t.Fatalf("capabilities with idle wake on = %+v, want %+v: a chat may take a listener, and without one it is not woken", got, want)
+	}
+	if receipt := New(true).Deliver(t.Context(), model.Message{}, model.Session{}); receipt.Status != model.StatusPendingActivity {
 		t.Fatalf("receipt status = %q, want %q: there is no live path to a chat", receipt.Status, model.StatusPendingActivity)
 	}
-	if transport, listener := New().Health(nil, model.Session{}); transport != "deferred" || listener != "" {
+	if transport, listener := New(true).Health(nil, model.Session{}); transport != "deferred" || listener != "" {
 		t.Fatalf("health = %q, %q", transport, listener)
 	}
 }
@@ -48,11 +52,11 @@ func hookInput(event, native string) agent.HookInput {
 }
 
 func TestNormalizeHookTakesTheSessionIDFromTheConversation(t *testing.T) {
-	got, err := New().NormalizeHook(hookInput("PostToolUse", `{"conversationId":"c-1"}`))
+	got, err := New(true).NormalizeHook(hookInput("PostToolUse", `{"conversationId":"c-1"}`))
 	if err != nil || got.SessionID != "c-1" || got.Event != "PostToolUse" {
 		t.Fatalf("normalized = %+v, %v", got, err)
 	}
-	if got, _ := New().NormalizeHook(hookInput("SessionStart", "")); got.SessionID != "" {
+	if got, _ := New(true).NormalizeHook(hookInput("SessionStart", "")); got.SessionID != "" {
 		t.Fatalf("a payload without a conversation id got the session id %q", got.SessionID)
 	}
 }
@@ -67,19 +71,19 @@ func TestNormalizeHookTurnsOnlyAnAbnormalStopIntoAnInterrupt(t *testing.T) {
 		if reason != "" {
 			native = `{"conversationId":"c-1","terminationReason":"` + reason + `"}`
 		}
-		got, err := New().NormalizeHook(hookInput("Stop", native))
+		got, err := New(true).NormalizeHook(hookInput("Stop", native))
 		if err != nil || got.Event != want {
 			t.Errorf("Stop with reason %q became %q, want %q (%v)", reason, got.Event, want, err)
 		}
 	}
 	// Only a Stop is looked at.
-	if got, _ := New().NormalizeHook(hookInput("PostToolUse", `{"terminationReason":"ERROR"}`)); got.Event != "PostToolUse" {
+	if got, _ := New(true).NormalizeHook(hookInput("PostToolUse", `{"terminationReason":"ERROR"}`)); got.Event != "PostToolUse" {
 		t.Fatalf("a model call with a reason became %q", got.Event)
 	}
 }
 
 func TestStateCountsContinuesAndRefusesNonsense(t *testing.T) {
-	adapter := New()
+	adapter := New(true)
 	empty, err := adapter.DecodeState(agent.StateInput{})
 	if err != nil || string(empty) != `{}` {
 		t.Fatalf("empty state = %s, %v", empty, err)
@@ -101,7 +105,7 @@ func TestStateCountsContinuesAndRefusesNonsense(t *testing.T) {
 // The one line the install command prints for Antigravity.
 func TestInstallNoticeIsOneLineThatNamesTheRule(t *testing.T) {
 	const want = "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions."
-	if got := New().Descriptor().InstallNotice; got != want {
+	if got := New(true).Descriptor().InstallNotice; got != want {
 		t.Fatalf("install notice = %q, want %q", got, want)
 	}
 }

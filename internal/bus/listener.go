@@ -29,6 +29,9 @@ type Lease struct {
 	fd                        int
 	endpoint                  *model.Endpoint
 	confirmed, closed         bool
+	// release ends the in-memory proof that stands for key, when the lease was
+	// acquired without a capability.
+	release func()
 }
 
 // listenerLeases is the lifetime lock work of a Store: where a registration's
@@ -107,34 +110,47 @@ func (q listenerLeases) listenerStatus(v model.Session) model.ListenerStatus {
 // AcquireListenerLease authenticates the registration's own capability and
 // takes its lifetime lock. Only one lease per registration can exist at a time.
 func (s Store) AcquireListenerLease(actor, key string) (lease *Lease, err error) {
-	defer func() {
-		if err != nil {
-			s.logEvent(slog.LevelWarn, "listener.start_failed", eventData{Actor: actor, Err: err})
-		}
-	}()
+	defer func() { logListenerStartFailure(s, actor, err) }()
 	var v model.Session
 	err = s.locked(func() error {
 		var err error
 		if v, err = s.authenticate(actor, key); err != nil {
 			return err
 		}
-		adapter, err := s.registry.Lookup(v.Kind)
-		if err != nil {
-			return err
-		}
-		if !adapter.ReceiveCapabilities(v).RequiresListener {
-			return model.NewError(model.CodeInvalidInput, "a native listener requires your own listener-capable identity")
-		}
-		return nil
+		return requireListenerKind(s, v)
 	})
 	if err != nil {
 		return nil, err
 	}
+	return takeListenerLock(s, v, actor, key, nil)
+}
+
+func logListenerStartFailure(s Store, actor string, err error) {
+	if err != nil {
+		s.logEvent(slog.LevelWarn, "listener.start_failed", eventData{Actor: actor, Err: err})
+	}
+}
+
+// requireListenerKind refuses a session whose client does not take a listener.
+func requireListenerKind(s Store, v model.Session) error {
+	adapter, err := s.registry.Lookup(v.Kind)
+	if err != nil {
+		return err
+	}
+	if !adapter.ReceiveCapabilities(v).RequiresListener {
+		return model.NewError(model.CodeInvalidInput, "a native listener requires your own listener-capable identity")
+	}
+	return nil
+}
+
+// takeListenerLock takes the registration's lifetime lock and builds the lease.
+// release, when set, ends the in-memory proof that stands for key.
+func takeListenerLock(s Store, v model.Session, actor, key string, release func()) (*Lease, error) {
 	fd, err := acquireListenerLock(listeners(s).listenerLockPath(v.Kind, actor), platform.OpenLockFile)
 	if err != nil {
 		return nil, err
 	}
-	return &Lease{store: s, actor: actor, kind: v.Kind, key: key, id: newID(), gen: v.Generation, fd: fd}, nil
+	return &Lease{store: s, actor: actor, kind: v.Kind, key: key, id: newID(), gen: v.Generation, fd: fd, release: release}, nil
 }
 
 // acquireListenerLock flocks path and keeps the descriptor only while it still
@@ -307,6 +323,9 @@ func (l *Lease) Close(cause error) {
 	}
 	_ = platform.Unlock(l.fd) // Closing the descriptor also releases the lock.
 	_ = platform.CloseLockFile(l.fd)
+	if l.release != nil {
+		l.release()
+	}
 	level, event := slog.LevelInfo, "listener.stopped"
 	if !l.confirmed {
 		event = "listener.start_failed"

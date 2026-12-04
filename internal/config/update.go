@@ -130,7 +130,7 @@ func editContent(raw []byte, key string, value *string) ([]byte, bool, error) {
 
 func encodeEditValue(key, value string) (json.RawMessage, error) {
 	switch key {
-	case "codex.allow_queue_fallback", "messages.max_body_bytes", "wakes.per_pair_per_hour", "wakes.per_receiver_per_hour":
+	case "codex.allow_queue_fallback", "antigravity.idle_wake", "messages.max_body_bytes", "wakes.per_pair_per_hour", "wakes.per_receiver_per_hour":
 		if !json.Valid([]byte(value)) {
 			return nil, &SettingError{Key: key, Problem: "invalid value", Fix: typeFix(key), text: fmt.Sprintf("invalid value for %q. %s", key, typeFix(key))}
 		}

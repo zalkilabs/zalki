@@ -6,4 +6,4 @@ import (
 	"github.com/zalkilabs/zalki/internal/agent/agenttest"
 )
 
-func TestAdapterConformance(t *testing.T) { agenttest.Run(t, New()) }
+func TestAdapterConformance(t *testing.T) { agenttest.Run(t, New(true)) }

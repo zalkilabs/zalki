@@ -126,6 +126,9 @@ func (r *pruneRun) execute() error {
 	if err := r.sweepSessions(sessions); err != nil {
 		return err
 	}
+	if !r.dryRun {
+		deleteStaleOwnerRecords(r.store, sessions)
+	}
 	if err := approvals(r.store).reconcileApprovalHolds(r.dryRun, &r.report, r.retired); err != nil {
 		return err
 	}

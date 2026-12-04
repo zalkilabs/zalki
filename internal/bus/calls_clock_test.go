@@ -77,7 +77,7 @@ func TestTheCallRecordLimitsAtTheirEdges(t *testing.T) {
 		{"file time a little in the future", now.Add(time.Second), now.Add(time.Minute), false},
 	}
 	for _, c := range cases {
-		if got := callRecordExpired(c.expires, c.mod, now); got != c.expired {
+		if got := callRecordExpired(c.expires, c.mod, now, callTTL); got != c.expired {
 			t.Errorf("%s: expired %v, want %v", c.name, got, c.expired)
 		}
 	}
@@ -180,7 +180,7 @@ func TestTheClockSlackIsAFewSeconds(t *testing.T) {
 		age  time.Duration
 		want bool
 	}{{2*time.Minute + 3*time.Second, true}, {2*time.Minute + 11*time.Second, false}} {
-		if got := !callRecordExpired(time.Now().Add(time.Second), time.Now().Add(-c.age), time.Now()); got != c.want {
+		if got := !callRecordExpired(time.Now().Add(time.Second), time.Now().Add(-c.age), time.Now(), callTTL); got != c.want {
 			t.Errorf("a record file %v old: usable %v, want %v", c.age, got, c.want)
 		}
 	}

@@ -55,6 +55,13 @@ const defaultConfigShow = `{
   },
   "file_exists": false,
   "settings": {
+    "antigravity": {
+      "idle_wake": {
+        "value": true,
+        "source": "default",
+        "origin": "default antigravity.idle_wake"
+      }
+    },
     "codex": {
       "allow_queue_fallback": {
         "value": false,

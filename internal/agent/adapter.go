@@ -24,6 +24,15 @@ type Lifecycle struct {
 	// Activity hook that may register never fails the client: errors are logged.
 	// Only core sets the flag on an event; JSON input cannot.
 	ActivityMayRegister bool
+	// TracksActiveChat says that one client process can hold several chats and
+	// only one is on screen. Core then records, per owner process, the chat of the
+	// last start or Activity hook, so that a message wakes only the chat on screen.
+	TracksActiveChat bool
+	// KeepsLiveOwner says that a hook never replaces the recorded owner process of
+	// a chat while that process still runs, and that a hook with no client process
+	// above it never re-registers a chat that has an owner or clears its owner.
+	// A forged hook could otherwise move a chat to another client process.
+	KeepsLiveOwner bool
 	// PromptReply is the one JSON object, on one line without the newline, that
 	// the client needs on stdout after a prompt hook that may register a session,
 	// whatever the outcome of the hook. Core writes it and a newline, but only

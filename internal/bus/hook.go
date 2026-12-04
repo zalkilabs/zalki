@@ -267,6 +267,7 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 	if err := s.Store.rememberOwnerFor(id, kind, registration.Owner, fence); err != nil {
 		return err
 	}
+	recordActiveChat(s.Store, kind, id, event.Event)
 	// A start of a chat that is kept as it is does not rename it.
 	if event.SessionTitle != nil && (!preserved || !registration.KeepCredential) {
 		trace.stage = "name"
@@ -448,5 +449,6 @@ func prepareLifecycleHook(store Store, kind, actor string, event agent.HookInput
 	if err := store.rememberOwner(actor, kind, refreshOwnerOn(store, actor, event.Event, fenceOf(runtime)), fenceOf(runtime)); err != nil {
 		return runtime, err
 	}
+	recordActiveChat(store, kind, actor, event.Event)
 	return runtime, nil
 }

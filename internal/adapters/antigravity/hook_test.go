@@ -67,7 +67,7 @@ func hookWith(host *stubHost, event string) (handled bool, out string, err error
 
 func hookWithInput(host *stubHost, input agent.HookInput) (handled bool, out string, err error) {
 	var output bytes.Buffer
-	handled, err = New().HandleHook(host, input, "antigravity:c", &output)
+	handled, err = New(true).HandleHook(host, input, "antigravity:c", &output)
 	return handled, output.String(), err
 }
 

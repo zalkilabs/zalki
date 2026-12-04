@@ -150,13 +150,56 @@ func (s Store) updateOwner(v *model.Session, kind string, refresh bool) bool {
 	if v.Owner != nil && !refresh {
 		return false
 	}
-	if owner := s.nativeOwner(kind); owner != nil {
+	keeps := keepsLiveOwner(s, kind)
+	// A client that keeps its live owner never gives a running owner up.
+	if keeps && v.Owner != nil && processLiveness(v.Owner) != model.LivenessExited {
+		return false
+	}
+	if owner := observeCallerOwner(s, kind); owner != nil {
 		v.Owner = owner
 		return true
 	}
-	if refresh && processLiveness(v.Owner) == model.LivenessExited {
+	// A hook with no client above it does not clear the owner of such a client.
+	if refresh && !keeps && processLiveness(v.Owner) == model.LivenessExited {
 		v.Owner = nil
 		return true
 	}
 	return false
+}
+
+// keepsLiveOwner says whether the client of kind declares that its hooks never
+// move a chat away from a running owner process.
+func keepsLiveOwner(s Store, kind string) bool {
+	adapter, err := s.registry.Lookup(kind)
+	return err == nil && adapter.Descriptor().Lifecycle.KeepsLiveOwner
+}
+
+// checkRegistrationAllowed runs the checks of a registration against the chat's
+// current record: the compaction's config root, and, for a hook's registration,
+// the owner rule.
+func checkRegistrationAllowed(s Store, current, next model.Session, exists, keepsRoot, fromHook bool) error {
+	if err := checkCompactConfigRoot(current, next, keepsRoot); err != nil {
+		return err
+	}
+	if fromHook {
+		return checkLiveOwnerKept(s, current, next, exists)
+	}
+	return nil
+}
+
+// checkLiveOwnerKept refuses a hook's registration of a chat that already has an
+// owner, for a client that keeps its live owner: the hook must have a client
+// process above it, and while the recorded owner still runs it must be that
+// process. Called under the journal lock with the chat's current record.
+func checkLiveOwnerKept(s Store, current, next model.Session, exists bool) error {
+	if !exists || current.Retired || current.Owner == nil || !keepsLiveOwner(s, current.Kind) {
+		return nil
+	}
+	if next.Owner == nil {
+		return model.NewError(model.CodeConflict, "the chat already has a client process; a hook with no client process above it cannot register it again")
+	}
+	if processLiveness(current.Owner) != model.LivenessExited && !isOwnerProcess(current.Owner, next.Owner) {
+		return model.NewError(model.CodeConflict, "the chat already belongs to another client process")
+	}
+	return nil
 }

@@ -97,6 +97,9 @@ type configShowOutput struct {
 	} `json:"paths"`
 	FileExists bool `json:"file_exists"`
 	Settings   struct {
+		Antigravity struct {
+			IdleWake config.Value[bool] `json:"idle_wake"`
+		} `json:"antigravity"`
 		Codex struct {
 			AllowQueueFallback    config.Value[bool] `json:"allow_queue_fallback"`
 			QueueFallbackExposure string             `json:"queue_fallback_exposure"`
@@ -130,6 +133,7 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Paths.ConfigFile = snapshot.Paths.ConfigFile
 	output.Paths.StateDir = snapshot.Paths.StateDir
 	output.FileExists = snapshot.FileExists
+	output.Settings.Antigravity.IdleWake = snapshot.Settings.AntigravityIdleWake
 	output.Settings.Codex.AllowQueueFallback = snapshot.Settings.CodexAllowQueueFallback
 	output.Settings.Codex.QueueFallbackExposure = codexQueueFallbackExposure
 	output.Settings.Messages.MaxBodyBytes = snapshot.Settings.MaxBodyBytes

@@ -30,7 +30,7 @@ func newDiagnoseFixture(t *testing.T) diagnoseFixture {
 		Found: true, Version: "1.5.18",
 	}
 	f := diagnoseFixture{home: home, input: in}
-	files := New().Configuration(diagnoseBinary, []string{"--config", in.ConfigFile, "--state", in.StateDir})
+	files := New(true).Configuration(diagnoseBinary, []string{"--config", in.ConfigFile, "--state", in.StateDir})
 	f.write(t, hooksPath, files[0].JSON)
 	f.write(t, mcpPath, files[1].JSON)
 	f.input.RecordedTargets = map[string]string{hooksPath: f.path(hooksPath), mcpPath: f.path(mcpPath)}
@@ -77,7 +77,7 @@ func (f diagnoseFixture) edit(t *testing.T, declared string, change func(map[str
 
 func (f diagnoseFixture) diagnose(t *testing.T) diagnostic {
 	t.Helper()
-	key, section := New().Diagnose(f.input)
+	key, section := New(true).Diagnose(f.input)
 	got, ok := section.(diagnostic)
 	if key != "antigravity" || !ok {
 		t.Fatalf("section %q has type %T", key, section)
@@ -363,7 +363,7 @@ func TestDiagnoseNotesAMissingToolPermissionRule(t *testing.T) {
 // file this code does not know, or without the client, it says nothing.
 func TestChecksNoteAMissingToolPermissionRule(t *testing.T) {
 	f := newDiagnoseFixture(t)
-	adapter := New()
+	adapter := New(true)
 	f.writeRaw(t, permissionRulesPath, `{"permissions":{"allow":["mcp(other/*)"]}}`)
 	got := adapter.Checks(f.input)
 	if len(got) != 1 || got[0].Status != "note" || !strings.Contains(got[0].Name, "no allow rule") || !strings.Contains(got[0].Fix, "mcp(zalki/*)") {
@@ -424,7 +424,7 @@ func TestChecksReplyNeedsItsOwnAllowRule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newDiagnoseFixture(t)
 			f.writeRaw(t, permissionRulesPath, test.config)
-			got := New().Checks(f.input)
+			got := New(true).Checks(f.input)
 			if test.name == "" {
 				if len(got) != 0 {
 					t.Fatalf("checks = %+v, want none", got)

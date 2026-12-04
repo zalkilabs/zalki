@@ -14,7 +14,7 @@ import (
 
 func TestConfigEditKeysAndArgs(t *testing.T) {
 	home := configTestHome(t)
-	const keys = "codex.allow_queue_fallback, list.hide_idle_after, logging.file, logging.level, messages.max_body_bytes, prune.retired_older_than, sessions.busy_stale_after, sessions.inactive_warning_after, wakes.per_pair_per_hour, wakes.per_receiver_per_hour"
+	const keys = "antigravity.idle_wake, codex.allow_queue_fallback, list.hide_idle_after, logging.file, logging.level, messages.max_body_bytes, prune.retired_older_than, sessions.busy_stale_after, sessions.inactive_warning_after, wakes.per_pair_per_hour, wakes.per_receiver_per_hour"
 	setNext := "Next: zalki config set KEY VALUE (zalki config show lists the keys)."
 	for _, test := range []struct {
 		args []string
@@ -47,7 +47,7 @@ func TestConfigEditReportsEffectiveSource(t *testing.T) {
 	}{
 		{"messages.max_body_bytes", "123", float64(123)}, {"logging.level", "WARN", "warn"},
 		{"logging.file", "relative file.log", filepath.Join(home, "relative file.log")},
-		{"prune.retired_older_than", "24h", "24h0m0s"}, {"codex.allow_queue_fallback", "true", true},
+		{"prune.retired_older_than", "24h", "24h0m0s"}, {"codex.allow_queue_fallback", "true", true}, {"antigravity.idle_wake", "false", false},
 		{"list.hide_idle_after", "48h", "48h0m0s"}, {"sessions.busy_stale_after", "10m", "10m0s"}, {"sessions.inactive_warning_after", "90m", "1h30m0s"},
 	} {
 		out, diagnostic, err := execute(t, home, "", "--config", path, "config", "set", test.key, test.value, "--json")

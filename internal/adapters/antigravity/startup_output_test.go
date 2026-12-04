@@ -24,7 +24,7 @@ func startupFixture() agent.StartupContext {
 }
 
 func TestStartupOutputIsExactlyTheGoldenFile(t *testing.T) {
-	out, err := New().StartupOutput(startupFixture())
+	out, err := New(true).StartupOutput(startupFixture())
 	if err != nil {
 		t.Fatal(err)
 	}

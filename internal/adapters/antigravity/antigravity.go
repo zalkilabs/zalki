@@ -15,7 +15,10 @@ import (
 )
 
 // Adapter implements the Antigravity client.
-type Adapter struct{ agent.StandardHooks }
+type Adapter struct {
+	agent.StandardHooks
+	wake bool
+}
 
 var (
 	_ agent.HookAdapter         = Adapter{}
@@ -23,8 +26,9 @@ var (
 	_ agent.HealthAdapter       = Adapter{}
 )
 
-// New returns the Antigravity adapter.
-func New() Adapter { return Adapter{} }
+// New returns the Antigravity adapter. wake is the antigravity.idle_wake setting:
+// when it is on, a chat may start the Zalki listener that wakes it while idle.
+func New(wake bool) Adapter { return Adapter{wake: wake} }
 
 // The sentences core shows for an Antigravity delivery that is unconfirmed (it may have
 // arrived): to the receiver, and after the receiver ACKed it. Each has one %s for
@@ -40,7 +44,7 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 		// PreInvocation fires before every model call, also in a resumed chat that sent
 		// no start hook. It is the Activity event, which may register the chat.
 		Hooks:        map[string]string{"SessionStart": "SessionStart", "PreInvocation": "Activity", "Stop": "Stop"},
-		Lifecycle:    agent.Lifecycle{ActivityMayRegister: true},
+		Lifecycle:    agent.Lifecycle{ActivityMayRegister: true, TracksActiveChat: true, KeepsLiveOwner: true},
 		Native:       nativeFields,
 		ProcessNames: []string{"agy"}, OwnerRole: "client", Executable: "agy", UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText,
 		InstallNotice: "Antigravity: restart agy to load the Zalki hooks. To let agy chats use the Zalki tools without asking, allow mcp(zalki/*) in agy's permission rules; Zalki does not change permissions.",
@@ -51,10 +55,10 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 	}
 }
 
-func (Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
+func (a Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
 	return model.ReceiveCapabilities{
 		Delivery: "next_invocation_or_stop_hook", Inbox: model.InboxJournal, BusyDelivery: model.DeliveryNextHook,
-		LifecycleHooks: true, HookDelivery: true,
+		LifecycleHooks: true, HookDelivery: true, RequiresListener: a.wake,
 	}
 }
 
