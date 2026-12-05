@@ -9858,5 +9858,75 @@
       }
     },
     "reason": "Antigravity tool calls to Zalki are identified by the conversation id they carry. The agent package gets the field CallSource.Direct (the call carries the id of the chat and no id of the call, so no hook record is needed) and the method CallSource.Key (the metadata key that tells core a call belongs to a source). The Antigravity adapter gets the method CallSource. The export count goes from 701 to 703 (2 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "d736ca5bd2b15e752653ab3e97109373c6707d48",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.HookInput": {
+            "before": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}",
+            "after": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tAgentID\t\t\tstring\t\t`json:\"agent_id\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A hook input can say that the hook runs inside a subagent. The agent package type HookInput gets the field AgentID (a client sets it when its hook runs inside a subagent), and the bus marks the record of such a call so that the server refuses it. No export is added or removed: the export count stays at 703. No import or OS call changes."
+  },
+  {
+    "base_commit": "d736ca5bd2b15e752653ab3e97109373c6707d48",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.HookInput": {
+            "before": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}",
+            "after": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tAgentID\t\t\tstring\t\t`json:\"agent_id\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "A hook input can say that the hook runs inside a subagent. The agent package type HookInput gets the field AgentID (a client sets it when its hook runs inside a subagent), and the bus marks the record of such a call so that the server refuses it. No export is added or removed: the export count stays at 703. No import or OS call changes."
   }
 ]

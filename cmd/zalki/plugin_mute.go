@@ -23,6 +23,9 @@ func newPluginMuteCommand(opts *commandOptions, muted bool) *cobra.Command {
 		if model.ValidateSessionAddress(actor) != nil || model.IsPluginInboxAddress(actor) {
 			return errors.New("set ZALKI_ACTOR or --actor to your own canonical session ID")
 		}
+		if err := refuseIdentifiedChat(opts.registry, actor, "ask the owner to run zalki plugins "+action+" NAME for you"); err != nil {
+			return err
+		}
 		key := os.Getenv("ZALKI_CAPABILITY")
 		if key == "" {
 			return errors.New("set ZALKI_CAPABILITY to your own private SessionStart capability for this command")

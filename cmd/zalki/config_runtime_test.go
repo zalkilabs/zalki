@@ -172,7 +172,7 @@ func TestConfigRuntimeBodyCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	from, key, err := store.Register("codex", model.NewUUID(), home, nil)
+	from, key, err := store.Register("cursor", model.NewUUID(), home, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

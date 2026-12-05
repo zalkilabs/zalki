@@ -29,6 +29,10 @@ type HookInput struct {
 	ToolUseID string `json:"tool_use_id"`
 	// ToolName is the name the client gave to that tool.
 	ToolName string `json:"tool_name"`
+	// AgentID is set by a client when the hook runs inside a subagent of the
+	// chat, and empty in the main chat. Claude Code and Codex both name it
+	// agent_id.
+	AgentID string `json:"agent_id"`
 	// Native is a JSON object with the client-specific hook fields the adapter
 	// declared in its descriptor (AdapterDescriptor.Native), and only those.
 	// Core checks their types and keeps nothing else. Only the adapter's

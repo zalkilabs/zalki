@@ -172,6 +172,9 @@ func newSendCommand(opts *commandOptions) *cobra.Command {
 			if args.Capability != "" {
 				return errors.New("provide your own capability through ZALKI_CAPABILITY, not message JSON")
 			}
+			if err := refuseIdentifiedChat(opts.registry, args.Actor, "use the Zalki tool send_message inside the chat"); err != nil {
+				return err
+			}
 			key := os.Getenv("ZALKI_CAPABILITY")
 			if key == "" {
 				return errors.New("set ZALKI_CAPABILITY to your own private SessionStart capability for this command")
