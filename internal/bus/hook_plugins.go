@@ -36,11 +36,22 @@ func currentPluginStartup(view JournalView, s Store, current model.Session, form
 	return text
 }
 
+// told returns the capability a chat is told at its start. A client that names
+// its tool calls is told none: nothing is written into its chat that could be
+// copied from a transcript.
+func told(hooks agent.HookAdapter, key string) string {
+	if _, named := hooks.(agent.CallSourceAdapter); named {
+		return ""
+	}
+	return key
+}
+
 func (s *Service) sessionStartupOutput(hooks agent.HookAdapter, current model.Session, key string, reserve bool, output io.Writer, traces ...*hookTrace) error {
 	binary, err := os.Executable()
 	if err != nil {
 		return err
 	}
+	key = told(hooks, key)
 	startup := agent.StartupContext{Actor: current.ID, Capability: key, StateDir: s.Store.dir, ConfigFile: s.Store.configFile, Instructions: startupInstructions(current.ID, key), Executable: binary}
 	base, err := encodeStartupOutput(hooks, startup)
 	if err != nil {

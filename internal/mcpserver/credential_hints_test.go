@@ -15,7 +15,7 @@ func TestMissingCredentialsAndBoundaryIDsNameTheFix(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"no credentials":    {"send_message", map[string]any{"to": "x", "body": "b"}, "actor and capability is required in every send_message call; use the actor and capability from your newest SessionStart"},
+		"no credentials":    {"send_message", map[string]any{"to": "x", "body": "b"}, "actor and capability is required in every send_message call; use the actor and capability from your newest Zalki start text if it gave them"},
 		"empty capability":  {"watch_agent", map[string]any{"actor": "a", "capability": "", "to": "x"}, "capability is required"},
 		"boundary as reply": {"reply_message", map[string]any{"actor": "a", "capability": "k", "message_id": "0123456789abcdef0123456789abcdef", "body": "b"}, "the Boundary value is not an ID"},
 		"boundary as ack":   {"ack_message", map[string]any{"actor": "a", "capability": "k", "message_id": "0123456789abcdef0123456789abcdef"}, "the Boundary value is not an ID"},

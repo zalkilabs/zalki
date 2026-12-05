@@ -167,7 +167,7 @@ func TestDoctorCodexTrustIsOffline(t *testing.T) {
 			Hooks  []json.RawMessage `json:"hooks"`
 		} `json:"codex_hooks"`
 	}
-	if !doctorExitOK(err) || json.Unmarshal([]byte(out), &report) != nil || report.Codex.Status != "compared" || len(report.Codex.Hooks) != 7 {
+	if !doctorExitOK(err) || json.Unmarshal([]byte(out), &report) != nil || report.Codex.Status != "compared" || len(report.Codex.Hooks) != 8 {
 		t.Fatal("D11_DOCTOR_JSON", out, err)
 	}
 	calls, err := os.ReadFile(log)

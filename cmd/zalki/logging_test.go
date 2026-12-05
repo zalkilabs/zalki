@@ -11,6 +11,11 @@ import (
 	"github.com/zalkilabs/zalki/internal/bus"
 )
 
+// namesOnlyTheActor says whether a startup text names the actor and shows no capability.
+func namesOnlyTheActor(text, actor string) bool {
+	return strings.Contains(text, actor) && !strings.Contains(text, "capability is")
+}
+
 func TestLoggingFlagsPreserveJSONStdout(t *testing.T) {
 	home := t.TempDir()
 	state := filepath.Join(home, "state")
@@ -27,8 +32,8 @@ func TestLoggingFlagsPreserveJSONStdout(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &result); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result.Output.Context, "private capability") {
-		t.Fatal("startup credentials disappeared")
+	if !namesOnlyTheActor(result.Output.Context, "codex:00000000-0000-4000-8000-000000000031") {
+		t.Fatal("the startup text lost the actor or shows a capability")
 	}
 	if strings.Contains(stderr, "private capability") || strings.Contains(stderr, "ZALKI_CAPABILITY") || strings.Contains(stderr, "/fixture") {
 		t.Fatal("startup payload leaked to stderr logs")

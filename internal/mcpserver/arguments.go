@@ -83,13 +83,13 @@ func checkToolArguments(definition toolSpec, fields []string, arguments map[stri
 	return changed, nil
 }
 
-// sessionStartHint tells an agent where its current credentials are.
-const sessionStartHint = "use the actor and capability from your newest SessionStart Zalki context; older capabilities are void"
+// sessionStartHint tells an agent where its current credentials are, for a client whose start text gives them.
+const sessionStartHint = "use the actor and capability from your newest Zalki start text if it gave them; older capabilities are void"
 
 // checkCredentials refuses a call that lacks actor or capability before the
 // schema check can say only "missing properties". Values are never echoed.
 func checkCredentials(definition toolSpec, arguments map[string]json.RawMessage) error {
-	if !slices.Contains(definition.input.Required, "actor") {
+	if !definition.credentials {
 		return nil
 	}
 	var missing []string

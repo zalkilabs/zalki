@@ -104,3 +104,20 @@ func hookReader(kind string, raw []byte) io.Reader {
 	out, _ := json.Marshal(row)
 	return bytes.NewReader(out)
 }
+
+// callProof gives a session the proof of one running tool call, the way the
+// server does for a Codex call: the hook records the call, and the server takes
+// the record. The proof ends when the test ends.
+func callProof(t *testing.T, store bus.Store, session model.Session) string {
+	t.Helper()
+	callID := model.NewUUID()
+	if err := store.RecordCall(session.ID, callID); err != nil {
+		t.Fatal(err)
+	}
+	grant, attested, err := store.AttestCall(map[string]any{"callId": callID, "threadId": strings.TrimPrefix(session.ID, "codex:")})
+	if err != nil || !attested {
+		t.Fatalf("no proof for the call: attested %v err %v", attested, err)
+	}
+	t.Cleanup(grant.Release)
+	return grant.Proof
+}

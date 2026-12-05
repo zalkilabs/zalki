@@ -83,6 +83,21 @@ func withStatusMessages(config map[string]any) map[string]any {
 	return config
 }
 
+// hookEvents are the native hook names Zalki installs for Codex: the standard
+// lifecycle events and PreToolUse, which records each Zalki tool call.
+func hookEvents() map[string]string {
+	events := agent.StandardEvents(true)
+	events[agent.PreToolUse] = agent.PreToolUse
+	return events
+}
+
+// CallSource says where Codex names a tool call. _meta.callId is the id its
+// PreToolUse hook sees as tool_use_id, and _meta.threadId is the session id of
+// the hooks.
+func (Adapter) CallSource() agent.CallSource {
+	return agent.CallSource{CallKey: "callId", SessionKey: "threadId", RecordTTL: 15 * time.Minute, MissingRecordHint: "Zalki tools work in Codex only after the zalki hooks are trusted: open /hooks, trust them, then call the tool again"}
+}
+
 // ExtendedHookEvent permits bounded streaming of native tool input/output.
 func (Adapter) ExtendedHookEvent() string { return "PostToolUse" }
 
@@ -93,7 +108,7 @@ const (
 )
 
 func (Adapter) Descriptor() agent.AdapterDescriptor {
-	return agent.AdapterDescriptor{Kind: "codex", Label: "Codex", HookEventKey: "hook_event_name", Hooks: agent.StandardEvents(true), ProcessNames: []string{"codex"}, OwnerRole: "backend", Executable: "codex", Lifecycle: agent.Lifecycle{KeepOnSessionEnd: true}, InstallNotice: codexTrustNotice, UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, Notes: []string{
+	return agent.AdapterDescriptor{Kind: "codex", Label: "Codex", HookEventKey: "hook_event_name", Hooks: hookEvents(), ProcessNames: []string{"codex"}, OwnerRole: "backend", Executable: "codex", Lifecycle: agent.Lifecycle{KeepOnSessionEnd: true}, InstallNotice: codexTrustNotice, UncertainReceiver: uncertainReceiverText, UncertainAcknowledged: uncertainAcknowledgedText, Notes: []string{
 		"A Codex backend can outlive its terminal.",
 		"Ended Codex threads stay listed until zalki prune --session codex:UUID.",
 		"Codex 0.164.0 or newer can receive tool output on a loaded thread without resuming or steering it. Between-tool delivery is advertised only after this process has verified that app-server. Otherwise delivery requires the owner to enable codex.allow_queue_fallback; queue passes message text in process arguments. An unconfirmed or ambiguous write is not retried.",

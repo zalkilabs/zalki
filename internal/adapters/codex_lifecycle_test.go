@@ -94,7 +94,9 @@ func TestCodexPromptDoesNotReplayPreviousRegistration(t *testing.T) {
 	}
 }
 
-func codexStartHook(t *testing.T, service *bus.Service, target model.Session, source string) (model.Session, string) {
+// codexStartHook runs the Codex start hook and checks that the text the chat
+// receives names the actor and holds no capability.
+func codexStartHook(t *testing.T, service *bus.Service, target model.Session, source string) model.Session {
 	t.Helper()
 	input, _ := json.Marshal(agent.HookInput{SessionID: strings.TrimPrefix(target.ID, "codex:"), CWD: target.CWD, Event: "SessionStart", Source: source})
 	var out bytes.Buffer
@@ -109,12 +111,11 @@ func codexStartHook(t *testing.T, service *bus.Service, target model.Session, so
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	match := regexp.MustCompile(`private capability is ([a-f0-9-]+)\.`).FindStringSubmatch(result.Output.Context)
-	if len(match) != 2 {
-		t.Fatal("startup did not provide a private capability")
+	text := result.Output.Context
+	if !strings.Contains(text, target.ID) || strings.Contains(text, "private capability") || regexp.MustCompile(`[a-f0-9-]{60,}`).MatchString(text) {
+		t.Fatalf("the Codex startup text is wrong: %q", text)
 	}
-	current := adapterTestSession(t, service.Store, target.ID)
-	return current, match[1]
+	return adapterTestSession(t, service.Store, target.ID)
 }
 
 func TestCodexCompactionPreservesQueuedMessageRegistration(t *testing.T) {
@@ -131,31 +132,21 @@ func TestCodexCompactionPreservesQueuedMessageRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var newKey string
-	previousKey := oldKey
 	for range 3 {
-		current, capability := codexStartHook(t, &service, to, "compact")
+		current := codexStartHook(t, &service, to, "compact")
 		if current.Generation != to.Generation || current.State != "busy" {
 			t.Fatal("compaction replaced the active receiving registration")
 		}
-		if capability == previousKey {
-			t.Fatal("compaction did not refresh the private model capability")
-		}
-		if _, err := store.Messages(to.ID, previousKey); err == nil {
-			t.Fatal("previous compaction capability remained valid")
+		if _, err := store.Messages(to.ID, oldKey); err == nil {
+			t.Fatal("the capability of the first registration remained valid")
 		}
 		checkCodexPrompt(t, &service, to.ID, model.Envelope(msg), false)
 		stored := adapterTestMessage(t, store, msg.ID)
 		if stored.TargetGeneration != to.Generation || stored.Status != model.StatusSubmitted || stored.AcknowledgedAt != "" {
 			t.Fatal("compaction changed the pending native delivery")
 		}
-		previousKey = capability
-		newKey = capability
 	}
-	if _, err := store.Messages(to.ID, oldKey); err == nil {
-		t.Fatal("superseded private capability remained valid")
-	}
-	if _, err := store.Ack(to.ID, newKey, msg.ID); err != nil {
+	if _, err := store.Ack(to.ID, callProof(t, store, to), msg.ID); err != nil {
 		t.Fatalf("compacted session could not acknowledge its queued message: %v", err)
 	}
 }
@@ -169,14 +160,14 @@ func TestCodexStartupAndResumeKeepTheRegistrationOfAKnownThread(t *testing.T) {
 			store := adapterTestStore(t)
 			to, oldKey := registerAdapterSession(t, store, "codex")
 			service := bus.Service{Store: store}
-			current, key := codexStartHook(t, &service, to, source)
+			current := codexStartHook(t, &service, to, source)
 			if (current.Generation == to.Generation) != keep {
 				t.Fatalf("source %q: generation kept %v, want %v", source, current.Generation == to.Generation, keep)
 			}
 			if _, err := store.Messages(to.ID, oldKey); err == nil {
 				t.Fatal("previous registration's capability remained valid")
 			}
-			if _, err := store.Messages(to.ID, key); err != nil {
+			if _, err := store.Messages(to.ID, callProof(t, store, current)); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -190,7 +181,7 @@ func TestCodexCompactionDoesNotReviveRetiredRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := bus.Service{Store: store}
-	current, _ := codexStartHook(t, &service, to, "compact")
+	current := codexStartHook(t, &service, to, "compact")
 	if current.Generation == to.Generation || current.Retired {
 		t.Fatal("compaction revived a retired registration")
 	}
@@ -204,7 +195,7 @@ func TestCodexResumeDoesNotReviveRetiredRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := bus.Service{Store: store}
-	current, _ := codexStartHook(t, &service, to, "resume")
+	current := codexStartHook(t, &service, to, "resume")
 	if current.Generation == to.Generation || current.Retired {
 		t.Fatal("a resume revived a retired registration")
 	}

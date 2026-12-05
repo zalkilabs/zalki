@@ -73,7 +73,7 @@ func declarationProblems(adapter Adapter, d AdapterDescriptor) []error {
 	add(validateInstallNotice(d))
 	add(validatePromptReply(d))
 	add(validateActivityRule(d))
-	add(validateCallSource(adapter, d.Kind))
+	add(validateCallSource(adapter, d))
 	return problems
 }
 
@@ -226,7 +226,8 @@ func validateInstallNotice(d AdapterDescriptor) error {
 // commonEvent reports whether name is a common lifecycle event a descriptor may
 // map a native name onto. Activity is common but is not in StandardEvents: that
 // list is also the set of native names Claude and Codex accept, and "Activity"
-// is not a native name for either.
+// is not a native name for either. PreToolUse is common and not in the list
+// either: only an adapter that declares a CallSource maps it.
 func commonEvent(name string) bool {
-	return StandardEvents(true)[name] != "" || name == "Activity"
+	return StandardEvents(true)[name] != "" || name == "Activity" || name == PreToolUse
 }

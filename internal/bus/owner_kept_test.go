@@ -62,6 +62,28 @@ func otherProcess(owner model.ProcessRef) model.ProcessRef {
 	return model.ProcessRef{PID: owner.PID, Start: owner.Start + "-other", Role: "client"}
 }
 
+// A plain start hook of a chat in a running client process puts that chat on
+// screen, and the start of a second chat of the same process moves the screen to it.
+func TestAStartHookPutsItsChatOnScreen(t *testing.T) {
+	service := liveOwnerService(t, liveOwnerStub{})
+	store := service.Store
+	owner := thisProcess(t)
+	callerUnder(t, &owner)
+	first, second := newID(), newID()
+	if err := fireStart(t, service, first); err != nil {
+		t.Fatal(err)
+	}
+	if !store.IsActiveChat("codex:" + first) {
+		t.Fatal("the start hook did not put its chat on screen")
+	}
+	if err := fireStart(t, service, second); err != nil {
+		t.Fatal(err)
+	}
+	if store.IsActiveChat("codex:"+first) || !store.IsActiveChat("codex:"+second) {
+		t.Fatal("the start of a second chat did not move the screen to it")
+	}
+}
+
 // A chat that lives in a running client process cannot be moved to another one
 // by a forged hook, and a hook with no client process above it cannot register
 // it again or clear its owner.

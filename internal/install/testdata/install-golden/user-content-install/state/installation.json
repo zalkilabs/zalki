@@ -125,6 +125,19 @@
             ]
           }
         ],
+        "PreToolUse": [
+          {
+            "hooks": [
+              {
+                "command": "'/opt/zalki tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'codex'",
+                "statusMessage": "Zalki PreToolUse",
+                "timeout": 5,
+                "type": "command"
+              }
+            ],
+            "matcher": "^mcp__zalki__.*$"
+          }
+        ],
         "SessionEnd": [
           {
             "hooks": [

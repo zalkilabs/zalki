@@ -16,13 +16,6 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
-// callCodex is the Codex adapter with a declared call id.
-type callCodex struct{ codex.Adapter }
-
-func (*callCodex) CallSource() agent.CallSource {
-	return agent.CallSource{CallKey: "callId", SessionKey: "threadId"}
-}
-
 type attestedFixture struct {
 	service           *bus.Service
 	sender, target    model.Session
@@ -32,7 +25,7 @@ type attestedFixture struct {
 func newAttestedFixture(t *testing.T) attestedFixture {
 	t.Helper()
 	t.Setenv("CODEX_HOME", t.TempDir())
-	registry, err := agent.NewRegistry(&callCodex{codex.New(true, "")}, cursor.New())
+	registry, err := agent.NewRegistry(codex.New(true, ""), cursor.New())
 	if err != nil {
 		t.Fatal(err)
 	}

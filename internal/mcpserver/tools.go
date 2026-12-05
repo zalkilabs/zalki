@@ -33,7 +33,10 @@ type toolDefinition struct {
 	readOnly          bool
 	aliases           []argumentAlias
 	hint              string
-	validate          func(map[string]json.RawMessage) error
+	// credentials says the tool needs a proof of who calls: the actor and
+	// capability of the start text, or the identity the client gives the call.
+	credentials bool
+	validate    func(map[string]json.RawMessage) error
 }
 
 type toolSpec struct {
@@ -101,8 +104,8 @@ func listedAgents(service Bus, args toolArgs, rows []bus.AgentInfo, skipped int,
 func toolTable() []toolSpec {
 	identity := func() map[string]any {
 		return map[string]any{
-			"actor":      stringField("Newest SessionStart actor."),
-			"capability": stringField("Newest SessionStart capability; older are void."),
+			"actor":      stringField("Start text actor, if any."),
+			"capability": stringField("Start text capability, if any; older are void."),
 		}
 	}
 	send := identity()
@@ -130,7 +133,7 @@ func toolTable() []toolSpec {
 	return []toolSpec{
 		defineToolOutput(toolDefinition{
 			name:        "list_agents",
-			description: "Discover agents. Registration alone cannot confirm a live terminal. idle_wake:false means the session cannot wake while idle. Missing liveness means Zalki cannot tell. Omitted state means ready. updated_at is last activity in local time with offset, not a heartbeat; busy with an old updated_at may be idle. approval_since is when a permission wait began. task: self-claimed. Idle sessions of unknown liveness are hidden (hidden_idle); include_idle:true shows them. Provide actor and capability to mark self.",
+			description: "Discover agents. Registration alone cannot confirm a live terminal. idle_wake:false means the session cannot wake while idle. Missing liveness means Zalki cannot tell. Omitted state means ready. updated_at is last activity in local time with offset, not a heartbeat; busy with an old updated_at may be idle. approval_since is when a permission wait began. task: self-claimed. Idle sessions of unknown liveness are hidden (hidden_idle); include_idle:true shows them. Marks self when your client identifies you, or with actor and capability together; both must authenticate.",
 			input:       schema(withIncludeIdle(identity())), readOnly: true,
 			hint: " Omit credentials or provide actor and capability together to mark self.",
 			validate: func(arguments map[string]json.RawMessage) error {
@@ -151,8 +154,8 @@ func toolTable() []toolSpec {
 			return listedAgents(service, args, rows, skipped, err)
 		}, discoveryOutput),
 		defineTool(toolDefinition{
-			name: "send_message", description: "Send a new agent message; never auto-resend. Needs actor, capability, to, body. message aliases body.",
-			input:   schema(send, "actor", "capability", "to", "body"),
+			name: "send_message", description: "Send a new agent message; never auto-resend. Needs to, body; actor, capability if given. message aliases body.",
+			input: schema(send, "to", "body"), credentials: true,
 			aliases: []argumentAlias{{"message", "body"}},
 			hint:    " Use body for message text. message_id is optional; pass it to make retries safe.",
 		}, func(ctx context.Context, service Bus, args toolArgs) (DeliveryReceipt, error) {
@@ -162,8 +165,8 @@ func toolTable() []toolSpec {
 			}))
 		}),
 		defineTool(toolDefinition{
-			name: "reply_message", description: "Acknowledge and reply to the exact sender. Needs actor, capability, message_id, body. Same ID/body never resends; ACK persists if delivery fails. message aliases body; reply_to aliases message_id.",
-			input:   schema(reply, "actor", "capability", "message_id", "body"),
+			name: "reply_message", description: "Acknowledge and reply to the exact sender. Needs message_id, body; actor, capability if given. Same ID/body never resends; ACK persists if delivery fails. message aliases body; reply_to aliases message_id.",
+			input: schema(reply, "message_id", "body"), credentials: true,
 			aliases: []argumentAlias{{"message", "body"}, {"reply_to", "message_id"}}, validate: checkMessageID,
 			hint: " message_id is the incoming message you are replying to; body is the reply. The outgoing ID is generated.",
 		}, func(ctx context.Context, service Bus, args toolArgs) (DeliveryReceipt, error) {
@@ -173,14 +176,14 @@ func toolTable() []toolSpec {
 			}))
 		}),
 		defineTool(toolDefinition{
-			name: "ack_message", description: "Record receipt locally without sending a message. Needs actor, capability, message_id.",
-			input: schema(ack, "actor", "capability", "message_id"), validate: checkMessageID,
+			name: "ack_message", description: "Record receipt locally without sending a message. Needs message_id; actor, capability if given.",
+			input: schema(ack, "message_id"), credentials: true, validate: checkMessageID,
 		}, func(_ context.Context, service Bus, args toolArgs) (DeliveryReceipt, error) {
 			return ackResult(service, args)
 		}),
 		defineTool(toolDefinition{
-			name: "list_messages", description: "Unread inbox, sent:true history, or exact message_id. Needs actor, capability. History omits bodies. Page with next_cursor. Fetch body_omitted by ID; body_deferred: native delivery owns this body; it is shown in your session when delivered. If you saw it shortened, ack_message it, then read it by message_id.",
-			input: schema(inbox, "actor", "capability"), readOnly: true, validate: checkMessageID,
+			name: "list_messages", description: "Unread inbox, sent:true history, or exact message_id. Needs no field but actor, capability if given. History omits bodies. Page with next_cursor. Fetch body_omitted by ID; body_deferred: native delivery owns this body; it is shown in your session when delivered. If you saw it shortened, ack_message it, then read it by message_id.",
+			input: schema(inbox), credentials: true, readOnly: true, validate: checkMessageID,
 		}, func(_ context.Context, service Bus, args toolArgs) (MessagePage, error) {
 			messages, err := service.ReadMessages(bus.MessageQuery{
 				Actor: args.Actor, Capability: args.Capability,
@@ -191,14 +194,14 @@ func toolTable() []toolSpec {
 			return messagePage(messages, args.MessageID != "", args.Actor, sentNames(service, args, messages.Messages), service.UncertainDelivery), err
 		}),
 		defineTool(toolDefinition{
-			name: "watch_agent", description: "One notice when an agent next finishes or ends; expires in 12h. Needs actor, capability, to.",
-			input: schema(watch, "actor", "capability", "to"),
+			name: "watch_agent", description: "One notice when an agent next finishes or ends; expires in 12h. Needs to; actor, capability if given.",
+			input: schema(watch, "to"), credentials: true,
 		}, func(_ context.Context, service Bus, args toolArgs) (bus.WatchResult, error) {
 			return localWatch(service.Watch(args.Actor, args.Capability, args.To))
 		}),
 		defineTool(toolDefinition{
-			name: "set_task", description: "Set your own one-line task. Needs actor, capability, task. Empty clears. Unverified, omitted when empty, and not an address.",
-			input: schema(task, "actor", "capability", "task"),
+			name: "set_task", description: "Set your own one-line task. Needs task; actor, capability if given. Empty clears. Unverified, omitted when empty, and not an address.",
+			input: schema(task, "task"), credentials: true,
 		}, func(_ context.Context, service Bus, args toolArgs) (bus.TaskResult, error) {
 			return service.SetTask(args.Actor, args.Capability, args.Task)
 		}),

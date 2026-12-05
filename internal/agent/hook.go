@@ -24,6 +24,11 @@ type HookInput struct {
 	// Event. Core never decides from it.
 	NativeEvent string `json:"-"`
 	Source      string `json:"source"`
+	// ToolUseID is the id the client gave to the tool call a PreToolUse hook is
+	// about. Core only uses it to record which session makes that call.
+	ToolUseID string `json:"tool_use_id"`
+	// ToolName is the name the client gave to that tool.
+	ToolName string `json:"tool_name"`
 	// Native is a JSON object with the client-specific hook fields the adapter
 	// declared in its descriptor (AdapterDescriptor.Native), and only those.
 	// Core checks their types and keeps nothing else. Only the adapter's

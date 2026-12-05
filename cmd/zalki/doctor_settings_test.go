@@ -262,7 +262,7 @@ func TestDoctorSaysTheCodexHooksAreNotTrustedRightAfterInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := doctorWords(t, home, state)
-	want := "[problem] Codex: its 7 zalki hooks are not trusted yet\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
+	want := "[problem] Codex: its 8 zalki hooks are not trusted yet\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
 	if !errors.Is(err, errReported) || !strings.Contains(out, want) {
 		t.Fatalf("a known Codex version: %v\n%s", err, out)
 	}
@@ -286,7 +286,7 @@ func TestDoctorCodexGuidanceBeforeAndAfterInstall(t *testing.T) {
 		t.Fatalf("install: %v, stderr=%q", err, stderr)
 	}
 	after, stderr, err := executeBare(t, home, "", "doctor", "--state", state)
-	wantAfter := "[problem] Codex: its 7 zalki hooks are not trusted yet\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
+	wantAfter := "[problem] Codex: its 8 zalki hooks are not trusted yet\n          Next: open /hooks in Codex and trust the zalki hooks, then send a message in each thread\n"
 	if !errors.Is(err, errReported) || stderr != "" || !strings.Contains(after, wantAfter) || strings.Contains(after, wantBefore) {
 		t.Fatalf("after install: %v, stderr=%q\n%s", err, stderr, after)
 	}

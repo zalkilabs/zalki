@@ -550,10 +550,10 @@ func TestAnExpiredCallRecordSaysSo(t *testing.T) {
 	if err := os.WriteFile(callPath(store.dir, "call-old"), append(raw, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.takeCall("call-old"); model.ErrorCodeOf(err) != model.CodeUnauthorized || !strings.Contains(err.Error(), "expired") {
+	if _, err := store.takeCall("call-old", callTTL); model.ErrorCodeOf(err) != model.CodeUnauthorized || !strings.Contains(err.Error(), "expired") {
 		t.Fatalf("an expired record: %v", err)
 	}
-	if _, err := store.takeCall("call-never"); model.ErrorCodeOf(err) != model.CodeUnauthorized || strings.Contains(err.Error(), "expired") || !strings.Contains(err.Error(), "left no record") {
+	if _, err := store.takeCall("call-never", callTTL); model.ErrorCodeOf(err) != model.CodeUnauthorized || strings.Contains(err.Error(), "expired") || !strings.Contains(err.Error(), "left no record") {
 		t.Fatalf("a call with no record: %v", err)
 	}
 }
