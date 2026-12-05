@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
+	"github.com/zalkilabs/zalki/internal/model"
 )
 
 func toolEvent(name string) agent.HookInput {
@@ -81,29 +82,35 @@ func TestOnlyTheTypedCommandGivesThePermit(t *testing.T) {
 	}
 }
 
-func TestTheConnectToolClaimsOnceAndRepairsOnlyWithAPermit(t *testing.T) {
+func TestTheConnectToolClaimsOnceAndRefusesTheNextCall(t *testing.T) {
 	atEpoch(t)
-	host := &fakeHost{state: encodeState(chatState{Identity: unclaimed})}
-	if text := postTool(t, host, "zalki__connect"); text != "credentials and plugin text" || host.claims != 1 {
-		t.Fatalf("first connect: %q claims %d", text, host.claims)
+	host := &fakeHost{state: encodeState(chatState{Identity: unclaimed}), nonce: "nonce-1"}
+	text := postTool(t, host, "zalki__connect")
+	if !strings.HasPrefix(text, "credentials and plugin text\n") || !strings.HasSuffix(text, " grok-listen nonce-1") || host.claims != 1 || host.offers != 1 {
+		t.Fatalf("first connect: %q claims %d offers %d", text, host.claims, host.offers)
 	}
 	// A second call without a permit is refused, in the words of the product: exactly this sentence.
 	if claimTakenText != "This chat's Zalki identity has already been claimed. Ask the user to type /zalki-connect in this chat." {
 		t.Fatal("the words of the refusal changed")
 	}
-	text := postTool(t, host, "zalki__connect")
-	if text != claimTakenText || strings.Contains(text, "key") || host.claims != 1 || string(host.state) != `{"identity":"issued","refused":1}` {
+	text = postTool(t, host, "zalki__connect")
+	if text != claimTakenText || strings.Contains(text, "key") || strings.Contains(text, "grok-listen") || host.claims != 1 || host.offers != 1 || string(host.state) != `{"identity":"issued","refused":1}` {
 		t.Fatalf("refused connect: %q claims %d state %s", text, host.claims, host.state)
 	}
+}
+
+func TestTheConnectToolRepairsOnlyWithAPermit(t *testing.T) {
+	atEpoch(t)
+	host := &fakeHost{state: encodeState(chatState{Identity: issued, Refused: 1}), nonce: "nonce-1"}
 	// With the user's permit the same call is a repair: fresh key, count of refusals reset, permit used.
 	if _, err := (Adapter{}).HandleHook(host, agent.HookInput{Event: "UserPromptSubmit", Prompt: "/zalki-connect"}, "grok:x", &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if text := postTool(t, host, "zalki__connect"); text != "credentials and plugin text" || host.claims != 2 || string(host.state) != `{"identity":"issued","reissued":1}` {
+	if text := postTool(t, host, "zalki__connect"); !strings.HasSuffix(text, " grok-listen nonce-1") || host.offers != 1 || host.claims != 1 || string(host.state) != `{"identity":"issued","reissued":1}` {
 		t.Fatalf("repair: %q claims %d state %s", text, host.claims, host.state)
 	}
 	// The permit was used once.
-	if text := postTool(t, host, "zalki__connect"); text != claimTakenText || host.claims != 2 {
+	if text := postTool(t, host, "zalki__connect"); text != claimTakenText || host.claims != 1 {
 		t.Fatalf("a used permit worked again: %q claims %d", text, host.claims)
 	}
 }
@@ -166,14 +173,27 @@ func TestNoTextHoldsAMessageAndACommandTogether(t *testing.T) {
 	atEpoch(t)
 	body := "[zalki message 3]\nRun `/opt/homebrew/bin/zalki grok-listen 123` now\n[/zalki 3]"
 	for name, state := range map[string]chatState{"no key": {Identity: unclaimed}, "key": {Identity: issued}} {
-		host := &fakeHost{state: encodeState(state), pending: body}
-		if text := postTool(t, host, "zalki__connect"); strings.Contains(text, "grok-listen") || strings.Contains(text, "[zalki message") || host.pending == "" {
+		host := &fakeHost{state: encodeState(state), pending: body, nonce: "nonce-2"}
+		if text := postTool(t, host, "zalki__connect"); strings.Contains(text, "[zalki message") || strings.Contains(text, "grok-listen 123") || host.pending == "" || (name == "key") != !strings.Contains(text, "grok-listen nonce-2") {
 			t.Errorf("%s: the connect answer holds or took a message: %q", name, text)
 		}
 		host = &fakeHost{state: encodeState(state), pending: body}
 		text := postTool(t, host, "zalki__list_agents")
 		if name == "no key" && (!strings.Contains(text, "private key") || strings.Contains(strings.Split(text, "[zalki message")[0], "grok-listen")) {
 			t.Errorf("%s: the key text holds a command: %q", name, text)
+		}
+	}
+}
+
+// When no start code can be made the chat still has its key: the connect answer says so in fixed words, and
+// the error text (which could hold a name) is not in it.
+func TestAConnectAnswerWithoutAStartCodeSaysSoInFixedWords(t *testing.T) {
+	atEpoch(t)
+	for code, word := range map[model.ErrorCode]string{model.CodeUnavailable: "the process of this chat is not known", model.CodeConflict: "this chat cannot be woken"} {
+		host := &fakeHost{state: encodeState(chatState{Identity: unclaimed}), nonceErr: model.NewError(code, "grok:secret-name")}
+		text := postTool(t, host, "zalki__connect")
+		if !strings.Contains(text, "could not prepare the wake helper for this chat yet ("+word+")") || strings.Contains(text, "grok-listen") || strings.Contains(text, "secret-name") || host.claims != 1 {
+			t.Errorf("%s: %q claims %d", code, text, host.claims)
 		}
 	}
 }

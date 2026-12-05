@@ -52,6 +52,11 @@ func (f *fakeBus) SetTask(actor, key, task string) (bus.TaskResult, error) {
 	return bus.TaskResult{}, f.err
 }
 
+func (f *fakeBus) IssueListenNonce(actor, key string) (string, error) {
+	f.calls = append(f.calls, "IssueListenNonce:"+actor+":"+key)
+	return "nonce-x", f.err
+}
+
 func (f *fakeBus) ObserveTool(name, actor, id string, _ time.Duration, err error) {
 	f.observed = append(f.observed, observedTool{name, actor, id, err})
 }

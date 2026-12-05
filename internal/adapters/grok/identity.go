@@ -29,6 +29,9 @@ type chatState struct {
 	// Reissued counts the keys the chat got again after the first one, each time its user typed the
 	// connect command in it.
 	Reissued int `json:"reissued,omitempty"`
+	// Takeovers counts the repairs that replaced a wake helper that was running. A repair made while no
+	// helper runs clears it. It is capped like the other counts.
+	Takeovers int `json:"takeovers,omitempty"`
 	// PermitUntil (Unix seconds) is the end of the permit that the user's typed command gives: until then
 	// one claim of the chat is a repair and gets a fresh key. It is used once.
 	PermitUntil int64 `json:"permit_until,omitempty"`
@@ -55,10 +58,22 @@ func readState(raw json.RawMessage) (chatState, error) {
 	if err := decoder.Decode(&state); err != nil {
 		return chatState{}, fmt.Errorf("%s chat state: %w", label, err)
 	}
-	if decoder.More() || (state.Identity != unclaimed && state.Identity != issued) || state.Refused < 0 || state.Refused > maxRefused || state.Reissued < 0 || state.Reissued > maxReissued || state.PermitUntil < 0 || (state.Identity == unclaimed && (state.Refused != 0 || state.Reissued != 0 || state.PermitUntil != 0)) {
+	if decoder.More() || !state.valid() {
 		return chatState{}, errors.New(label + " chat state is not valid")
 	}
 	return state, nil
+}
+
+// valid says whether the state holds only values that this adapter writes: a known identity, counts in their
+// range, and no counts at all for a chat that was never given a key.
+func (s chatState) valid() bool {
+	if s.Identity != unclaimed && s.Identity != issued {
+		return false
+	}
+	if s.Refused < 0 || s.Refused > maxRefused || s.Reissued < 0 || s.Reissued > maxReissued || s.Takeovers < 0 || s.Takeovers > maxReissued || s.PermitUntil < 0 {
+		return false
+	}
+	return s.Identity != unclaimed || (s.Refused == 0 && s.Reissued == 0 && s.Takeovers == 0 && s.PermitUntil == 0)
 }
 
 func encodeState(state chatState) json.RawMessage {
@@ -89,7 +104,14 @@ func claimPolicy(at time.Time) func(model.SessionView) (agent.RecoveryDecision, 
 			return agent.RecoveryDecision{Recover: true, AdapterState: encodeState(chatState{Identity: issued})}, nil
 		case state.PermitUntil > at.Unix():
 			next := chatState{Identity: issued, Reissued: min(state.Reissued+1, maxReissued)}
-			return agent.RecoveryDecision{Recover: true, AdapterState: encodeState(next)}, nil
+			if !view.ListenerRunning {
+				return agent.RecoveryDecision{Recover: true, AdapterState: encodeState(next)}, nil
+			}
+			// The user's typed command while a wake helper runs: the helper is replaced. The weak identity
+			// class lets a program that runs as the user do the same, so each takeover is counted and its
+			// log line is limited like the refusals.
+			next.Takeovers = min(state.Takeovers+1, maxReissued)
+			return agent.RecoveryDecision{Recover: true, Takeover: true, Quiet: !warnAt(next.Takeovers), AdapterState: encodeState(next)}, nil
 		}
 		counted := state.Refused < maxRefused
 		if counted {
@@ -125,11 +147,11 @@ func warnAt(count int) bool {
 
 // Checks reports the identity problems of this client's chats: a chat whose claim was turned down
 // at least once may have lost its key to another process, and cannot send or reply until the user
-// types the connect command in it.
+// types the connect command in it; so is a chat whose running wake helper was replaced by a repair.
 func (Adapter) Checks(input agent.DiagnosticInput) []agent.Check {
 	problems := 0
 	for _, raw := range input.SessionStates {
-		if state, err := readState(raw); err == nil && state.Refused > 0 {
+		if state, err := readState(raw); err == nil && (state.Refused > 0 || state.Takeovers > 0) {
 			problems++
 		}
 	}

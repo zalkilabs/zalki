@@ -37,9 +37,13 @@ type LifecycleChange struct {
 // A refusal that changes no state writes no record. Recover and Refused are never
 // both set.
 type RecoveryDecision struct {
-	Recover      bool
-	Refused      bool
-	Quiet        bool
+	Recover bool
+	Refused bool
+	Quiet   bool
+	// Takeover says the adapter takes the claim to be the user's own repair, so that it goes on although a
+	// listener holds the chat's lease: core then replaces the key and revokes that lease. Only an adapter
+	// sets it; without it a running listener is never replaced through a claim. Quiet applies to its log line.
+	Takeover     bool
 	AdapterState json.RawMessage
 }
 
@@ -62,4 +66,9 @@ type LifecycleHost interface {
 	HookHost
 	ApplyLifecycle(func(model.SessionView) (LifecycleChange, error)) error
 	ClaimRecovery(func(model.SessionView) (RecoveryDecision, error)) (RecoveryGrant, error)
+	// OfferListenNonce stores the one-use listen offer of the hook's own chat with the hash of a new start
+	// code and returns the code, once. Only the adapter of a client that cannot show a helper's ancestry
+	// calls it, for the answer to the user's own typed command. It is refused for a retired chat, a chat
+	// with no recorded process and a client that takes no listener.
+	OfferListenNonce() (string, error)
 }

@@ -211,6 +211,8 @@ type Bus interface {
 	Reply(ctx context.Context, request bus.ReplyRequest) (model.Message, error)
 	Watch(actor, key, to string) (bus.WatchResult, error)
 	SetTask(actor, key, task string) (bus.TaskResult, error)
+	// IssueListenNonce makes the start code of a chat's wake helper, for the chat that shows its key.
+	IssueListenNonce(actor, key string) (string, error)
 	// ObserveTool is called after every tool call. A successful call also marks the actor as seen.
 	ObserveTool(name, actor, id string, elapsed time.Duration, err error)
 	RuntimeStatus() bus.RuntimeStatus
@@ -225,11 +227,11 @@ type Bus interface {
 	UncertainDelivery(kind string) (receiver, acknowledged string)
 }
 
-func newServer(service Bus) *mcp.Server { return newServerFor(service, "") }
+func newServer(service Bus) *mcp.Server { return newServerFor(service, "", nil) }
 
 // newServerFor builds the server for one client. A client that has tools of its own gets them after
 // the common ones; every other server is built exactly as before.
-func newServerFor(service Bus, client string) *mcp.Server {
+func newServerFor(service Bus, client string, start StartText) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "zalki", Version: bus.BuildVersion()}, &mcp.ServerOptions{
 		Instructions: "Keep receipt bookkeeping silent; no ACK-only messages or ACK narration unless requested. " +
 			"When a message needs no reply, call ack_message (it sends nothing). reply_message also acknowledges the message you answer. " +
@@ -241,7 +243,7 @@ func newServerFor(service Bus, client string) *mcp.Server {
 			"runtime.needs_restart means reconnect this server.",
 	})
 	service = busFor(service, client)
-	definitions := append(toolTable(), clientTools(client)...)
+	definitions := append(toolTable(), clientTools(client, start)...)
 	server.AddReceivingMiddleware(attestCalls(service), argumentHints(definitions))
 	for _, definition := range definitions {
 		definition.register(server, service)
@@ -250,12 +252,13 @@ func newServerFor(service Bus, client string) *mcp.Server {
 }
 
 func Run(ctx context.Context, service Bus, input io.ReadCloser, output io.WriteCloser) error {
-	return RunFor(ctx, service, "", input, output)
+	return RunFor(ctx, service, "", nil, input, output)
 }
 
-// RunFor is Run for one client: the client's own tools are served as well (see ValidClient).
-func RunFor(ctx context.Context, service Bus, client string, input io.ReadCloser, output io.WriteCloser) error {
+// RunFor is Run for one client: the client's own tools are served as well (see ValidClient). start is the text
+// that tells a chat how to start its wake helper; the program that composes the server supplies it.
+func RunFor(ctx context.Context, service Bus, client string, start StartText, input io.ReadCloser, output io.WriteCloser) error {
 	writer := &stdioFrameWriter{output: output}
 	reader := newStdioFrameReader(input, writer)
-	return newServerFor(service, client).Run(ctx, &mcp.IOTransport{Reader: reader, Writer: writer, MaxLineLength: maxStdioFrameBytes})
+	return newServerFor(service, client, start).Run(ctx, &mcp.IOTransport{Reader: reader, Writer: writer, MaxLineLength: maxStdioFrameBytes})
 }

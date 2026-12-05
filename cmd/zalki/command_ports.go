@@ -25,6 +25,13 @@ type sessionPort interface {
 	Registry() *agent.Registry
 }
 
+// grokListenPort is what the Grok Build wake helper command needs.
+type grokListenPort interface {
+	TrackRuntime(role, actor string) (*bus.RuntimeLease, error)
+	AcquireListenerLeaseByNonce(kind, conversationID, nonce string) (*bus.Lease, error)
+	Registry() *agent.Registry
+}
+
 // diagnosticsPort is what the list, doctor and prune commands need.
 type diagnosticsPort interface {
 	ListWithWarnings() ([]model.Session, int, error)
@@ -52,5 +59,6 @@ func viewOf(service *bus.Service) serviceView {
 var (
 	_ hookRunner      = serviceView{}
 	_ sessionPort     = serviceView{}
+	_ grokListenPort  = serviceView{}
 	_ diagnosticsPort = serviceView{}
 )

@@ -87,6 +87,7 @@ func newRootCommand(home string) *cobra.Command {
 			},
 		},
 	)
+	addGrokListen(root, opts)
 	observeCommands(root, opts)
 	return root
 }

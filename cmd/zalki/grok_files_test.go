@@ -219,14 +219,14 @@ func toolNamesOfTheMCPCommand(t *testing.T, args ...string) []string {
 	return names
 }
 
-// The option of the MCP command reaches the server: with it the client's own tool is listed, without it
+// The option of the MCP command reaches the server: with it the client's own tools are listed, without it
 // the common tools only.
 func TestTheMCPCommandServesTheToolsOfItsClient(t *testing.T) {
 	with, without := toolNamesOfTheMCPCommand(t, "--client", "grok"), toolNamesOfTheMCPCommand(t)
 	if len(without) == 0 || slices.Contains(without, "connect") || !slices.Contains(without, "send_message") {
 		t.Fatalf("the common server lists %v", without)
 	}
-	if !slices.Contains(with, "connect") || len(with) != len(without)+1 {
+	if slices.Contains(without, "listen") || !slices.Contains(with, "connect") || !slices.Contains(with, "listen") || len(with) != len(without)+2 {
 		t.Fatalf("the server for the client lists %v, the common one %v", with, without)
 	}
 }

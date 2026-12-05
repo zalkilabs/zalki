@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -87,7 +88,9 @@ const claimTakenText = "This chat's Zalki identity has already been claimed. Ask
 
 // answerConnect answers the connect tool. The claim is the first one of a new chat or a repair with the
 // user's permit; any other claim is refused (the permit ran out, or the model called the tool by itself),
-// and the answer tells the model to ask the user to type the command. Messages are not delivered here.
+// and the answer tells the model to ask the user to type the command. A granted claim also gets the start
+// code and the one command that starts the wake helper: this is the only text that carries that command,
+// and it never holds a message. Messages are not delivered here.
 func answerConnect(host agent.LifecycleHost, output io.Writer) error {
 	grant, err := claimIdentity(host, now())
 	if err != nil {
@@ -96,7 +99,50 @@ func answerConnect(host agent.LifecycleHost, output io.Writer) error {
 	if grant.Capability == "" {
 		return writeContext(output, claimTakenText)
 	}
-	return writeContext(output, grant.Instructions)
+	return writeContext(output, grant.Instructions+"\n"+startText(host))
+}
+
+// startText is the part of the connect answer that starts the wake helper: the command, with a start code
+// made for this chat now. When the code cannot be made the chat still has its key and gets messages at its
+// next tool call; the text says that the wake helper could not be prepared, and why in a fixed word.
+func startText(host agent.LifecycleHost) string {
+	nonce, err := host.OfferListenNonce()
+	if err != nil {
+		return "Zalki could not prepare the wake helper for this chat yet (" + offerFailure(err) + "). Messages still reach this chat at its next tool call."
+	}
+	return StartInstruction(nonce)
+}
+
+// offerFailure names why no start code was made, in a fixed word.
+func offerFailure(err error) string {
+	if model.ErrorCodeOf(err) == model.CodeUnavailable {
+		return "the process of this chat is not known"
+	}
+	return "this chat cannot be woken"
+}
+
+// executablePath is how the command names zalki: the path the process was started with, which is the
+// installed path (the hooks and the tool server are started by it), not the real file behind a link.
+var executablePath = func() string {
+	if len(os.Args) > 0 && filepath.IsAbs(os.Args[0]) {
+		return os.Args[0]
+	}
+	path, err := os.Executable()
+	if err != nil {
+		return "zalki"
+	}
+	return path
+}
+
+// StartCommand is the one command that starts the wake helper for the start code, named with the path this
+// process was started with. The hook text and the listen tool both use it, so there is one shape.
+func StartCommand(nonce string) string {
+	return listenPrefix(executablePath()) + " " + nonce
+}
+
+// StartInstruction is the sentence that goes with the command.
+func StartInstruction(nonce string) string {
+	return "To let messages wake this chat while it is idle, run this command in the background now, and do not wait for it: " + StartCommand(nonce)
 }
 
 // deliver writes the waiting messages. A chat that has no key yet gets its key in the same text when a

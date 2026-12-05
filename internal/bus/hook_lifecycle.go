@@ -134,9 +134,11 @@ func (h hookRuntime) reissueKey(v *model.Session, decision agent.RecoveryDecisio
 }
 
 // ClaimRecovery reissues the session's own capability when the adapter policy
-// asks for it. Core first excludes retired, exited, approval-pending and
-// actively listening sessions; the new credential, the policy's next state and
-// the removal of any stale listener lease are persisted in one save. Actor,
+// asks for it. Core first excludes retired, exited and approval-pending
+// sessions. A session with a running listener is left alone, unless the policy
+// marks its decision as a recovery that takes over: then the key is replaced and
+// the listener's lease is revoked. The new credential, the policy's next state and
+// the removal of the old listener lease are persisted in one save. Actor,
 // generation and pending messages are kept.
 func (h hookRuntime) ClaimRecovery(policy func(model.SessionView) (agent.RecoveryDecision, error)) (agent.RecoveryGrant, error) {
 	if !recoveryEvents[h.event] {
@@ -154,6 +156,9 @@ func (h hookRuntime) ClaimRecovery(policy func(model.SessionView) (agent.Recover
 	if err != nil || outcome.key == "" {
 		return agent.RecoveryGrant{}, err
 	}
+	if outcome.warnTakeover {
+		h.store.logEvent(slog.LevelWarn, "identity.listener_taken_over", eventData{Actor: h.actor})
+	}
 	h.store.logEvent(slog.LevelInfo, "listener.recovery_requested", eventData{Actor: h.actor})
 	return agent.RecoveryGrant{Instructions: outcome.instructions, Actor: h.actor, Capability: outcome.key, StateDir: h.store.dir, ConfigFile: h.store.configFile}, nil
 }
@@ -163,6 +168,14 @@ type claimOutcome struct {
 	key, instructions string
 	// warn says a refused claim is to be written to the log.
 	warn bool
+	// takeover says a running listener was replaced; warnTakeover says that is to be written to the log.
+	takeover, warnTakeover bool
+}
+
+// claimable says whether a chat may be claimed now: it is not retired, its process has not ended and it is
+// not waiting for an approval.
+func (h hookRuntime) claimable(v model.Session) bool {
+	return !v.Retired && h.store.sessionLiveness(v) != model.LivenessExited && v.State != model.StateApproval
 }
 
 // claim runs the policy for the session of the hook, under the journal lock, and carries out its decision.
@@ -171,12 +184,20 @@ func (h hookRuntime) claim(view JournalView, policy func(model.SessionView) (age
 	if !ok || err != nil {
 		return claimOutcome{}, err
 	}
-	if v.Retired || h.store.sessionLiveness(v) == model.LivenessExited || v.State == model.StateApproval || listeners(h.store).listenerStatus(v) == model.ListenerRunning {
+	if !h.claimable(v) {
 		return claimOutcome{}, nil
 	}
-	decision, err := policy(viewOf(v))
+	running := listeners(h.store).listenerStatus(v) == model.ListenerRunning
+	snapshot := viewOf(v)
+	snapshot.ListenerRunning = running
+	decision, err := policy(snapshot)
 	if err != nil {
 		return claimOutcome{}, err
+	}
+	// A running listener is replaced only by a claim that the adapter marks as a takeover; every other
+	// claim leaves the chat as it is, as before.
+	if running && (!decision.Recover || !decision.Takeover) {
+		return claimOutcome{}, nil
 	}
 	switch {
 	case decision.Recover && decision.Refused:
@@ -191,5 +212,5 @@ func (h hookRuntime) claim(view JournalView, policy func(model.SessionView) (age
 		return claimOutcome{}, err
 	}
 	instructions := startupInstructions(h.actor, next) + "\n" + currentPluginStartup(view, h.store, v, h.pluginStartup, false, nil)
-	return claimOutcome{key: next, instructions: instructions}, nil
+	return claimOutcome{key: next, instructions: instructions, takeover: running, warnTakeover: running && !decision.Quiet}, nil
 }

@@ -4,7 +4,6 @@
 package grok
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -87,17 +86,6 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 		InstallNotice: label + ": the client asks you to trust each new folder once, because Zalki adds a hook.",
 		Notes:         []string{"Check GROK_HOME and HOME for the client's folder. Use an absolute UTF-8 path; a leading ~ is not expanded."},
 	}
-}
-
-// ReceiveCapabilities: a chat of this client has no socket. Until wake exists a message
-// is delivered at the chat's next hook, and an idle chat is not woken.
-func (Adapter) ReceiveCapabilities(model.Session) model.ReceiveCapabilities {
-	return model.ReceiveCapabilities{Delivery: "next_hook", Inbox: model.InboxJournal, BusyDelivery: model.DeliveryNextHook, LifecycleHooks: true, HookDelivery: true}
-}
-
-// Deliver leaves the message for the chat's next hook.
-func (Adapter) Deliver(context.Context, model.Message, model.Session) model.Receipt {
-	return model.NewReceipt(model.StatusPendingActivity)
 }
 
 // RegisterHook registers a chat at its start. Its owner is the process the client lists for the chat.
