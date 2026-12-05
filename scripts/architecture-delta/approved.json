@@ -9636,5 +9636,73 @@
       }
     },
     "reason": "Grok Build also runs the hook settings of Claude Code, so a call of a Grok Build chat can reach another client's hook command. A new optional adapter interface, CallClaimerAdapter, lets an adapter say that a call belongs to its own client (ClaimsCall), and the Grok Build adapter implements it, so its method count grows from fourteen to fifteen. Core then ends such a call at the other adapter as a refusal. Nothing else in the exported surface changes: the core helpers for this rule are not exported."
+  },
+  {
+    "base_commit": "7ce00acc321189dfced7e00487cf2ab19804a591",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/model.CodexResumeQueueNote"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.CodexResumeQueueNote": "const CodexResumeQueueNote = \"The Codex chat is not loaded right now. The message waits until the chat is resumed.\""
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "One model constant shares the closed Codex chat receipt text between native submission and the sender view. Existing receipt fields carry the text."
+  },
+  {
+    "base_commit": "7ce00acc321189dfced7e00487cf2ab19804a591",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/model.CodexResumeQueueNote"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.CodexResumeQueueNote": "const CodexResumeQueueNote = \"The Codex chat is not loaded right now. The message waits until the chat is resumed.\""
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "One model constant shares the closed Codex chat receipt text between native submission and the sender view. Existing receipt fields carry the text."
   }
 ]

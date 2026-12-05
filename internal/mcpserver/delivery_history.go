@@ -22,7 +22,11 @@ func historySteps(msg model.Message) []historyStep {
 	steps := make([]historyStep, 0, len(msg.History))
 	var previous model.HistoryEntry
 	for _, entry := range msg.History {
-		steps = append(steps, historyStep{at: localTime(entry.At), event: historyEvent(previous, entry, msg.To)})
+		event := historyEvent(previous, entry, msg.To)
+		if event == string(stateDelivered) && codexResumeQueued(msg) {
+			event = string(stateQueued)
+		}
+		steps = append(steps, historyStep{at: localTime(entry.At), event: event})
 		previous = entry
 	}
 	return steps

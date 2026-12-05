@@ -162,10 +162,19 @@ func (a Adapter) deliverCodex(ctx context.Context, msg model.Message, target mod
 		receipt.Error = errCodexUnavailable.Error()
 		return receipt.WithCause(ctx.Err())
 	}
+	waitForResume := errors.Is(receipt.Cause(), errCodexNotLoaded)
 	if !a.allowQueueFallback {
-		return a.queueFallbackRefusal()
+		reason := "Codex app-server delivery is unavailable for this session and the queue fallback is off."
+		if waitForResume {
+			reason = "The Codex chat is not loaded right now. The queue fallback is off, so the message was not sent."
+		}
+		return a.queueFallbackRefusal(reason)
 	}
-	return queueCodex(ctx, msg, target).WithPath(deliveryPathNativeQueue)
+	receipt = queueCodex(ctx, msg, target).WithPath(deliveryPathNativeQueue)
+	if waitForResume && receipt.Status == model.StatusSubmitted {
+		receipt.Output = model.CodexResumeQueueNote
+	}
+	return receipt
 }
 
 func deliverCodexAppServer(ctx context.Context, msg model.Message, target model.Session, threadID, clientVersion string) (model.Receipt, bool) {
@@ -199,7 +208,7 @@ func deliverCodexAppServer(ctx context.Context, msg model.Message, target model.
 		}
 		return failedReceipt(status, err).WithPath(deliveryPathAppServer), false
 	}
-	return model.Receipt{}, true
+	return model.Receipt{}.WithCause(err), true
 }
 
 func submitCodexToolOutput(ctx context.Context, endpoint codexSocket, root, threadID, output, clientVersion string) (joined bool, err error) {
@@ -286,8 +295,10 @@ func readCodexToolOutputThread(ctx context.Context, client *codexClient, threadI
 		return false, nil
 	case "active":
 		return true, nil
-	default:
+	case "notLoaded":
 		return false, errCodexNotLoaded
+	default:
+		return false, errCodexUnavailable
 	}
 }
 
@@ -366,17 +377,23 @@ func codexThreadLoaded(ctx context.Context, client *codexClient, threadID string
 		if err := client.call(ctx, "thread/loaded/list", params, &listed); err != nil {
 			return false, err
 		}
+		if listed.Data == nil {
+			return false, errCodexUnavailable
+		}
 		for _, id := range listed.Data {
 			if strings.EqualFold(id, threadID) {
 				return true, nil
 			}
 		}
-		if listed.NextCursor == nil || *listed.NextCursor == "" || *listed.NextCursor == cursor {
+		if listed.NextCursor == nil || *listed.NextCursor == "" {
 			return false, nil
+		}
+		if *listed.NextCursor == cursor {
+			return false, errCodexUnavailable
 		}
 		cursor = *listed.NextCursor
 	}
-	return false, nil
+	return false, errCodexUnavailable
 }
 
 func codexPathsMatch(reported, root string) bool {
