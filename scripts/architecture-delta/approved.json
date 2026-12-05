@@ -9704,5 +9704,159 @@
       }
     },
     "reason": "One model constant shares the closed Codex chat receipt text between native submission and the sender view. Existing receipt fields carry the text."
+  },
+  {
+    "base_commit": "947c42baba935f725359b54d4aff5eacbd92eade",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/antigravity.Adapter.CallSource",
+          "internal/agent.CallSource.Key"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/antigravity.Adapter.CallSource": "func(Adapter) func() agent.CallSource",
+          "function:internal/agent.CallSource.Key": "func(CallSource) func() string"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/agent.CallSource": {
+            "before": "CallSource struct {\n\tCallKey\t\t\tstring\n\tSessionKey\t\tstring\n\tRecordTTL\t\ttime.Duration\n\tMissingRecordHint\tstring\n}",
+            "after": "CallSource struct {\n\tCallKey\t\t\tstring\n\tSessionKey\t\tstring\n\tRecordTTL\t\ttime.Duration\n\tDirect\t\t\tbool\n\tMissingRecordHint\tstring\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/agent.CallSource": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/antigravity.Adapter": {
+            "before": {
+              "Methods": 16,
+              "Files": 7
+            },
+            "after": {
+              "Methods": 17,
+              "Files": 7
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 95,
+              "Files": 28
+            },
+            "after": {
+              "Methods": 96,
+              "Files": 28
+            }
+          },
+          "internal/bus.hookRuntime": {
+            "before": {
+              "Methods": 12,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 13,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity tool calls to Zalki are identified by the conversation id they carry. The agent package gets the field CallSource.Direct (the call carries the id of the chat and no id of the call, so no hook record is needed) and the method CallSource.Key (the metadata key that tells core a call belongs to a source). The Antigravity adapter gets the method CallSource. The export count goes from 701 to 703 (2 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "947c42baba935f725359b54d4aff5eacbd92eade",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/antigravity.Adapter.CallSource",
+          "internal/agent.CallSource.Key"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/antigravity.Adapter.CallSource": "func(Adapter) func() agent.CallSource",
+          "function:internal/agent.CallSource.Key": "func(CallSource) func() string"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/agent.CallSource": {
+            "before": "CallSource struct {\n\tCallKey\t\t\tstring\n\tSessionKey\t\tstring\n\tRecordTTL\t\ttime.Duration\n\tMissingRecordHint\tstring\n}",
+            "after": "CallSource struct {\n\tCallKey\t\t\tstring\n\tSessionKey\t\tstring\n\tRecordTTL\t\ttime.Duration\n\tDirect\t\t\tbool\n\tMissingRecordHint\tstring\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/agent.CallSource": {
+            "Methods": 1,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/antigravity.Adapter": {
+            "before": {
+              "Methods": 16,
+              "Files": 7
+            },
+            "after": {
+              "Methods": 17,
+              "Files": 7
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 95,
+              "Files": 28
+            },
+            "after": {
+              "Methods": 96,
+              "Files": 28
+            }
+          },
+          "internal/bus.hookRuntime": {
+            "before": {
+              "Methods": 12,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 13,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Antigravity tool calls to Zalki are identified by the conversation id they carry. The agent package gets the field CallSource.Direct (the call carries the id of the chat and no id of the call, so no hook record is needed) and the method CallSource.Key (the metadata key that tells core a call belongs to a source). The Antigravity adapter gets the method CallSource. The export count goes from 701 to 703 (2 added, 0 removed). No import or OS call changes."
   }
 ]

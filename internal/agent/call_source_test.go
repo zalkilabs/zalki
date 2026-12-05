@@ -94,3 +94,40 @@ func TestACallSourceRecordTimeIsBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestADirectCallSourceIsChecked(t *testing.T) {
+	tests := []struct {
+		name   string
+		source agent.CallSource
+		want   string
+	}{
+		{"a session key only", agent.CallSource{Direct: true, SessionKey: "chat"}, ""},
+		{"with a hint", agent.CallSource{Direct: true, SessionKey: "chat", MissingRecordHint: "Restart it"}, ""},
+		{"no session key", agent.CallSource{Direct: true}, "call source session key: is empty"},
+		{"a call key too", agent.CallSource{Direct: true, SessionKey: "chat", CallKey: "callId"}, "direct call source with a call key or a record time"},
+		{"a record time", agent.CallSource{Direct: true, SessionKey: "chat", RecordTTL: time.Minute}, "direct call source with a call key or a record time"},
+		{"a bad hint", agent.CallSource{Direct: true, SessionKey: "chat", MissingRecordHint: "a\nb"}, "call source hint is longer than 200 bytes or has a control character"},
+		{"the progress key", agent.CallSource{Direct: true, SessionKey: "progressToken"}, "protocol's progress key"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := agent.NewRegistry(callSourceOf("tester", test.source))
+			if test.want == "" {
+				if err != nil {
+					t.Fatalf("a good direct source was refused: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("got %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestADirectSessionKeyCannotBeAnotherSourcesCallKey(t *testing.T) {
+	_, err := agent.NewRegistry(callSourceOf("one", agent.CallSource{CallKey: "chat"}), callSourceOf("two", agent.CallSource{Direct: true, SessionKey: "chat"}))
+	if err == nil || !strings.Contains(err.Error(), "declare the same call key") {
+		t.Fatalf("got %v", err)
+	}
+}

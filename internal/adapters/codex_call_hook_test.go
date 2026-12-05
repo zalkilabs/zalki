@@ -115,9 +115,11 @@ func TestOnlyAdaptersThatNameTheirCallsMapPreToolUse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, named := adapter.(agent.CallSourceAdapter)
+		source, named := adapter.(agent.CallSourceAdapter)
 		_, mapped := adapter.Descriptor().Hooks[agent.PreToolUse]
-		if named != mapped {
+		// A client that names the chat and not the call has no hook before a call.
+		wantMapped := named && !source.CallSource().Direct
+		if wantMapped != mapped {
 			t.Errorf("%s: names its calls %v, maps PreToolUse %v", kind, named, mapped)
 		}
 	}

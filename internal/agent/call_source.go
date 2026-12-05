@@ -31,10 +31,27 @@ type CallSource struct {
 	// minutes. A client whose hook runs before a prompt that the user answers
 	// slowly needs more. At most 30 minutes.
 	RecordTTL time.Duration
+	// Direct says the call carries the id of the chat itself, in SessionKey, and
+	// no id of the call: the client has no hook that runs before a call. Core
+	// then finds the chat from that id alone and no record is written or read
+	// (CallKey and RecordTTL stay empty). Such a call is as strong as the _meta
+	// the client writes: a process of the same user that writes _meta by hand
+	// can name any chat that is registered.
+	Direct bool
 	// MissingRecordHint is the sentence core adds to the refusal of a call that
-	// has no hook record, for the client's most likely cause (for example a hook
-	// the user has not trusted yet). It is optional: one line, at most 200 bytes.
+	// has no hook record (or, for a Direct source, names a chat that is not
+	// registered), for the client's most likely cause (for example a hook the
+	// user has not trusted yet). It is optional: one line, at most 200 bytes.
 	MissingRecordHint string
+}
+
+// Key is the _meta key that tells core a call belongs to this source: the call
+// key, or for a Direct source the session key.
+func (c CallSource) Key() string {
+	if c.Direct {
+		return c.SessionKey
+	}
+	return c.CallKey
 }
 
 // CallSourceAdapter is implemented by an adapter whose client names each tool
@@ -84,6 +101,9 @@ func validateCallSource(adapter Adapter, d AdapterDescriptor) error {
 		return nil
 	}
 	source := declared.CallSource()
+	if source.Direct {
+		return validateDirectSource(kind, source)
+	}
 	if err := validateMetaKey(source.CallKey); err != nil {
 		return fmt.Errorf("%s call source key: %w", kind, err)
 	}
@@ -101,6 +121,20 @@ func validateCallSource(adapter Adapter, d AdapterDescriptor) error {
 	}
 	if source.SessionKey == source.CallKey {
 		return fmt.Errorf("%s call source uses one key for the call and the session", kind)
+	}
+	return nil
+}
+
+// validateDirectSource checks a source that names the chat and not the call.
+func validateDirectSource(kind string, source CallSource) error {
+	if source.CallKey != "" || source.RecordTTL != 0 {
+		return fmt.Errorf("%s declares a direct call source with a call key or a record time", kind)
+	}
+	if err := validateMetaKey(source.SessionKey); err != nil {
+		return fmt.Errorf("%s call source session key: %w", kind, err)
+	}
+	if len(source.MissingRecordHint) > maxCallHintBytes || strings.ContainsFunc(source.MissingRecordHint, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		return fmt.Errorf("%s call source hint is longer than %d bytes or has a control character", kind, maxCallHintBytes)
 	}
 	return nil
 }
@@ -124,10 +158,10 @@ func validateMetaKey(key string) error {
 func validateCallSources(sources []KindCallSource) error {
 	seen := map[string]string{}
 	for _, source := range sources {
-		if other, dup := seen[source.CallKey]; dup {
+		if other, dup := seen[source.Key()]; dup {
 			return fmt.Errorf("%s and %s declare the same call key", other, source.Kind)
 		}
-		seen[source.CallKey] = source.Kind
+		seen[source.Key()] = source.Kind
 	}
 	return nil
 }
