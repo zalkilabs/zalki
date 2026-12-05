@@ -9542,5 +9542,99 @@
       }
     },
     "reason": "Claude Code tool calls to Zalki are identified by Claude Code, in the same way as Codex calls. The Claude adapter gets the method CallSource, which names the Claude call key. The export count goes from 697 to 698 (1 added, 0 removed). No import or OS call changes."
+  },
+  {
+    "base_commit": "283534eaec1f34a64a9caf10016f5059d54a9ab4",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.ClaimsCall",
+          "internal/agent.CallClaimerAdapter"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.ClaimsCall": "func(Adapter) func(event agent.HookInput) bool",
+          "type:internal/agent.CallClaimerAdapter": "CallClaimerAdapter interface{ ClaimsCall(event HookInput) bool }"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "before": {
+              "Methods": 14,
+              "Files": 4
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 4
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Grok Build also runs the hook settings of Claude Code, so a call of a Grok Build chat can reach another client's hook command. A new optional adapter interface, CallClaimerAdapter, lets an adapter say that a call belongs to its own client (ClaimsCall), and the Grok Build adapter implements it, so its method count grows from fourteen to fifteen. Core then ends such a call at the other adapter as a refusal. Nothing else in the exported surface changes: the core helpers for this rule are not exported."
+  },
+  {
+    "base_commit": "283534eaec1f34a64a9caf10016f5059d54a9ab4",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.ClaimsCall",
+          "internal/agent.CallClaimerAdapter"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/grok.Adapter.ClaimsCall": "func(Adapter) func(event agent.HookInput) bool",
+          "type:internal/agent.CallClaimerAdapter": "CallClaimerAdapter interface{ ClaimsCall(event HookInput) bool }"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "before": {
+              "Methods": 14,
+              "Files": 4
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 4
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Grok Build also runs the hook settings of Claude Code, so a call of a Grok Build chat can reach another client's hook command. A new optional adapter interface, CallClaimerAdapter, lets an adapter say that a call belongs to its own client (ClaimsCall), and the Grok Build adapter implements it, so its method count grows from fourteen to fifteen. Core then ends such a call at the other adapter as a refusal. Nothing else in the exported surface changes: the core helpers for this rule are not exported."
   }
 ]

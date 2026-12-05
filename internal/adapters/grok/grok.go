@@ -31,6 +31,7 @@ var (
 	_ agent.HookAdapter          = Adapter{}
 	_ agent.ConfigurationAdapter = Adapter{}
 	_ agent.ForeignClientAdapter = Adapter{}
+	_ agent.CallClaimerAdapter   = Adapter{}
 	_ agent.CheckAdapter         = Adapter{}
 )
 
@@ -118,6 +119,16 @@ func (Adapter) ForeignClient(event agent.HookInput, decoded bool) []string {
 		return []string{"not_listed"}
 	}
 	return nil
+}
+
+// ClaimsCall says that a hook call is a call of a chat of this client: the call has the chat id and the
+// event name in the environment that the client sets for its own hooks, the id is the one of the input, and
+// a start comes from a chat the client lists as open. The client also runs the hook settings of Claude
+// Code, so Claude's hook command receives these calls; the claim ends them there. Another program gains
+// nothing by claiming: the claim ends a call at the other adapter and registers nothing. The input is read
+// as Claude's hook sends it, so the client's own spelling of its keys is not judged.
+func (Adapter) ClaimsCall(event agent.HookInput) bool {
+	return len(Adapter{}.ForeignClient(event, true)) == 0
 }
 
 // ConfigDir is the client's folder: GROK_HOME when it is an absolute path, else ~/.grok.
