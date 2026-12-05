@@ -91,6 +91,17 @@ type ForeignClientAdapter interface {
 	ForeignClient(event HookInput, decoded bool) []string
 }
 
+// CallClaimerAdapter optionally lets an adapter say that a hook call belongs to its own client although
+// the call came to another adapter's hook command: one client can run the hook settings of another.
+// ClaimsCall judges the call as ForeignClient does, from the environment and the decoded input, and
+// returns true only for a call that carries this client's own marks. Core then ends the call at the
+// other adapter as a refusal, before that adapter registers or fails anything. A claim never accepts
+// a call for the claiming adapter: the client's own hook command is what registers it.
+// The input was decoded as the other adapter's client sends it, so only its common fields can be used.
+type CallClaimerAdapter interface {
+	ClaimsCall(event HookInput) bool
+}
+
 // HookPayloadAdapter optionally opts one native event into the bounded streaming
 // selector. Core validates a complete object, discards only the top-level
 // tool_input/tool_response values, and caps wire input at 32 MiB and retained

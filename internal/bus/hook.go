@@ -20,16 +20,41 @@ import (
 var errForeignClient = errors.New("hook call does not come from this adapter's client")
 
 // foreignClient asks an adapter that can tell whether a call looks like its own
-// client. It returns errForeignClient for a refused call and keeps the failed
-// checks in the trace for the log.
-func foreignClient(adapter agent.Adapter, event agent.HookInput, decoded bool, trace *hookTrace) error {
+// client, and whether another adapter claims the call as its own client's. It returns
+// errForeignClient for a refused call and keeps the failed checks in the trace for the log.
+func foreignClient(registry *agent.Registry, kind string, adapter agent.Adapter, event agent.HookInput, decoded bool, trace *hookTrace) error {
 	if checker, ok := adapter.(agent.ForeignClientAdapter); ok {
 		if checks := checker.ForeignClient(event, decoded); len(checks) > 0 {
 			trace.foreign = checks
 			return errForeignClient
 		}
 	}
+	if decoded && claimedByOther(registry, kind, event) {
+		trace.foreign = []string{otherClientCheck}
+		return errForeignClient
+	}
 	return nil
+}
+
+// otherClientCheck is the word of a call that another adapter claims (see agent.CallClaimerAdapter).
+const otherClientCheck = "other_client"
+
+// claimedByOther says whether an adapter other than kind claims the call. The claim only refuses the
+// call at kind; it registers nothing for the claimer.
+func claimedByOther(registry *agent.Registry, kind string, event agent.HookInput) bool {
+	for _, other := range registry.Kinds() {
+		if other == kind {
+			continue
+		}
+		adapter, err := registry.Lookup(other)
+		if err != nil {
+			continue
+		}
+		if claimer, ok := adapter.(agent.CallClaimerAdapter); ok && claimer.ClaimsCall(event) {
+			return true
+		}
+	}
+	return false
 }
 
 // hookTrace retains safe correlation and the exact failure stage across helpers.
@@ -175,7 +200,7 @@ func (s *Service) decodeHook(ctx context.Context, kind string, input io.Reader, 
 	}
 	// Before anything is mapped, recorded or fenced: a call that does not look like the
 	// adapter's client ends here, for every event.
-	if refused := foreignClient(adapter, event, true, trace); refused != nil {
+	if refused := foreignClient(s.Store.registry, kind, adapter, event, true, trace); refused != nil {
 		trace.lifecycle = lifecycleOf(descriptor, event.Event)
 		return event, "", refused
 	}
@@ -217,7 +242,7 @@ func decodeFailure(store Store, kind string, adapter agent.Adapter, event agent.
 		nativeEvent = event.Event
 	}
 	trace.lifecycle = lifecycleOf(adapter.Descriptor(), nativeEvent)
-	if refused := foreignClient(adapter, event, false, trace); refused != nil {
+	if refused := foreignClient(store.registry, kind, adapter, event, false, trace); refused != nil {
 		return event, "", refused
 	}
 	if id, identityErr := store.sessionID(kind, event.SessionID); identityErr == nil {

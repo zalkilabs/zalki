@@ -102,9 +102,10 @@ func (s Store) appendAgentAndHookAttrs(attrs []slog.Attr, data eventData) []slog
 // foreignChecks are the only words of a refused hook call that reach the log: "env" (no
 // identity variable of the client in the environment), "transcript_path" (no transcript path
 // in the hook input), "session" (the chat id of the input is not the one in the environment) and
-// "not_listed" (a start from a chat the client does not list as open). Nothing the foreign client
+// "not_listed" (a start from a chat the client does not list as open) and "other_client" (a call that
+// another client claims as its own). Nothing the foreign client
 // sent is logged.
-var foreignChecks = map[string]bool{"env": true, "transcript_path": true, "session": true, "not_listed": true}
+var foreignChecks = map[string]bool{"env": true, "transcript_path": true, "session": true, "not_listed": true, otherClientCheck: true}
 
 // knownForeignChecks joins the words of foreignChecks in names, each once, in order.
 func knownForeignChecks(names []string) string {

@@ -24,6 +24,7 @@
 //	Listener             cursor-style wake-up listener         sessions never listen
 //	DiagnosticsAdapter   doctor section about the client         no section for this adapter
 //	CallSourceAdapter    which chat makes a tool call          the capability argument decides
+//	CallClaimerAdapter   a call of this client at another hook   no call is claimed
 //
 // Package agenttest runs a shared conformance check against any adapter.
 package agent
