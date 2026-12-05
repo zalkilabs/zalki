@@ -1,0 +1,165 @@
+package grok
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/zalkilabs/zalki/internal/agent"
+	"github.com/zalkilabs/zalki/internal/model"
+)
+
+// permitTTL is how long the user's typed connect command lets the chat claim a key again.
+const permitTTL = 5 * time.Minute
+
+// now is the clock of the hook handler. A test replaces it.
+var now = time.Now
+
+// connectTool is the name the client gives the Zalki tool that the typed command calls; zalkiToolPrefix
+// starts the name of every Zalki tool.
+const (
+	connectTool      = "zalki__connect"
+	zalkiToolPrefix  = "zalki__"
+	connectCommand   = "/zalki-connect"
+	userConnectAlias = "/user:zalki-connect"
+)
+
+// nativeFields are the client's own hook keys that core keeps for this adapter: the name of the tool
+// a tool hook is about. Its input is not kept (core cannot hold an object, and nothing here needs it).
+var nativeFields = []agent.NativeField{{Key: "tool_name", Kind: agent.NativeString, Capture: agent.CaptureNone}}
+
+// toolName is the name of the tool the hook is about, or "".
+func toolName(event agent.HookInput) string {
+	var native struct {
+		Tool string `json:"tool_name"`
+	}
+	_ = json.Unmarshal(event.Native, &native)
+	return native.Tool
+}
+
+// typedConnect says whether the user's prompt is the connect command, typed as the client lets a user
+// type a command file (its name, or the same name behind /user:), with or without arguments.
+func typedConnect(prompt string) bool {
+	word, _, _ := strings.Cut(strings.TrimSpace(prompt), " ")
+	return word == connectCommand || word == userConnectAlias
+}
+
+// HandleHook carries a chat's key and its messages. The hook of a prompt that is the typed connect
+// command gives the chat the user's permit. After a tool call it hands a chat that has no key its key,
+// when the call is a call of a Zalki tool or a message is waiting, and delivers the waiting messages.
+// The text of a hook that holds message bodies never holds a command to run, and the other way round:
+// the one text that carries a command is the answer to the connect tool and has no message in it.
+func (Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error) {
+	lifecycle, ok := host.(agent.LifecycleHost)
+	if !ok {
+		return false, errors.New("Grok Build hook host lacks lifecycle support")
+	}
+	switch event.Event {
+	case "UserPromptSubmit":
+		if typedConnect(event.Prompt) {
+			return false, lifecycle.ApplyLifecycle(permitPolicy(now()))
+		}
+	case "PostToolUse":
+		return true, afterToolCall(lifecycle, event, id, output)
+	}
+	return false, nil
+}
+
+// afterToolCall is the PostToolUse hook: the chat is busy; then a key and messages as above.
+func afterToolCall(host agent.LifecycleHost, event agent.HookInput, id string, output io.Writer) error {
+	if err := host.UpdateSession(id, model.StateBusy, false); err != nil {
+		return err
+	}
+	tool := toolName(event)
+	if tool == connectTool {
+		return answerConnect(host, output)
+	}
+	// A call of a Zalki tool by a chat that has no key was made without one: it gets the key with the
+	// answer (the result of the call said so), together with any message that is waiting.
+	return deliver(host, id, strings.HasPrefix(tool, zalkiToolPrefix), output)
+}
+
+// claimTakenText is what the model is told when the chat's identity cannot be claimed again.
+const claimTakenText = "This chat's Zalki identity has already been claimed. Ask the user to type " + connectCommand + " in this chat."
+
+// answerConnect answers the connect tool. The claim is the first one of a new chat or a repair with the
+// user's permit; any other claim is refused (the permit ran out, or the model called the tool by itself),
+// and the answer tells the model to ask the user to type the command. Messages are not delivered here.
+func answerConnect(host agent.LifecycleHost, output io.Writer) error {
+	grant, err := claimIdentity(host, now())
+	if err != nil {
+		return err
+	}
+	if grant.Capability == "" {
+		return writeContext(output, claimTakenText)
+	}
+	return writeContext(output, grant.Instructions)
+}
+
+// deliver writes the waiting messages. A chat that has no key yet gets its key in the same text when a
+// message is waiting or when claim is set, so that it can answer at once.
+func deliver(host agent.LifecycleHost, id string, claim bool, output io.Writer) error {
+	text, err := host.EmitPending(id)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if text == "" && !claim {
+		return nil
+	}
+	credentials, claimErr := claimIfNew(host)
+	// A failed claim still delivers the messages that were just taken from the journal.
+	parts := make([]string, 0, 2)
+	if credentials != "" {
+		parts = append(parts, credentials)
+	}
+	if text != "" {
+		parts = append(parts, text)
+	}
+	if len(parts) == 0 {
+		return claimErr
+	}
+	return errors.Join(claimErr, writeContext(output, strings.Join(parts, "\n")))
+}
+
+// credentialsText is what a chat is told with its key when the key comes with a message or with a call
+// of another Zalki tool: its name and key only, no command and no other instruction.
+func credentialsText(grant agent.RecoveryGrant) string {
+	return "Zalki: this chat's name is " + grant.Actor + " and its private key is " + grant.Capability +
+		" (one value of 72 characters; copy all of it). Use them as the actor and the capability of every Zalki tool. " +
+		"They are your newest credentials: any earlier Zalki key in your context is void. Never share the key."
+}
+
+// claimIfNew claims the key of a chat that has none yet and returns the text that carries it; a chat
+// that has its key gets nothing and is not counted as a repeated claim.
+func claimIfNew(host agent.LifecycleHost) (credentials string, err error) {
+	var fresh bool
+	grant, err := host.ClaimRecovery(func(view model.SessionView) (agent.RecoveryDecision, error) {
+		state, err := readState(view.AdapterState)
+		if err != nil || state.Identity != unclaimed {
+			return agent.RecoveryDecision{}, err
+		}
+		fresh = true
+		return claimPolicy(now())(view)
+	})
+	if err != nil || !fresh {
+		return "", err
+	}
+	return credentialsText(grant), nil
+}
+
+// writeContext writes the reply the client reads after a tool call: text for the model, after the
+// result of the call.
+func writeContext(output io.Writer, text string) error {
+	raw, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "PostToolUse", "additionalContext": text}})
+	if err != nil {
+		return err
+	}
+	_, err = output.Write(append(raw, '\n'))
+	return err
+}

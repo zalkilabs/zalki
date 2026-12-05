@@ -22,9 +22,13 @@ var _ agent.ListenerHandle = (*bus.Lease)(nil)
 var _ mcpserver.Bus = (*bus.Service)(nil)
 
 func newMCPCommand(opts *commandOptions) *cobra.Command {
-	return &cobra.Command{
+	var client string
+	cmd := &cobra.Command{
 		Use: "mcp", Short: "Serve the zalki MCP tools over stdio", Args: cobra.NoArgs, Hidden: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !mcpserver.ValidClient(client) {
+				return errors.New("unsupported client for the MCP server")
+			}
 			// The SDK closes both streams to unblock IO on cancellation.
 			input, inputOK := cmd.InOrStdin().(io.ReadCloser)
 			output, outputOK := cmd.OutOrStdout().(io.WriteCloser)
@@ -58,9 +62,11 @@ func newMCPCommand(opts *commandOptions) *cobra.Command {
 				case <-time.After(2 * time.Second):
 				}
 			}()
-			return mcpStopError(cmd.Context(), mcpserver.Run(cmd.Context(), service, input, output))
+			return mcpStopError(cmd.Context(), mcpserver.RunFor(cmd.Context(), service, client, input, output))
 		},
 	}
+	cmd.Flags().StringVar(&client, "client", "", "serve the tools of one client as well (the config of that client sets it)")
+	return cmd
 }
 
 func newHookCommand(opts *commandOptions) *cobra.Command {
