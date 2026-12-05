@@ -101,7 +101,7 @@ func codexHashVersionSupported(in agent.DiagnosticInput) bool {
 // codexHashVersions are the Codex versions whose native hashes were captured and
 // match the algorithm (testdata/codex-hook-hashes-VERSION.json). Another version
 // is admitted only with its own native corpus.
-var codexHashVersions = []string{"0.167.2", "0.171.0"}
+var codexHashVersions = []string{"0.167.2", "0.171.0", "0.174.0"}
 
 func codexZeroSessions(in agent.DiagnosticInput) bool {
 	return in.SessionScanComplete && !in.HasSessions

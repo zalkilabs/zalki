@@ -9,9 +9,7 @@ import (
 )
 
 // Captured from the installed darwin-arm64 codex-cli with inert, untrusted hooks
-// in a disposable profile (hooks/list of its app-server). The 0.167.2 source tree
-// is ce21072c90d32c40af7a55b60b2fb35c84a43a6a (rust-v0.167.2). Every fixture of
-// 0.171.0 has the same native hash as in 0.167.2.
+// in disposable profiles (hooks/list of each version's app-server).
 func TestCodexHashNativeGoldens(t *testing.T) {
 	for _, version := range codexHashVersions {
 		t.Run(version, func(t *testing.T) { checkCodexCorpus(t, version) })

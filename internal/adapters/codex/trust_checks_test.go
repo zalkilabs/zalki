@@ -1,6 +1,8 @@
 package codex
 
 import (
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -93,7 +95,32 @@ func TestCodexChecksNeedTheClientAndSayCannotCheckForOtherVersions(t *testing.T)
 	home := t.TempDir()
 	t.Setenv("CODEX_HOME", "")
 	got := a.Checks(agent.DiagnosticInput{Home: home, Found: true, Version: "9.9.9"})
-	if len(got) != 1 || got[0].Status != "note" || got[0].Name != "Codex: hook trust could not be checked" {
+	if len(got) != 1 || got[0].Status != "note" || got[0].Name != "Codex: hook trust could not be checked (CLI version 9.9.9)" {
 		t.Fatalf("checks = %+v", got)
+	}
+}
+
+func TestCodexChecksOmitUnknownCLIVersion(t *testing.T) {
+	t.Setenv("CODEX_HOME", "")
+	in := agent.DiagnosticInput{Home: t.TempDir(), Found: true}
+	const want = "note: Codex: hook trust could not be checked"
+	if got := checkNames(New(false, "fixture.json").Checks(in)); got != want {
+		t.Fatalf("checks = %q, want %q", got, want)
+	}
+}
+
+func TestCodexChecksNameCLIVersionOnEveryFinding(t *testing.T) {
+	home := codexDiagnosticTestDir(t)
+	root := filepath.Join(home, ".codex")
+	t.Setenv("CODEX_HOME", root)
+	adapter, in, _, _ := newCodexDiagnosticFixture(t, home, filepath.Join(home, "state"), root)
+	in.Found, in.Version = true, "0.174.0"
+	key := filepath.Join(root, "hooks.json") + ":session_start:0:0"
+	writeCodexFixture(t, filepath.Join(root, "config.toml"), "[hooks.state."+strconv.Quote(key)+"]\nenabled = false\n")
+
+	const want = "problem: Codex: 7 of its 8 zalki hooks are not trusted yet (CLI version 0.174.0)" +
+		" | problem: Codex: 1 of its 8 zalki hooks is turned off (CLI version 0.174.0)"
+	if got := checkNames(adapter.Checks(in)); got != want {
+		t.Fatalf("checks = %q, want %q", got, want)
 	}
 }
