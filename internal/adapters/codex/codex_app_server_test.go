@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -215,6 +217,7 @@ func TestCodexAppServerDeliveryModes(t *testing.T) {
 
 type fakeCodex struct {
 	Home, Thread, Mode string
+	ThreadStatus       string
 	BeforeResponse     func(string)
 	CurrentMode        func() string
 	// OnTurnStart runs when turn/start arrives, before the fake answers or hangs.
@@ -414,6 +417,26 @@ func currentFakeCodex(spec fakeCodex) fakeCodex {
 	return spec
 }
 
+func fakeCodexLoadedPage(spec fakeCodex, page *int) codexFakeReply {
+	switch spec.Mode {
+	case "not-loaded", "old", "home":
+		return codexFakeReply{result: map[string]any{"data": []string{}}}
+	case "missing-page-data":
+		return codexFakeReply{result: map[string]any{}}
+	case "repeated-cursor":
+		return codexFakeReply{result: map[string]any{"data": []string{}, "nextCursor": "more"}}
+	case "capped-list":
+		*page++
+		return codexFakeReply{result: map[string]any{"data": []string{}, "nextCursor": strconv.Itoa(*page)}}
+	case "paged":
+		if *page == 0 {
+			*page = 1
+			return codexFakeReply{result: map[string]any{"data": []string{}, "nextCursor": "more"}}
+		}
+	}
+	return codexFakeReply{result: map[string]any{"data": []string{spec.Thread}}}
+}
+
 func fakeCodexResult(spec fakeCodex, method, home, version string, page *int) codexFakeReply {
 	spec = currentFakeCodex(spec)
 	if spec.BeforeResponse != nil {
@@ -423,18 +446,10 @@ func fakeCodexResult(spec fakeCodex, method, home, version string, page *int) co
 	case "initialize":
 		return codexFakeReply{result: map[string]any{"codexHome": home, "platformFamily": "unix", "platformOs": "macos", "userAgent": "codex/" + version}}
 	case "thread/loaded/list":
-		if spec.Mode == "not-loaded" || spec.Mode == "old" || spec.Mode == "home" {
-			return codexFakeReply{result: map[string]any{"data": []string{}}}
-		}
-		if spec.Mode == "paged" && *page == 0 {
-			*page = 1
-			cursor := "more"
-			return codexFakeReply{result: map[string]any{"data": []string{}, "nextCursor": cursor}}
-		}
-		return codexFakeReply{result: map[string]any{"data": []string{spec.Thread}}}
+		return fakeCodexLoadedPage(spec, page)
 	case "thread/read":
 		id := spec.Thread
-		status := map[string]any{"type": "idle"}
+		status := map[string]any{"type": cmp.Or(spec.ThreadStatus, "idle")}
 		switch spec.Mode {
 		case "busy", "hang", "dropped":
 			status = map[string]any{"type": "active", "activeFlags": []string{}}

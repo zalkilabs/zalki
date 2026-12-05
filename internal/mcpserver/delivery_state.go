@@ -43,7 +43,7 @@ func deliveryState(msg model.Message) DeliveryState {
 		return stateQueued
 	case model.StatusSubmitted:
 		// A plugin inbox stores the message; the plugin reads it later.
-		if strings.HasPrefix(msg.To, "plugin:") {
+		if strings.HasPrefix(msg.To, "plugin:") || codexResumeQueued(msg) {
 			return stateQueued
 		}
 		return stateDelivered
@@ -55,6 +55,11 @@ func deliveryState(msg model.Message) DeliveryState {
 		return stateUnknown
 	}
 	return stateUnknown
+}
+
+func codexResumeQueued(message model.Message) bool {
+	return message.Status == model.StatusSubmitted && message.Receipt != nil &&
+		message.Receipt.Output == model.CodexResumeQueueNote && strings.HasPrefix(message.To, "codex:")
 }
 
 // DeliveryReceipt is the result of send_message, reply_message and ack_message.
@@ -113,6 +118,9 @@ func agentNames(rows []bus.AgentInfo) map[string]string {
 // ackReceipt is the result of ack_message: the message is read.
 func ackReceipt(message model.Message, err error, notes uncertainNotes) (DeliveryReceipt, error) {
 	receipt, err := messageReceipt(message, err, notes)
+	if err == nil && !receipt.Acknowledged && codexResumeQueued(message) {
+		receipt.Note = model.CodexResumeQueueNote
+	}
 	return DeliveryReceipt{MessageReceipt: receipt, State: deliveryState(message)}, err
 }
 
@@ -204,7 +212,7 @@ func wakeDeliveryNote(message model.Message) string {
 // staleBusyReceiptNote replaces the "Target busy" note when the receiver shows
 // busy but has had no activity for longer than the limit.
 func staleBusyReceiptNote(rows []bus.AgentInfo, message model.Message, note string, now time.Time, limits bus.SessionLimits) string {
-	if message.BusyDelivery == "" {
+	if message.BusyDelivery == "" || codexResumeQueued(message) {
 		return note
 	}
 	row, found := agentRow(rows, message.To)

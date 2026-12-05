@@ -298,7 +298,7 @@ func failedReceipt(status model.DeliveryStatus, err error) model.Receipt {
 }
 
 // queueFallbackRefusal describes the owner-only exception without exposing a raw path.
-func (a Adapter) queueFallbackRefusal() model.Receipt {
+func (a Adapter) queueFallbackRefusal(reason string) model.Receipt {
 	path := a.configFile
 	if path == "" {
 		path = "the selected Zalki config file"
@@ -306,6 +306,6 @@ func (a Adapter) queueFallbackRefusal() model.Receipt {
 	if runes := []rune(path); len(runes) > 256 {
 		path = string(runes[:256]) + "…"
 	}
-	err := model.NewError(model.CodeUnavailable, "%s", "Codex app-server delivery is unavailable for this session and the queue fallback is off. The owner can set codex.allow_queue_fallback=true in "+strconv.QuoteToASCII(path)+"; this exposes message text to other local users in process listings (up to 30 s). Agents must not change this setting.")
+	err := model.NewError(model.CodeUnavailable, "%s", reason+" The owner can set codex.allow_queue_fallback=true in "+strconv.QuoteToASCII(path)+"; this exposes message text to other local users in process listings (up to 30 s). Agents must not change this setting.")
 	return failedReceipt(model.StatusNotSent, err)
 }

@@ -1,5 +1,9 @@
 package model
 
+// CodexResumeQueueNote is the receipt output for a successful native queue
+// submission to an unloaded Codex thread.
+const CodexResumeQueueNote = "The Codex chat is not loaded right now. The message waits until the chat is resumed."
+
 // Receipt records a transport outcome and its public diagnostic fields.
 // Its live cause and delivery path are retained only in memory and never
 // serialized or persisted.
