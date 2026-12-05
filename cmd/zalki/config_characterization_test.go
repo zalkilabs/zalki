@@ -47,7 +47,7 @@ const installNextNote = "Next: restart your clients (or start new sessions), do 
 // installNextNoStepsNote is the same line when no client has a step to do.
 const installNextNoStepsNote = "Next: restart your clients, then run zalki doctor.\n"
 
-// installAppliedNote adds the notices of the four clients to it.
+// installAppliedNote adds the notices of the four clients to it (each has a step).
 const installAppliedNote = installNextNote + antigravityNoticeForTest + codexNoticeForTest + cursorNoticeForTest
 
 // installNothingNote is the last line of an install that changed no file.

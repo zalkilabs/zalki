@@ -1,7 +1,7 @@
 {
   "status": "compared",
   "message": "Codex: hook trust compared offline; review individual hooks.",
-  "advice": "Codex: open /hooks and trust the zalki hooks, then send a message in each thread",
+  "advice": "Codex: restart Codex, open /hooks, trust the zalki hooks, then send a message in each thread",
   "caveat": "A hash match does not guarantee execution: enabled settings, profile, feature, event, matcher, project policy and a running thread's loaded configuration still apply.",
   "hooks": [
     {

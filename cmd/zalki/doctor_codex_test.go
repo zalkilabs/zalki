@@ -21,7 +21,7 @@ const antigravityNoticeForTest = "Antigravity: restart agy to load the Zalki hoo
 
 const cursorNoticeForTest = "Cursor: in each new chat, allow the one cursor-listen task that Zalki asks for, so that an idle chat is woken when a message arrives.\n"
 
-const codexNoticeForTest = "Codex: open /hooks and trust the zalki hooks, then send a message in each thread\n"
+const codexNoticeForTest = "Codex: restart Codex, open /hooks, trust the zalki hooks, then send a message in each thread\n"
 
 func writeCodexFixture(t *testing.T, path, content string) {
 	t.Helper()

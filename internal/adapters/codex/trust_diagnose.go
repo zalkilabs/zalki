@@ -42,7 +42,7 @@ type codexHookDefinition struct {
 
 // codexTrustNotice is what the user must do after installing: the install
 // command prints it (descriptor InstallNotice) and the doctor repeats it as advice.
-const codexTrustNotice = "Codex: open /hooks and trust the zalki hooks, then send a message in each thread"
+const codexTrustNotice = "Codex: restart Codex, open /hooks, trust the zalki hooks, then send a message in each thread"
 
 // Diagnose reports the doctor section about Codex hook trust. It compares files
 // offline: it starts no process and writes nothing.

@@ -83,7 +83,7 @@ func TestInstallSkipsAClientWhoseFileCannotBeUsed(t *testing.T) {
 		"Next: fix the file named above and run zalki install again; then restart your clients (or start new sessions), do the steps below, then run zalki doctor.\n",
 		"Updated: " + filepath.Join(home, ".codex", "hooks.json") + "\n",
 		"Updated: " + filepath.Join(home, ".cursor", "mcp.json") + "\n",
-		"Codex: open /hooks and trust the zalki hooks",
+		"Codex: restart Codex, open /hooks, trust the zalki hooks",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -283,7 +283,7 @@ func TestUpgradeTellsToTrustTheCodexHooksItChanged(t *testing.T) {
 	if _, _, err := executeBare(t, home, "", "install", "--state", state, "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	const trust = "Codex: open /hooks and trust the zalki hooks"
+	const trust = "Codex: restart Codex, open /hooks, trust the zalki hooks"
 	if err := os.Remove(filepath.Join(home, ".codex", "hooks.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestUpgradeTellsToTrustTheCodexHooksItChanged(t *testing.T) {
 // client: an upgrade that changes a client's files prints that notice.
 func onlyInstallNotices(text string) bool {
 	for _, line := range strings.Split(text, "\n") {
-		if line != "" && !strings.HasPrefix(line, "Antigravity: restart agy") && !strings.HasPrefix(line, "Codex: open /hooks") && !strings.HasPrefix(line, "Cursor: in each new chat") {
+		if line != "" && !strings.HasPrefix(line, "Antigravity: restart agy") && !strings.HasPrefix(line, "Codex: restart Codex") && !strings.HasPrefix(line, "Cursor: in each new chat") {
 			return false
 		}
 	}

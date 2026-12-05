@@ -75,7 +75,7 @@ func TestBuiltinConfigurationDeclarations(t *testing.T) {
 		{path: ".claude.json", draft: "claude-mcp.json", root: "CLAUDE_CONFIG_DIR",
 			json: `{"mcpServers":{"zalki":{"args":["--state","/var/my state","mcp"],"command":"/opt/my tools/it's zalki","type":"stdio"}}}`},
 		{path: ".claude/settings.json", draft: "claude-hooks.json", root: "CLAUDE_CONFIG_DIR",
-			json: nested("claude", "PermissionRequest", "PostToolUse", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit")},
+			json: nested("claude", "PermissionRequest", "PostToolUse", "PreToolUse", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit")},
 		{path: ".codex/config.toml", draft: "codex-mcp.toml", root: "CODEX_HOME",
 			toml: "\n[mcp_servers.zalki]\ncommand = \"/opt/my tools/it's zalki\"\nargs = [\"--state\",\"/var/my state\",\"mcp\"]\n"},
 		{path: ".codex/hooks.json", draft: "codex-hooks.json", root: "CODEX_HOME",
