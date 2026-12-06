@@ -81,6 +81,7 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 			"SessionStart": "SessionStart", "SessionEnd": "SessionEnd", "UserPromptSubmit": "UserPromptSubmit",
 			"PostToolUse": "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt",
 		},
+		Lifecycle: agent.Lifecycle{StartsOnPrompt: true},
 		// No process names: the owner of a chat comes from the client's own list of open chats (see
 		// RegisterHook), never from the parent processes of a hook, which run in a shared daemon.
 		OwnerRole: ownerRole, Executable: "grok",
@@ -103,8 +104,15 @@ func (Adapter) RegisterHook(event agent.HookInput) (agent.HookRegistration, erro
 // the chat id of the input is not the one in the environment, and "not_listed" when a start hook
 // comes from a chat that the client does not list as open with a running process. Only a start can
 // register a chat, so only a start needs the listing: the end of a chat may come after the client
-// has dropped its row.
+// has dropped its row. A start waits a short time for the row (see openChatSoon), because the client can
+// run its start hook before it lists the chat; a start that core asks about at a prompt does not wait.
 func (Adapter) ForeignClient(event agent.HookInput, decoded bool) []string {
+	return foreignChecks(event, decoded, !event.StartOnPrompt)
+}
+
+// foreignChecks is ForeignClient; wait says whether a start may wait a short time for the client to list
+// the chat (see waitForRow). A call that only asks whether another adapter's client sent it never waits.
+func foreignChecks(event agent.HookInput, decoded, wait bool) []string {
 	id := os.Getenv("GROK_SESSION_ID")
 	if id == "" || os.Getenv("GROK_HOOK_EVENT") == "" {
 		return []string{"env"}
@@ -115,7 +123,7 @@ func (Adapter) ForeignClient(event agent.HookInput, decoded bool) []string {
 	if !strings.EqualFold(id, event.SessionID) {
 		return []string{"session"}
 	}
-	if event.Event == "SessionStart" && !openChat(Adapter{}.ConfigDir(), id) {
+	if event.Event == "SessionStart" && !openChatSoon(Adapter{}.ConfigDir(), id, wait) {
 		return []string{"not_listed"}
 	}
 	return nil
@@ -128,7 +136,7 @@ func (Adapter) ForeignClient(event agent.HookInput, decoded bool) []string {
 // nothing by claiming: the claim ends a call at the other adapter and registers nothing. The input is read
 // as Claude's hook sends it, so the client's own spelling of its keys is not judged.
 func (Adapter) ClaimsCall(event agent.HookInput) bool {
-	return len(Adapter{}.ForeignClient(event, true)) == 0
+	return len(foreignChecks(event, true, false)) == 0
 }
 
 // ConfigDir is the client's folder: GROK_HOME when it is an absolute path, else ~/.grok.

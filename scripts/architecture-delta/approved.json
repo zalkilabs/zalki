@@ -9928,5 +9928,105 @@
       }
     },
     "reason": "A hook input can say that the hook runs inside a subagent. The agent package type HookInput gets the field AgentID (a client sets it when its hook runs inside a subagent), and the bus marks the record of such a call so that the server refuses it. No export is added or removed: the export count stays at 703. No import or OS call changes."
+  },
+  {
+    "base_commit": "60b2dbabc1d5e180dadc1172a5dc23a882cea941",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.HookInput": {
+            "before": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tAgentID\t\t\tstring\t\t`json:\"agent_id\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}",
+            "after": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tStartOnPrompt\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tAgentID\t\t\tstring\t\t`json:\"agent_id\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}"
+          },
+          "type:internal/agent.Lifecycle": {
+            "before": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tTracksActiveChat\tbool\n\tKeepsLiveOwner\t\tbool\n\tPromptReply\t\tstring\n}",
+            "after": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tStartsOnPrompt\t\tbool\n\tTracksActiveChat\tbool\n\tKeepsLiveOwner\t\tbool\n\tPromptReply\t\tstring\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 36,
+              "Files": 14
+            },
+            "after": {
+              "Methods": 37,
+              "Files": 15
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Grok Build starts can come before the client lists the chat, and a resumed chat keeps a row with its old process. The agent package type Lifecycle gets the field StartsOnPrompt (an adapter asks that the first prompt of a chat that core has not registered, or has retired, is also judged as the start of that chat), and HookInput gets the field StartOnPrompt (core sets it when it asks the adapter that question, so the adapter does not wait for the client's list at a prompt). The bus type Service gets one method, startOnPrompt, which registers the chat with the adapter's own start checks. No export is added."
+  },
+  {
+    "base_commit": "60b2dbabc1d5e180dadc1172a5dc23a882cea941",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "type:internal/agent.HookInput": {
+            "before": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tAgentID\t\t\tstring\t\t`json:\"agent_id\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}",
+            "after": "HookInput struct {\n\tAllowRegistration\tbool\t\t`json:\"-\"`\n\tRegistered\t\tbool\t\t`json:\"-\"`\n\tStartOnPrompt\t\tbool\t\t`json:\"-\"`\n\tSessionID\t\tstring\t\t`json:\"session_id\"`\n\tCWD\t\t\tstring\t\t`json:\"cwd\"`\n\tEvent\t\t\tstring\t\t`json:\"hook_event_name\"`\n\tNativeEvent\t\tstring\t\t`json:\"-\"`\n\tSource\t\t\tstring\t\t`json:\"source\"`\n\tToolUseID\t\tstring\t\t`json:\"tool_use_id\"`\n\tToolName\t\tstring\t\t`json:\"tool_name\"`\n\tAgentID\t\t\tstring\t\t`json:\"agent_id\"`\n\tNative\t\t\tjson.RawMessage\t`json:\"-\"`\n\tPrompt\t\t\tstring\t\t`json:\"prompt\"`\n\tSessionTitle\t\t*string\t\t`json:\"session_title\"`\n\tLastAssistantMessage\tstring\t\t`json:\"last_assistant_message,omitempty\"`\n}"
+          },
+          "type:internal/agent.Lifecycle": {
+            "before": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tTracksActiveChat\tbool\n\tKeepsLiveOwner\t\tbool\n\tPromptReply\t\tstring\n}",
+            "after": "Lifecycle struct {\n\tKeepOnSessionEnd\tbool\n\tPromptMayRegister\tbool\n\tActivityMayRegister\tbool\n\tStartsOnPrompt\t\tbool\n\tTracksActiveChat\tbool\n\tKeepsLiveOwner\t\tbool\n\tPromptReply\t\tstring\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 36,
+              "Files": 14
+            },
+            "after": {
+              "Methods": 37,
+              "Files": 15
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Grok Build starts can come before the client lists the chat, and a resumed chat keeps a row with its old process. The agent package type Lifecycle gets the field StartsOnPrompt (an adapter asks that the first prompt of a chat that core has not registered, or has retired, is also judged as the start of that chat), and HookInput gets the field StartOnPrompt (core sets it when it asks the adapter that question, so the adapter does not wait for the client's list at a prompt). The bus type Service gets one method, startOnPrompt, which registers the chat with the adapter's own start checks. No export is added."
   }
 ]

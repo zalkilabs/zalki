@@ -229,6 +229,7 @@ func (s *Service) decodeHook(ctx context.Context, kind string, input io.Reader, 
 		return event, "", err
 	}
 	trace.actor = id
+	s.startOnPrompt(kind, adapter, hooks, event, id, descriptor.Lifecycle, trace)
 	return event, id, nil
 }
 

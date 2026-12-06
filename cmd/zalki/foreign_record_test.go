@@ -285,3 +285,25 @@ func TestTheClaudeLineSaysGrokBuildRunsTheClaudeHooks(t *testing.T) {
 		t.Fatalf("another client changed its line: %+v", got)
 	}
 }
+
+// A Grok Build record whose refused calls were all starts of chats the client did not list yet does not
+// blame another program; a mixed record keeps the usual line.
+func TestTheGrokBuildLineForUnlistedStartsDoesNotBlameAnotherProgram(t *testing.T) {
+	last := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	stamp := last.Format(time.RFC3339)
+	got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "grok", Label: "Grok Build", Count: 3, Last: stamp, Checks: map[string]int{"not_listed": 3}}}, last, true)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Name, "Grok Build ran its start hook 3 times for a chat that the client did not list as open yet (last: ") || strings.Contains(got[0].Name, "another program") || got[0].Status != checkNote || got[0].Kind != "grok" {
+		t.Fatalf("%+v", got)
+	}
+	if !strings.Contains(got[0].Fix, "registered at its first prompt") {
+		t.Fatalf("the fix does not say what happens next: %q", got[0].Fix)
+	}
+	for name, checks := range map[string]map[string]int{
+		"mixed": {"not_listed": 2, "env": 1}, "env only": {"env": 3}, "none": nil,
+	} {
+		got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "grok", Label: "Grok Build", Count: 3, Last: stamp, Checks: checks}}, last, true)
+		if len(got) != 1 || !strings.HasPrefix(got[0].Name, "Another program ran the Grok Build hooks at least 3 times (last: ") {
+			t.Fatalf("%s: %+v", name, got)
+		}
+	}
+}

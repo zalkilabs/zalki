@@ -14,10 +14,15 @@ type HookInput struct {
 	// Registered is true when this very hook created the session (a prompt or
 	// Activity hook of a chat core had not seen). The new session has credentials
 	// nobody holds yet. Set only by core; JSON cannot set it.
-	Registered bool   `json:"-"`
-	SessionID  string `json:"session_id"`
-	CWD        string `json:"cwd"`
-	Event      string `json:"hook_event_name"`
+	Registered bool `json:"-"`
+	// StartOnPrompt is true when core asks the adapter whether a prompt hook is also the start of its
+	// chat (see Lifecycle.StartsOnPrompt): Event then reads SessionStart. The call comes at a prompt, not
+	// at the client's start, so the adapter has no reason to wait for the client's list. Set only by
+	// core; JSON cannot set it.
+	StartOnPrompt bool   `json:"-"`
+	SessionID     string `json:"session_id"`
+	CWD           string `json:"cwd"`
+	Event         string `json:"hook_event_name"`
 	// NativeEvent is the event name the client sent, before core mapped it to
 	// Event. Set only by core, and again after NormalizeHook; JSON cannot set it.
 	// An adapter reads it to tell native events apart that map to one common
