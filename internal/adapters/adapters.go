@@ -15,7 +15,7 @@ import (
 // registry does not hold it at all, so no listing (install, upgrade, uninstall, doctor, completion, the
 // hook command) can name it and the client is neither offered nor counted. Its adapter is complete and
 // tested through agent.NewRegistry directly.
-const offerGrok = false
+const offerGrok = true
 
 // Settings are the invocation-local values that change how an adapter behaves.
 type Settings struct {

@@ -12,7 +12,7 @@ import (
 
 // A repeated install changes nothing: it says so, and prints no client notice.
 func TestInstallThatChangesNothingSaysSoAndPrintsNoNotice(t *testing.T) {
-	home := presenceHome(t, ".claude", ".codex", ".cursor", ".gemini/config")
+	home := presenceHome(t, ".claude", ".codex", ".cursor", ".gemini/config", ".grok")
 	state := filepath.Join(home, "state")
 	first, _, err := executeBare(t, home, "", "install", "--state", state, "--yes")
 	if err != nil || !strings.Contains(first, installNextNote) || !strings.Contains(first, cursorNoticeForTest) {
@@ -27,7 +27,7 @@ func TestInstallThatChangesNothingSaysSoAndPrintsNoNotice(t *testing.T) {
 
 // Only the clients whose files an install changed print their notice.
 func TestInstallPrintsTheNoticeOnlyOfTheClientThatChanged(t *testing.T) {
-	home := presenceHome(t, ".claude", ".codex", ".cursor", ".gemini/config")
+	home := presenceHome(t, ".claude", ".codex", ".cursor", ".gemini/config", ".grok")
 	state := filepath.Join(home, "state")
 	if _, _, err := executeBare(t, home, "", "install", "--state", state, "--yes"); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestHelpHidesTheCommandsThatClientsRun(t *testing.T) {
 // A client that is skipped because its file cannot be used is not "nothing to
 // change": the run ends with the skip's own Next line and no "Nothing to change".
 func TestInstallThatOnlySkipsAClientDoesNotSayNothingToChange(t *testing.T) {
-	home := presenceHome(t, ".claude", ".codex", ".cursor", ".gemini/config")
+	home := presenceHome(t, ".claude", ".codex", ".cursor", ".gemini/config", ".grok")
 	state := filepath.Join(home, "state")
 	if _, _, err := executeBare(t, home, "", "install", "--state", state, "--yes"); err != nil {
 		t.Fatal(err)

@@ -103,6 +103,9 @@ func checkConfigChildInstall(t *testing.T, fixture configChildSelection) {
 		t.Fatalf("install selected config line: %q", out)
 	}
 	for _, path := range configTargets(fixture.home) {
+		if strings.HasSuffix(path, ".md") {
+			continue // a command file of Grok Build: text, not a configuration with arguments
+		}
 		checkChildConfiguration(t, path, fixture.configFile, fixture.state)
 	}
 	before := cliSnapshot(t, fixture.home)
@@ -173,7 +176,11 @@ func checkChildConfiguration(t *testing.T, path, configFile, state string) {
 
 func checkChildMCPArgs(t *testing.T, path string, args, want []string) {
 	t.Helper()
-	if !reflect.DeepEqual(args, append(append([]string{}, want...), "mcp")) {
+	wantArgs := append(append([]string{}, want...), "mcp")
+	if strings.Contains(path, "/.grok/") {
+		wantArgs = append(wantArgs, "--client", "grok") // the tool server of Grok Build names its client
+	}
+	if !reflect.DeepEqual(args, wantArgs) {
 		t.Fatalf("%s: MCP argv=%q", path, args)
 	}
 }

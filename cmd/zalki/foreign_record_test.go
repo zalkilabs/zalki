@@ -59,7 +59,7 @@ func TestDoctorShowsThatAnotherProgramRanTheHooks(t *testing.T) {
 	assertOneForeignLine(t, report)
 	assertForeignJSON(t, report)
 	text, _, _ := execute(t, home, "", "--state", state, "doctor")
-	if !strings.Contains(text, "Another program ran the Claude hooks at least 3 times (last: ") {
+	if !strings.Contains(text, "Zalki ignored 3 Claude Code hook calls from another program (last: ") {
 		t.Fatalf("%s", text)
 	}
 	// Nothing of the other program or its input is in either form.
@@ -74,14 +74,14 @@ func assertOneForeignLine(t *testing.T, report foreignDoctor) {
 	t.Helper()
 	var lines []string
 	for _, check := range report.Checks {
-		if strings.Contains(check.Name, "Another program ran") {
+		if strings.Contains(check.Name, "from another program") {
 			lines = append(lines, check.Name)
 			if check.Status != "note" || !strings.Contains(check.Fix, "unless you expected that program to be Claude") {
 				t.Fatalf("%+v", check)
 			}
 		}
 	}
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "Another program ran the Claude hooks at least 3 times (last: ") || !strings.HasSuffix(lines[0], "). Zalki ignored it.") {
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "Zalki ignored 3 Claude Code hook calls from another program (last: ") || !strings.HasSuffix(lines[0], "). This is expected when Grok Build runs those hooks. Zalki uses separate hooks for Grok Build.") {
 		t.Fatalf("%q", lines)
 	}
 }
@@ -238,20 +238,20 @@ func TestTheDoctorLineHasADisplayWindow(t *testing.T) {
 		"just outside": {last.Add(foreignHooksWindow + time.Minute), 0},
 		"a year later": {last.Add(365 * 24 * time.Hour), 0},
 	} {
-		if got := foreignHooksChecks([]bus.ForeignHooks{record}, c.now); len(got) != c.want {
+		if got := foreignHooksChecks([]bus.ForeignHooks{record}, c.now, false); len(got) != c.want {
 			t.Errorf("%s: %d lines, want %d", name, len(got), c.want)
 		}
 	}
-	got := foreignHooksChecks([]bus.ForeignHooks{record}, last.Add(time.Hour))
+	got := foreignHooksChecks([]bus.ForeignHooks{record}, last.Add(time.Hour), false)
 	if !strings.Contains(got[0].Name, "ran the Claude hooks at least 1 time (last") {
 		t.Fatalf("%q", got[0].Name)
 	}
 	record.Count = 2
-	if got := foreignHooksChecks([]bus.ForeignHooks{record}, last.Add(time.Hour)); !strings.Contains(got[0].Name, "2 times (last") {
+	if got := foreignHooksChecks([]bus.ForeignHooks{record}, last.Add(time.Hour), false); !strings.Contains(got[0].Name, "2 times (last") {
 		t.Fatalf("%q", got[0].Name)
 	}
 	// A record without a usable time, or with no calls, shows nothing.
-	if got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "claude", Label: "Claude", Count: 3, Last: "never"}, {Kind: "claude", Label: "Claude", Count: 0, Last: record.Last}}, last); len(got) != 0 {
+	if got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "claude", Label: "Claude", Count: 3, Last: "never"}, {Kind: "claude", Label: "Claude", Count: 0, Last: record.Last}}, last, false); len(got) != 0 {
 		t.Fatalf("%v", got)
 	}
 }
@@ -259,8 +259,29 @@ func TestTheDoctorLineHasADisplayWindow(t *testing.T) {
 // Another kind uses the same record and line: only the label differs.
 func TestAnotherKindUsesTheSameLine(t *testing.T) {
 	last := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
-	got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "cursor", Label: "Cursor", Count: 4, Last: last.Format(time.RFC3339)}}, last)
+	got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "cursor", Label: "Cursor", Count: 4, Last: last.Format(time.RFC3339)}}, last, false)
 	if len(got) != 1 || !strings.HasPrefix(got[0].Name, "Another program ran the Cursor hooks at least 4 times (last: ") || got[0].Kind != "cursor" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// With Grok Build offered, the Claude line says that the calls are expected: Grok Build runs the Claude
+// Code hooks it finds. The other clients keep the usual line, and so does Claude when Grok Build is not offered.
+func TestTheClaudeLineSaysGrokBuildRunsTheClaudeHooks(t *testing.T) {
+	last := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	stamp := last.Format(time.RFC3339)
+	for count, want := range map[int]string{
+		1: "Zalki ignored 1 Claude Code hook call from another program (last: ",
+		7: "Zalki ignored 7 Claude Code hook calls from another program (last: ",
+	} {
+		got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "claude", Label: "Claude", Count: count, Last: stamp}}, last, true)
+		const tail = "). This is expected when Grok Build runs those hooks. Zalki uses separate hooks for Grok Build."
+		if len(got) != 1 || !strings.HasPrefix(got[0].Name, want) || !strings.HasSuffix(got[0].Name, tail) || got[0].Status != checkNote || got[0].Kind != "claude" {
+			t.Fatalf("count %d: %+v", count, got)
+		}
+	}
+	got := foreignHooksChecks([]bus.ForeignHooks{{Kind: "cursor", Label: "Cursor", Count: 4, Last: stamp}}, last, true)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Name, "Another program ran the Cursor hooks") {
+		t.Fatalf("another client changed its line: %+v", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/zalkilabs/zalki/internal/adapters"
+	"github.com/zalkilabs/zalki/internal/model"
 )
 
 // TestBuiltinConfigurationDeclarations pins what the three built-in clients
@@ -71,6 +72,8 @@ func TestBuiltinConfigurationDeclarations(t *testing.T) {
 		path, draft, root string
 		json              string // Expected JSON patch, or "".
 		toml              string // Expected TOML fragment, or "".
+		text              bool   // A file that zalki owns as a whole: it has text and no patch.
+		ownedFolder       bool   // The folder of that file belongs to zalki.
 	}{
 		{path: ".claude.json", draft: "claude-mcp.json", root: "CLAUDE_CONFIG_DIR",
 			json: `{"mcpServers":{"zalki":{"args":["--state","/var/my state","mcp"],"command":"/opt/my tools/it's zalki","type":"stdio"}}}`},
@@ -86,6 +89,10 @@ func TestBuiltinConfigurationDeclarations(t *testing.T) {
 		{path: ".gemini/config/hooks.json", draft: "antigravity-hooks.json", root: "", json: antigravityHooks},
 		{path: ".gemini/config/mcp_config.json", draft: "antigravity-mcp.json", root: "",
 			json: `{"mcpServers":{"zalki":{"args":["--state","/var/my state","mcp"],"command":"/opt/my tools/it's zalki"}}}`},
+		{path: ".grok/config.toml", draft: "grok-mcp.toml", root: "GROK_HOME",
+			toml: "\n[mcp_servers.zalki]\ncommand = \"/opt/my tools/it's zalki\"\nargs = [\"--state\",\"/var/my state\",\"mcp\",\"--client\",\"grok\"]\n"},
+		{path: ".grok/hooks/zalki.json", draft: "grok-hooks.json", root: "GROK_HOME", text: true},
+		{path: ".grok/skills/zalki-connect/SKILL.md", draft: "grok-connect-skill.md", root: "GROK_HOME", text: true, ownedFolder: true},
 	}
 
 	got, err := adapters.Builtin().Configuration(binary, []string{"--state", state})
@@ -109,6 +116,7 @@ func TestBuiltinConfigurationDeclarations(t *testing.T) {
 		if file.TOML != w.toml {
 			t.Errorf("%s: TOML = %q, want %q", w.path, file.TOML, w.toml)
 		}
+		requireOwnership(t, file, w.text, w.ownedFolder)
 		if (file.JSON == nil) != (w.json == "") {
 			t.Errorf("%s: JSON is %v, want a patch: %v", w.path, file.JSON != nil, w.json != "")
 			continue
@@ -175,5 +183,13 @@ func TestBuiltinConfigurationIsIndependentPerCall(t *testing.T) {
 	files[0].Path = "changed"
 	if again := encode("after a caller changed a result"); again != reference {
 		t.Fatalf("a caller's changes reached a later call\n got %s\nwant %s", again, reference)
+	}
+}
+
+// requireOwnership checks which files Zalki owns as a whole (they have text and no patch) and whose folder it owns.
+func requireOwnership(t *testing.T, file model.ConfigDeclaration, text, ownedFolder bool) {
+	t.Helper()
+	if (file.Text != "") != text || file.OwnedFolder != ownedFolder {
+		t.Errorf("%s: whole-file text is %v and owned folder %v, want %v and %v", file.Path, file.Text != "", file.OwnedFolder, text, ownedFolder)
 	}
 }

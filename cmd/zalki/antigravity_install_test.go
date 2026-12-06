@@ -62,7 +62,7 @@ func TestUpgradeSkipsAnAntigravityFileThatIsNotValidThenConfiguresIt(t *testing.
 		t.Fatalf("exit code %d, want 1\n%s%s", code, out, diagnostic)
 	}
 	for _, want := range []string{
-		"Configured: Claude, Codex, Cursor. Skipped: Antigravity (" + mcp + ": invalid character '\"' after object key:value pair).\n",
+		"Configured: Claude, Codex, Cursor, Grok Build. Skipped: Antigravity (" + mcp + ": invalid character '\"' after object key:value pair).\n",
 		"Next: fix that file, then run zalki upgrade --config-only.\n",
 	} {
 		if !strings.Contains(diagnostic, want) {
@@ -117,7 +117,7 @@ func TestABareGeminiDirectoryIsNotAntigravity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v: %v\n%s%s", args, err, out, diagnostic)
 		}
-		if got := out + diagnostic; !strings.Contains(got, "Not found: Antigravity, Codex, Cursor.") || strings.Contains(got, "Antigravity: restart agy") {
+		if got := out + diagnostic; !strings.Contains(got, "Not found: Antigravity, Codex, Cursor, Grok Build.") || strings.Contains(got, "Antigravity: restart agy") {
 			t.Fatalf("%v: antigravity is reported as present or not named as not found:\n%s", args, got)
 		}
 	}

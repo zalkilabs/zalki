@@ -1,8 +1,8 @@
 # Zalki
 
-Zalki lets your Claude Code, Codex and Cursor CLI sessions find each other and
-exchange messages on one Mac. A message arrives in the session that is already
-open, through that client's own hook or wake-up path.
+Zalki lets your Claude Code, Codex, Cursor CLI and Grok Build sessions find
+each other and exchange messages on one Mac. A message arrives in the session
+that is already open, through that client's own hook or wake-up path.
 
 macOS only (Apple silicon and Intel).
 
@@ -24,7 +24,9 @@ your client settings and keeps a backup of every file it changes. See
 3. Cursor: in each session, start the one `cursor-listen` task that the
    session's Zalki startup guidance names. Without it, Cursor gets messages
    only at its next hook.
-4. Ask an agent to send a message:
+4. Grok Build: in each chat, run `/zalki-connect` once. Zalki does not change
+   Grok Build's permissions; the client asks you to trust each new folder.
+5. Ask an agent to send a message:
 
 ```text
 Send "ping" to Backend review and request one reply.
@@ -41,6 +43,7 @@ agent read the message.
 | Claude Code | hooks and a local socket |
 | Codex | hooks and the Codex app-server |
 | Cursor CLI | hooks and `cursor-listen` |
+| Grok Build | hooks and a `grok-listen` helper that `/zalki-connect` starts |
 
 Codex 0.164.0 or newer delivers between tool calls. Cursor needs the listener
 for idle wake.

@@ -7,12 +7,14 @@ import (
 	"github.com/zalkilabs/zalki/internal/agent"
 )
 
-// Keeping the credential of a chat that starts again is something an adapter must ask for. None of the
-// built-in clients does, so a start of any of them behaves as it did before the flag existed: the
-// registration is replaced or kept by the old rules alone.
-func TestNoBuiltInAdapterAsksToKeepACredential(t *testing.T) {
+// Keeping the credential of a chat that starts again is something an adapter must ask for. Only Grok Build
+// does (a second start of a chat must not take its key away, because the chat id is public), so a start of
+// any other client behaves as it did before the flag existed: the registration is replaced or kept by the
+// old rules alone.
+func TestOnlyGrokBuildAsksToKeepACredential(t *testing.T) {
 	registry := adapters.Builtin()
-	checked := 0
+	checked := map[string]int{}
+	asked := map[string]int{}
 	for _, kind := range registry.Kinds() {
 		adapter, err := registry.Lookup(kind)
 		if err != nil {
@@ -27,13 +29,23 @@ func TestNoBuiltInAdapterAsksToKeepACredential(t *testing.T) {
 			if err != nil {
 				continue
 			}
-			checked++
+			checked[kind]++
 			if registration.KeepCredential {
-				t.Errorf("%s (source %q) asks to keep the credential of a chat", kind, source)
+				asked[kind]++
+			}
+			if registration.KeepCredential != (kind == "grok") {
+				t.Errorf("%s (source %q): asks to keep the credential of a chat = %v", kind, source, registration.KeepCredential)
 			}
 		}
 	}
-	if checked == 0 {
+	if len(checked) == 0 {
 		t.Fatal("no registration was checked")
+	}
+	// The Grok Build half must not pass empty: its registrations were really made, and every one asked.
+	if checked["grok"] == 0 {
+		t.Fatal("no registration of Grok Build was checked")
+	}
+	if asked["grok"] != checked["grok"] {
+		t.Errorf("Grok Build asked to keep the credential in %d of %d registrations", asked["grok"], checked["grok"])
 	}
 }

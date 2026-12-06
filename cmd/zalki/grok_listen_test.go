@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-	"github.com/zalkilabs/zalki/internal/adapters"
 	"github.com/zalkilabs/zalki/internal/adapters/grok"
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/bus"
@@ -21,13 +20,17 @@ func commandNames(root *cobra.Command) []string {
 	return names
 }
 
-// The helper command exists only for a registry that has the client: with the built-in registry (which does
-// not hold the client) the command line is exactly what it was.
+// The helper command exists only for a registry that has the client: with a registry without it the command
+// line has no such command.
 func TestTheGrokWakeHelperCommandExistsOnlyWhereTheClientIsKnown(t *testing.T) {
 	plain := &cobra.Command{Use: "zalki"}
-	addGrokListen(plain, &commandOptions{registry: adapters.Builtin()})
+	without, err := agent.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	addGrokListen(plain, &commandOptions{registry: without})
 	if got := commandNames(plain); len(got) != 0 {
-		t.Fatalf("the built-in registry gained commands: %v", got)
+		t.Fatalf("a registry without the client gained commands: %v", got)
 	}
 	registry, err := agent.NewRegistry(grok.New())
 	if err != nil {
