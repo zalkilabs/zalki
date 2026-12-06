@@ -97,10 +97,13 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 }
 
 // hookEvents are the native hook names Zalki installs for Claude: the standard
-// lifecycle events and PreToolUse, which records each Zalki tool call.
+// lifecycle events, PreToolUse, which records each Zalki tool call, and
+// StopFailure. A turn that ends with an API error sends StopFailure and no Stop,
+// so StopFailure is the common event Interrupt: the chat is ready again.
 func hookEvents() map[string]string {
 	events := agent.StandardEvents(false)
 	events[agent.PreToolUse] = agent.PreToolUse
+	events["StopFailure"] = "Interrupt"
 	return events
 }
 
