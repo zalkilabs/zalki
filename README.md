@@ -17,6 +17,9 @@ zalki install
 your client settings and keeps a backup of every file it changes. See
 [install, upgrade and uninstall](docs/install.md).
 
+To update Zalki and its client settings later, run `zalki upgrade`. See
+[Upgrade](docs/install.md#upgrade).
+
 ## First run
 
 1. Restart your clients, or start new sessions.
@@ -24,8 +27,11 @@ your client settings and keeps a backup of every file it changes. See
 3. Cursor: in each session, start the one `cursor-listen` task that the
    session's Zalki startup guidance names. Without it, Cursor gets messages
    only at its next hook.
-4. Grok Build: in each chat, run `/zalki-connect` once. Zalki does not change
-   Grok Build's permissions; the client asks you to trust each new folder.
+4. Grok Build: no per-chat command is needed to receive a message at the
+   chat's next tool call, or to reply. The client asks you to trust each new
+   folder once, because Zalki adds a hook. Run `/zalki-connect` once in a chat
+   to wake it while it is idle, or to repair its connection when `zalki doctor`
+   or a refusal says so. See [chat keys](docs/troubleshooting.md#chat-keys).
 5. Ask an agent to send a message:
 
 ```text
@@ -43,10 +49,15 @@ agent read the message.
 | Claude Code | hooks and a local socket |
 | Codex | hooks and the Codex app-server |
 | Cursor CLI | hooks and `cursor-listen` |
-| Grok Build | hooks and a `grok-listen` helper that `/zalki-connect` starts |
+| Grok Build | hooks, and a `grok-listen` helper for idle wake that `/zalki-connect` starts |
 
-Codex 0.164.0 or newer delivers between tool calls. Cursor needs the listener
-for idle wake.
+Codex 0.164.0 or newer delivers between tool calls. Cursor and Grok Build
+need their helper for idle wake.
+
+Zalki never changes a client's approval settings. Codex asks you to trust the
+hooks, and Grok Build asks you to trust each new folder. For Cursor, a chat
+runs one helper command, and the client may ask you first. Claude Code needs
+no extra step.
 
 Run `zalki doctor` to see what each session supports.
 
@@ -75,4 +86,4 @@ Agents use these MCP tools:
 [Apache-2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.txt).
 
 Zalki is an independent project. It is not affiliated with or endorsed by
-Anthropic, OpenAI or Cursor, the makers of the clients it supports.
+the providers of the clients it supports.

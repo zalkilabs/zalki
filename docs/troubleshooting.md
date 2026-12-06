@@ -42,6 +42,23 @@ delivery stops after a Claude Code update, run `zalki doctor` and report an issu
 `delivered`, `read`, `failed` or `unknown`. A message that waited for a permission prompt also shows `held_for`,
 how long it waited. Messages from before the history was kept have neither.
 
+## Chat keys
+
+On this version, Claude Code, Codex and Antigravity CLI tell Zalki which chat
+makes each tool call, so a new chat of theirs gets no key. Transcripts written
+by older versions can still hold one. Cursor CLI and Grok Build do not tell
+Zalki, so each of their chats gets a key that stays in the chat transcript. A
+program that runs as your user and can read that transcript can use the key.
+Keep those transcripts private.
+
+A Grok Build chat's ID is public. The first claim of a chat gets its key. A chat
+whose claim was refused may say `This chat's Zalki key is no longer valid` or
+`This chat's Zalki identity has already been claimed`, and `zalki doctor` shows
+`Grok Build: ... identity claimed more than once, so it may not be able to send
+or reply`. To reclaim the identity, type `/zalki-connect` in that chat. When the
+repair works, the previous key stops working. The chat's wake helper may still
+be refused, or wait for you to approve it in the client.
+
 ## Retired sessions and prune
 
 A session is retired when Claude Code or Cursor reports that the session ended,
@@ -101,6 +118,7 @@ Messages about a settings file start with its path, for example
 | `an existing zalki entry differs in key "KEY"; run zalki upgrade, or delete the entry and run zalki install again` | Install found an entry that Zalki did not write |
 | `zalki was not installed with Homebrew, so it cannot upgrade its own binary; ...` | Install the new version the way you installed this one, then run `zalki upgrade --config-only` |
 | `CODEX_HOME must be an absolute configuration directory` | Set `CODEX_HOME` (or `CLAUDE_CONFIG_DIR`) to an absolute path |
+| `ZALKI_AGY_WAKE_FAILED` and a reason (an Antigravity CLI chat could not start its wake helper) | Ask the chat to run the command that `zalki doctor` shows under its Antigravity note, outside the terminal sandbox. Until then, messages arrive at the chat's next model call. To stop the offer, run `zalki config set antigravity.idle_wake false` |
 | `change plugin access in your own terminal: zalki plugins grant NAME` | Run the command yourself in a terminal |
 | `NAME is disabled; enable it before requesting a restart` | Run `zalki plugins enable NAME` first |
 

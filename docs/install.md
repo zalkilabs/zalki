@@ -31,12 +31,17 @@ it wrote in `installation.json` in the state folder.
 
 | Client | File | Change |
 | --- | --- | --- |
-| Claude Code | `~/.claude/settings.json` | hooks for `SessionStart`, `SessionEnd`, `PermissionRequest`, `PostToolUse`, `UserPromptSubmit`, `Stop` |
+| Claude Code | `~/.claude/settings.json` | hooks for `SessionStart`, `SessionEnd`, `PermissionRequest`, `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `StopFailure` |
 | Claude Code | `~/.claude.json` | `mcpServers.zalki` with `command`, `args`, `type` |
-| Codex | `~/.codex/hooks.json` | the same hooks, plus `Interrupt` |
+| Codex | `~/.codex/hooks.json` | hooks for `SessionStart`, `SessionEnd`, `PermissionRequest`, `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `Interrupt` |
 | Codex | `~/.codex/config.toml` | table `[mcp_servers.zalki]` with `command`, `args` |
 | Cursor | `~/.cursor/hooks.json` | hooks for `sessionStart`, `sessionEnd`, `beforeSubmitPrompt`, `postToolUse`, `stop` |
 | Cursor | `~/.cursor/mcp.json` | `mcpServers.zalki` with `command`, `args` |
+| Grok Build | `~/.grok/config.toml` | table `[mcp_servers.zalki]` with `command`, `args` |
+| Grok Build | `~/.grok/hooks/zalki.json` | hooks for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `StopCancelled`, `SessionEnd` |
+| Grok Build | `~/.grok/skills/zalki-connect/SKILL.md` | the `/zalki-connect` command |
+| Antigravity CLI | `~/.gemini/config/hooks.json` | hooks for `SessionStart`, `PreInvocation`, `Stop` |
+| Antigravity CLI | `~/.gemini/config/mcp_config.json` | `mcpServers.zalki` with `command`, `args` |
 
 Your other settings and hooks stay as they are.
 
@@ -55,6 +60,10 @@ zalki upgrade
 This runs `brew upgrade --cask zalkilabs/tap/zalki`, then the new build
 refreshes the settings above. It prints `Upgrade successful` when done.
 Restart your sessions afterwards so they use the new build.
+
+If the upgrade changes a client's settings, it prints that client's next step.
+For Codex, that is to trust the changed hooks again in `/hooks`. Follow the
+steps, then run `zalki doctor`.
 
 - `zalki upgrade --dry-run` prints a JSON preview and changes nothing.
 - If you ran `brew upgrade` yourself, run `zalki upgrade --config-only`.
@@ -96,6 +105,20 @@ removes the hooks and MCP entries it wrote, the `installation.json` record, and
 the Zalki login item if one is installed. Hooks you added stay. Message history
 stays. `--yes` skips the question (needed without a terminal); `--dry-run`
 prints a JSON preview and changes nothing.
+
+Restart your clients afterwards, so they stop loading Zalki. Then remove the
+program:
+
+```sh
+brew uninstall zalki
+```
+
+Run `zalki uninstall` first, because `brew uninstall` does not change your client
+settings. A few files stay on purpose: the backups (next to the files they copy,
+with `.zalki-backup-` in the name), the state folder with your message history
+and logs, the settings file `config.json` if you made one, and an empty
+`~/.zalki-install.lock`. To remove them, delete them yourself
+([where the folders are](#install)).
 
 If you added keys to the Zalki entry (for example `env`), or added or changed
 keys on a Zalki hook, uninstall removes the whole entry or hook with them,
