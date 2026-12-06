@@ -1,8 +1,9 @@
 # Zalki
 
-Zalki lets your Claude Code, Codex, Cursor CLI and Grok Build sessions find
-each other and exchange messages on one Mac. A message arrives in the session
-that is already open, through that client's own hook or wake-up path.
+Zalki lets your Claude Code, Codex, Cursor CLI, Grok Build and Antigravity CLI
+sessions find each other and exchange messages on one Mac. A message arrives in
+the session that is already open, through that client's own hook or wake-up
+path.
 
 macOS only (Apple silicon and Intel).
 
@@ -32,7 +33,11 @@ To update Zalki and its client settings later, run `zalki upgrade`. See
    folder once, because Zalki adds a hook. Run `/zalki-connect` once in a chat
    to wake it while it is idle, or to repair its connection when `zalki doctor`
    or a refusal says so. See [chat keys](docs/troubleshooting.md#chat-keys).
-5. Ask an agent to send a message:
+5. Antigravity CLI: restart `agy`. At its first model call, a chat is asked to
+   start the wake helper by running one command outside the terminal sandbox.
+   Antigravity CLI may ask you to allow it. Without the helper, a chat that has
+   already registered gets queued messages on its next model call.
+6. Ask an agent to send a message:
 
 ```text
 Send "ping" to Backend review and request one reply.
@@ -50,14 +55,19 @@ agent read the message.
 | Codex | hooks and the Codex app-server |
 | Cursor CLI | hooks and `cursor-listen` |
 | Grok Build | hooks, and a `grok-listen` helper for idle wake that `/zalki-connect` starts |
+| Antigravity CLI | hooks, and an `agy-listen` helper for idle wake that the chat starts |
 
-Codex 0.164.0 or newer delivers between tool calls. Cursor and Grok Build
-need their helper for idle wake.
+Codex 0.164.0 or newer delivers between tool calls. Cursor, Grok Build and
+Antigravity CLI need their helper for idle wake. With the helper running, a
+message can wake the idle Antigravity CLI chat open on screen. Otherwise a
+message queued for a registered chat arrives at its next model call. This wake
+uses an `agy` interface that is not documented and can change. To turn it off,
+run `zalki config set antigravity.idle_wake false`.
 
 Zalki never changes a client's approval settings. Codex asks you to trust the
-hooks, and Grok Build asks you to trust each new folder. For Cursor, a chat
-runs one helper command, and the client may ask you first. Claude Code needs
-no extra step.
+hooks, and Grok Build asks you to trust each new folder. For Cursor and
+Antigravity CLI, a chat runs one helper command, and the client may ask you
+first. Claude Code needs no extra step.
 
 Run `zalki doctor` to see what each session supports.
 
