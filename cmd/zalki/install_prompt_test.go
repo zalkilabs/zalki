@@ -256,7 +256,7 @@ func TestSkippedAndMissingClientsAreNamedBeforeTheQuestion(t *testing.T) {
 		withTerminal(t, installPlainLines)
 		out, _, _ := executeBare(t, home, input, "install", "--state", filepath.Join(home, "state"))
 		skipped := "Skipped Cursor: " + broken + ": "
-		notFound := "Not found: Antigravity, Codex."
+		notFound := "Not found: Antigravity, Codex, Grok Build."
 		before, _, found := strings.Cut(out, promptQuestion)
 		if !found || !strings.Contains(before, skipped) || !strings.Contains(before, notFound) {
 			t.Fatalf("input %q: the skipped and missing clients are not named before the question:\n%s", input, out)

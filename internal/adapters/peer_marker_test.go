@@ -82,6 +82,31 @@ func TestCursorDeliveryCarriesThePeerMarker(t *testing.T) {
 	requirePeerMarker(t, "cursor hook context", reply.AdditionalContext)
 }
 
+// Grok Build gets a message with the text of its next tool call.
+func TestGrokBuildDeliveryCarriesThePeerMarker(t *testing.T) {
+	grokHome(t, grokChat)
+	store := grokTestStore(t)
+	service := &bus.Service{Store: store}
+	grokEvent(t, store, grokChat, "SessionStart", map[string]any{"source": "new"})
+	peer, peerKey, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Send(t.Context(), bus.SendRequest{Actor: peer.ID, Capability: peerKey, To: "grok:" + grokChat, MessageID: model.NewUUID(), Body: "marker body"}); err != nil {
+		t.Fatal(err)
+	}
+	out := grokEvent(t, store, grokChat, "PostToolUse", map[string]any{"tool_name": "run_terminal_command"})
+	var reply struct {
+		Output struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(out), &reply); err != nil {
+		t.Fatalf("%v: %q", err, out)
+	}
+	requirePeerMarker(t, "grok hook context", reply.Output.AdditionalContext)
+}
+
 func TestAntigravityDeliveryCarriesThePeerMarker(t *testing.T) {
 	for _, test := range []struct{ event, prefix string }{
 		{"PreInvocation", injectPrefix},
@@ -105,7 +130,7 @@ func TestAntigravityDeliveryCarriesThePeerMarker(t *testing.T) {
 func TestEveryBuiltinAdapterHasAPeerMarkerTest(t *testing.T) {
 	kinds := adapters.Builtin().Kinds()
 	slices.Sort(kinds)
-	if want := []string{"antigravity", "claude", "codex", "cursor"}; !slices.Equal(kinds, want) {
+	if want := []string{"antigravity", "claude", "codex", "cursor", "grok"}; !slices.Equal(kinds, want) {
 		t.Fatalf("the adapters are %v, the peer marker tests cover %v: add a test for the new adapter", kinds, want)
 	}
 }

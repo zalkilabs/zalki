@@ -1,0 +1,70 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/new tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'grok'",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/new tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'grok'",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/new tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'grok'",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/new tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'grok'",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "StopCancelled": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/new tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'grok'",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/new tools/zalki' '--state' '<HOME>/state' 'hook' '--agent' 'grok'",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

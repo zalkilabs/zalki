@@ -21,6 +21,9 @@ const antigravityNoticeForTest = "Antigravity: restart agy to load the Zalki hoo
 
 const cursorNoticeForTest = "Cursor: in each new chat, allow the one cursor-listen task that Zalki asks for, so that an idle chat is woken when a message arrives.\n"
 
+// grokNoticeForTest is the notice of Grok Build at install: its folder trust card.
+const grokNoticeForTest = "Grok Build: the client asks you to trust each new folder once, because Zalki adds a hook.\n"
+
 const codexNoticeForTest = "Codex: restart Codex, open /hooks, trust the zalki hooks, then send a message in each thread\n"
 
 func writeCodexFixture(t *testing.T, path, content string) {

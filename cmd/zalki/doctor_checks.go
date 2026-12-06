@@ -320,8 +320,10 @@ const foreignHooksWindow = 30 * 24 * time.Hour
 
 // foreignHooksChecks says, for each client whose hooks another program ran, one plain line. It
 // is a note, not a problem: Zalki ignored the calls and nothing broke. A record whose last call
-// is older than the window is not shown. The line never names the other program.
-func foreignHooksChecks(records []bus.ForeignHooks, now time.Time) []doctorCheck {
+// is older than the window is not shown. The line never names the other program, with one
+// exception: Grok Build runs the Claude Code hooks it finds, so when Grok Build is offered the
+// Claude line says that this is expected.
+func foreignHooksChecks(records []bus.ForeignHooks, now time.Time, grokOffered bool) []doctorCheck {
 	var checks []doctorCheck
 	for _, record := range records {
 		last, err := time.Parse(time.RFC3339, record.Last)
@@ -331,6 +333,19 @@ func foreignHooksChecks(records []bus.ForeignHooks, now time.Time) []doctorCheck
 		times := "times"
 		if record.Count == 1 {
 			times = "time"
+		}
+		if grokOffered && record.Kind == "claude" {
+			calls := "calls"
+			if record.Count == 1 {
+				calls = "call"
+			}
+			checks = append(checks, doctorCheck{
+				Name:   fmt.Sprintf("Zalki ignored %d Claude Code hook %s from another program (last: %s). This is expected when Grok Build runs those hooks. Zalki uses separate hooks for Grok Build.", record.Count, calls, last.Local().Format("2006-01-02 15:04")),
+				Status: checkNote,
+				Fix:    "Nothing needs to be done, unless you expected that program to be Claude Code.",
+				Kind:   record.Kind,
+			})
+			continue
 		}
 		checks = append(checks, doctorCheck{
 			Name:   fmt.Sprintf("Another program ran the %s hooks at least %d %s (last: %s). Zalki ignored it.", plainText(record.Label), record.Count, times, last.Local().Format("2006-01-02 15:04")),

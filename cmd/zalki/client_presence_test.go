@@ -29,7 +29,7 @@ func presenceHome(t *testing.T, dirs ...string) string {
 	return home
 }
 
-const notFoundCodexCursor = "Not found: Antigravity, Codex, Cursor. Install one, then run zalki install.\n"
+const notFoundCodexCursor = "Not found: Antigravity, Codex, Cursor, Grok Build. Install one, then run zalki install.\n"
 
 func TestInstallConfiguresOnlyTheClientsThatAreThere(t *testing.T) {
 	home := presenceHome(t, ".claude")
@@ -57,7 +57,7 @@ func TestInstallConfiguresOnlyTheClientsThatAreThere(t *testing.T) {
 func TestInstallSaysPlainlyWhenNoClientIsThere(t *testing.T) {
 	home := presenceHome(t)
 	out, _, err := executeBare(t, home, "", "install", "--state", filepath.Join(home, "state"), "--yes")
-	const want = "No supported client found: Antigravity, Claude, Codex, Cursor. Install one, then run zalki install."
+	const want = "No supported client found: Antigravity, Claude, Codex, Cursor, Grok Build. Install one, then run zalki install."
 	if err == nil || err.Error() != want || out != "" {
 		t.Fatalf("error %v, output %q; want %q and no output", err, out, want)
 	}
@@ -209,7 +209,7 @@ func TestInstallWithAPlainFileInPlaceOfAClientFolderSucceeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, diagnostic, err := executeBare(t, home, "", "install", "--state", filepath.Join(home, "state"), "--yes")
-	if err != nil || diagnostic != "" || !strings.Contains(out, "Updated: "+filepath.Join(home, ".claude.json")) || !strings.Contains(out, "Not found: Antigravity, Codex, Cursor.") {
+	if err != nil || diagnostic != "" || !strings.Contains(out, "Updated: "+filepath.Join(home, ".claude.json")) || !strings.Contains(out, "Not found: Antigravity, Codex, Cursor, Grok Build.") {
 		t.Fatalf("error %v, output %q, diagnostic %q", err, out, diagnostic)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(home, ".cursor")); string(raw) != "not a folder" {
@@ -237,7 +237,7 @@ func TestUpgradeSaysOnceWhichClientWasSkipped(t *testing.T) {
 	if out != configOnlyDone+"\n" {
 		t.Fatalf("output %q", out)
 	}
-	want := "Not found: Antigravity, Codex. Install one, then run zalki install.\n" +
+	want := "Not found: Antigravity, Codex, Grok Build. Install one, then run zalki install.\n" +
 		"Configured: Claude. Skipped: Cursor (" + broken + ": settings must be a JSON object).\n" +
 		"Next: fix that file, then run zalki upgrade --config-only.\n"
 	if diagnostic != want {
@@ -309,7 +309,7 @@ func TestUpgradeTellsToTrustTheCodexHooksItChanged(t *testing.T) {
 // client: an upgrade that changes a client's files prints that notice.
 func onlyInstallNotices(text string) bool {
 	for _, line := range strings.Split(text, "\n") {
-		if line != "" && !strings.HasPrefix(line, "Antigravity: restart agy") && !strings.HasPrefix(line, "Codex: restart Codex") && !strings.HasPrefix(line, "Cursor: in each new chat") {
+		if line != "" && !strings.HasPrefix(line, "Antigravity: restart agy") && !strings.HasPrefix(line, "Codex: restart Codex") && !strings.HasPrefix(line, "Cursor: in each new chat") && !strings.HasPrefix(line, "Grok Build: the client asks") {
 			return false
 		}
 	}

@@ -96,11 +96,11 @@ func TestUninstallPrintsWordsWithTheBackupsAndKeepsTheUsersData(t *testing.T) {
 		installed[target] = raw
 	}
 	out, diagnostic, err := execute(t, home, "", "uninstall", "--state", state, "--dry-run")
-	if err != nil || diagnostic != "" || !strings.HasPrefix(out, "Preview only, nothing changed. It would remove Zalki from 8 files and keep a backup of each.\n  ") || !strings.HasSuffix(out, "Next: to apply, run the same command without --dry-run.\n") || strings.Contains(out, "backup:") {
+	if err != nil || diagnostic != "" || !strings.HasPrefix(out, "Preview only, nothing changed. It would remove Zalki from 11 files and keep a backup of each.\n  ") || !strings.HasSuffix(out, "Next: to apply, run the same command without --dry-run.\n") || strings.Contains(out, "backup:") {
 		t.Fatalf("preview: %v %q %q", err, out, diagnostic)
 	}
 	out, diagnostic, err = execute(t, home, "", "uninstall", "--state", state, "--yes")
-	if err != nil || diagnostic != "" || !strings.HasPrefix(out, "Done: removed Zalki from 8 files. Message history was kept.\n") || !strings.HasSuffix(out, "\nNext: restart your clients so they stop loading Zalki.\n") {
+	if err != nil || diagnostic != "" || !strings.HasPrefix(out, "Done: removed Zalki from 11 files. Message history was kept.\n") || !strings.HasSuffix(out, "\nNext: restart your clients so they stop loading Zalki.\n") {
 		t.Fatalf("uninstall: %v %q %q", err, out, diagnostic)
 	}
 	checkBackupsNamed(t, home, out, installed)
@@ -112,6 +112,13 @@ func TestUninstallPrintsWordsWithTheBackupsAndKeepsTheUsersData(t *testing.T) {
 func checkBackupsNamed(t *testing.T, home, out string, before map[string][]byte) {
 	t.Helper()
 	for _, target := range configTargets(home) {
+		if strings.Contains(target, "/.grok/hooks/") || strings.Contains(target, "/.grok/skills/") {
+			// A file that only Zalki wrote is removed without a backup.
+			if line := "~/" + strings.TrimPrefix(target, home+"/"); !strings.Contains(out, line+"\n") || strings.Contains(out, line+" (backup") {
+				t.Errorf("%s: the output must name the removed file and no backup:\n%s", target, out)
+			}
+			continue
+		}
 		// The install made a backup of each file the user had; the uninstall made another.
 		found := ""
 		backups, _ := filepath.Glob(target + ".zalki-backup-*")
@@ -170,6 +177,9 @@ func TestUninstallFromAFreshInstallLeavesNoEmptyContainers(t *testing.T) {
 	}
 	for _, target := range configTargets(home) {
 		raw, err := os.ReadFile(target)
+		if os.IsNotExist(err) && strings.Contains(target, "/.grok/") {
+			continue // the files that Zalki alone owns are removed whole
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -192,7 +202,7 @@ func TestUninstallJSONIsTheReportAsBefore(t *testing.T) {
 	}
 	out, _, err := execute(t, home, "", "uninstall", "--state", state, "--yes", "--json")
 	var report map[string]any
-	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report["action"] != "uninstall" || report["dry_run"] != false || len(report["paths"].([]any)) != 8 || strings.Contains(out, "backup") {
+	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report["action"] != "uninstall" || report["dry_run"] != false || len(report["paths"].([]any)) != 11 || strings.Contains(out, "backup") {
 		t.Fatalf("uninstall --json: %v %q", err, out)
 	}
 	for key := range report {
@@ -246,7 +256,7 @@ func TestUninstallWithTheRealBinary(t *testing.T) {
 	}
 	run("install", "--yes")
 	out := run("uninstall", "--yes")
-	if !strings.HasPrefix(out, "Done: removed Zalki from 8 files. Message history was kept.\n") || strings.Count(out, "(backup: ~/") != 8 || !strings.HasSuffix(out, "Next: restart your clients so they stop loading Zalki.\n") {
+	if !strings.HasPrefix(out, "Done: removed Zalki from 11 files. Message history was kept.\n") || strings.Count(out, "(backup: ~/") != 9 || !strings.HasSuffix(out, "Next: restart your clients so they stop loading Zalki.\n") {
 		t.Fatalf("uninstall output:\n%s", out)
 	}
 	checkUsersFilesBack(t, home)

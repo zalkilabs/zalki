@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -134,7 +135,7 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 	adapterOpts.registry = store.Registry()
 	clientChecks = append(clientChecks, adapterSections(&adapterOpts, report, out, recorded, recordReason)...)
 	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, stateDir: opts.snapshot.Paths.StateDir.Value, background: background, clientChecks: clientChecks})
-	checks = append(checks, foreignHooksChecks(report.ForeignHooks, time.Now())...)
+	checks = append(checks, foreignHooksChecks(report.ForeignHooks, time.Now(), slices.Contains(store.Registry().Kinds(), "grok"))...)
 	if opts.snapshot != nil {
 		checks = append(checks, wakeLimitCheck(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value))
 	}

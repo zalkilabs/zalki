@@ -1,4 +1,4 @@
-Done: removed Zalki from 8 files. Message history was kept.
+Done: removed Zalki from 11 files. Message history was kept.
   Antigravity: ~/.gemini/config/hooks.json (backup: ~/.gemini/config/hooks.json.zalki-backup-STAMP)
   Antigravity: ~/.gemini/config/mcp_config.json (backup: ~/.gemini/config/mcp_config.json.zalki-backup-STAMP)
   Claude: ~/.claude.json (backup: ~/.claude.json.zalki-backup-STAMP)
@@ -7,4 +7,7 @@ Done: removed Zalki from 8 files. Message history was kept.
   Codex: ~/.codex/hooks.json (backup: ~/.codex/hooks.json.zalki-backup-STAMP)
   Cursor: ~/.cursor/hooks.json (backup: ~/.cursor/hooks.json.zalki-backup-STAMP)
   Cursor: ~/.cursor/mcp.json (backup: ~/.cursor/mcp.json.zalki-backup-STAMP)
+  Grok Build: ~/.grok/config.toml (backup: ~/.grok/config.toml.zalki-backup-STAMP)
+  Grok Build: ~/.grok/hooks/zalki.json
+  Grok Build: ~/.grok/skills/zalki-connect/SKILL.md
 Next: restart your clients so they stop loading Zalki.

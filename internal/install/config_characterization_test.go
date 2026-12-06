@@ -30,14 +30,14 @@ func allClientsDeclare(binary, state string) ([]install.ConfigFile, error) {
 	}
 	out := make([]install.ConfigFile, 0, len(files))
 	for _, file := range files {
-		out = append(out, install.ConfigFile{Path: file.Path, Draft: file.Draft, JSON: file.JSON, TOML: file.TOML, ConfigRootEnv: file.ConfigRootEnv, OwnedEntry: file.OwnedEntry})
+		out = append(out, install.ConfigFile{Path: file.Path, Draft: file.Draft, JSON: file.JSON, TOML: file.TOML, Text: file.Text, OwnedFolder: file.OwnedFolder, ConfigRootEnv: file.ConfigRootEnv, OwnedEntry: file.OwnedEntry})
 	}
 	return out, nil
 }
 
 // configDeclare declares Claude, Codex and Cursor, the clients that were there first.
 // The tests that use it describe the installer with those six files; the files of
-// Antigravity have goldens and tests of their own.
+// Antigravity and of Grok Build have goldens and tests of their own.
 func configDeclare(binary, state string) ([]install.ConfigFile, error) {
 	files, err := allClientsDeclare(binary, state)
 	if err != nil {
@@ -45,7 +45,7 @@ func configDeclare(binary, state string) ([]install.ConfigFile, error) {
 	}
 	kept := files[:0]
 	for _, file := range files {
-		if !strings.HasPrefix(file.Path, ".gemini/") {
+		if !strings.HasPrefix(file.Path, ".gemini/") && !strings.HasPrefix(file.Path, ".grok/") {
 			kept = append(kept, file)
 		}
 	}

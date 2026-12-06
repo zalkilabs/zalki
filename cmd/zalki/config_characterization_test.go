@@ -26,7 +26,7 @@ func cliEnv(t *testing.T) (home, state string) {
 	return home, filepath.Join(home, "state")
 }
 
-// configTargets are the six files the built-in clients configure, in the order
+// configTargets are the files the built-in clients configure, in the order
 // the commands report them.
 func configTargets(home string) []string {
 	return []string{
@@ -38,6 +38,9 @@ func configTargets(home string) []string {
 		filepath.Join(home, ".cursor", "mcp.json"),
 		filepath.Join(home, ".gemini", "config", "hooks.json"),
 		filepath.Join(home, ".gemini", "config", "mcp_config.json"),
+		filepath.Join(home, ".grok", "config.toml"),
+		filepath.Join(home, ".grok", "hooks", "zalki.json"),
+		filepath.Join(home, ".grok", "skills", "zalki-connect", "SKILL.md"),
 	}
 }
 
@@ -47,8 +50,8 @@ const installNextNote = "Next: restart your clients (or start new sessions), do 
 // installNextNoStepsNote is the same line when no client has a step to do.
 const installNextNoStepsNote = "Next: restart your clients, then run zalki doctor.\n"
 
-// installAppliedNote adds the notices of the four clients to it (each has a step).
-const installAppliedNote = installNextNote + antigravityNoticeForTest + codexNoticeForTest + cursorNoticeForTest
+// installAppliedNote adds the notices of the clients to it (each has a step).
+const installAppliedNote = installNextNote + antigravityNoticeForTest + codexNoticeForTest + cursorNoticeForTest + grokNoticeForTest
 
 // installNothingNote is the last line of an install that changed no file.
 const installNothingNote = "Nothing to change. Run zalki doctor to check the setup.\n"
@@ -112,7 +115,7 @@ func TestInstallCommandDraftsFirstThenApplies(t *testing.T) {
 		names = append(names, entry.Name())
 	}
 	sort.Strings(names)
-	if wantNames := []string{"antigravity-hooks.json", "antigravity-mcp.json", "claude-hooks.json", "claude-mcp.json", "codex-hooks.json", "codex-mcp.toml", "cursor-hooks.json", "cursor-mcp.json", "targets.json"}; !reflect.DeepEqual(names, wantNames) {
+	if wantNames := []string{"antigravity-hooks.json", "antigravity-mcp.json", "claude-hooks.json", "claude-mcp.json", "codex-hooks.json", "codex-mcp.toml", "cursor-hooks.json", "cursor-mcp.json", "grok-connect-skill.md", "grok-hooks.json", "grok-mcp.toml", "targets.json"}; !reflect.DeepEqual(names, wantNames) {
 		t.Fatalf("drafts = %v, want %v", names, wantNames)
 	}
 	for _, target := range configTargets(home) {
@@ -137,8 +140,8 @@ func TestInstallCommandDraftsFirstThenApplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	record := readRecord(t, state)
-	if record.Schema != 3 || record.Home != home || record.State != state || record.Binary != binary || len(record.Targets) != 8 {
-		t.Fatalf("record = %+v, want schema 3 home %s state %s binary %s and eight targets", record, home, state, binary)
+	if record.Schema != 3 || record.Home != home || record.State != state || record.Binary != binary || len(record.Targets) != 11 {
+		t.Fatalf("record = %+v, want schema 3 home %s state %s binary %s and eleven targets", record, home, state, binary)
 	}
 
 	// The same command again has nothing to update, and changes no file.
