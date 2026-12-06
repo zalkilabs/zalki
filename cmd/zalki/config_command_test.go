@@ -68,7 +68,17 @@ const defaultConfigShow = `{
         "source": "default",
         "origin": "default codex.allow_queue_fallback"
       },
-      "queue_fallback_exposure": "Enabling queue fallback passes the full message envelope in process arguments, visible to other local users through ps and other local process inspection (normally up to 30 seconds)."
+      "queue_fallback_exposure": "Enabling queue fallback passes the full message envelope in process arguments, visible to other local users through ps and other local process inspection (normally up to 30 seconds).",
+      "daemon_restart_wait": {
+        "value": "7m0s",
+        "source": "default",
+        "origin": "default codex.daemon_restart_wait"
+      },
+      "daemon_check_wait": {
+        "value": "15s",
+        "source": "default",
+        "origin": "default codex.daemon_check_wait"
+      }
     },
     "messages": {
       "max_body_bytes": {

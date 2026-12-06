@@ -49,6 +49,10 @@ type Event struct {
 // ErrUnsupported means this platform cannot provide process exit notifications.
 var ErrUnsupported = errors.New("process exit notifications are not supported on this platform")
 
+// Gone says whether an error of Read proves that the process no longer exists.
+// Any other error leaves that unknown.
+func Gone(err error) bool { return processGone(err) }
+
 // processGone is Read's evidence that the process no longer exists.
 func processGone(err error) bool {
 	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH)

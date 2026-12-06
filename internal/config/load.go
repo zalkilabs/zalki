@@ -73,6 +73,8 @@ func fileValues(file fileSettings) map[string]string {
 	}
 	for key, value := range map[string]*string{
 		"logging.level": file.Logging.Level, "logging.file": file.Logging.File,
+		"codex.daemon_check_wait":         file.Codex.DaemonCheckWait,
+		"codex.daemon_restart_wait":       file.Codex.DaemonRestartWait,
 		"prune.retired_older_than":        file.Prune.RetiredOlderThan,
 		"list.hide_idle_after":            file.List.HideIdleAfter,
 		"sessions.busy_stale_after":       file.Sessions.BusyStaleAfter,
@@ -132,6 +134,14 @@ func resolveSettings(input Inputs, paths Paths, content fileContent, file map[st
 		return result, settingError(content, "prune.retired_older_than", retention, "invalid retired-session retention", "Use a nonnegative Go duration no greater than 2562047h47m16.854775807s")
 	}
 	result.RetiredOlderThan = Value[time.Duration]{Value: duration, Source: retention.Source, Origin: retention.Origin}
+	result.CodexDaemonRestartWait, err = daemonWait(content, file, "codex.daemon_restart_wait", "7m")
+	if err != nil {
+		return result, err
+	}
+	result.CodexDaemonCheckWait, err = daemonWait(content, file, "codex.daemon_check_wait", "15s")
+	if err != nil {
+		return result, err
+	}
 	result.BusyStaleAfter, err = sessionLimit(content, file, "sessions.busy_stale_after", "30m")
 	if err != nil {
 		return result, err
@@ -150,6 +160,19 @@ func resolveSettings(input Inputs, paths Paths, content fileContent, file map[st
 	}
 	result.WakesPerReceiver, err = wakeLimit(content, file, "wakes.per_receiver_per_hour", defaultWakesPerReceiver)
 	return result, err
+}
+
+// maxDaemonWait is the longest time zalki upgrade may be asked to wait.
+const maxDaemonWait = 10 * time.Minute
+
+// daemonWait reads one of the times zalki upgrade waits for a Codex daemon restart.
+func daemonWait(content fileContent, file map[string]string, key, fallback string) (Value[time.Duration], error) {
+	raw := fileValue(content, file, key, fallback)
+	duration, err := time.ParseDuration(raw.Value)
+	if err != nil || duration <= 0 || duration > maxDaemonWait {
+		return Value[time.Duration]{}, settingError(content, key, raw, "invalid time", "Use a Go duration above 0 and at most 10m, such as 60s")
+	}
+	return Value[time.Duration]{Value: duration, Source: raw.Source, Origin: raw.Origin}, nil
 }
 
 // sessionLimit reads one of the "no activity" times. Zero turns it off.

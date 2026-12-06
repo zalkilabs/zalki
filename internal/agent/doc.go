@@ -25,6 +25,7 @@
 //	DiagnosticsAdapter   doctor section about the client         no section for this adapter
 //	CallSourceAdapter    which chat makes a tool call          the capability argument decides
 //	CallClaimerAdapter   a call of this client at another hook   no call is claimed
+//	BackgroundServerAdapter upgrade and doctor                   the client has no background server
 //
 // Package agenttest runs a shared conformance check against any adapter.
 package agent
