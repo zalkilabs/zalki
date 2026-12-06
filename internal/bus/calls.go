@@ -48,6 +48,9 @@ type callRecord struct {
 	Actor      string `json:"actor"`
 	Generation string `json:"generation"`
 	ExpiresAt  string `json:"expires_at"`
+	// Subagent marks a call made inside a subagent of the chat. The record
+	// lives for one call, so this field needs no migration.
+	Subagent bool `json:"subagent,omitempty"`
 }
 
 func callPath(dir, callID string) string {
@@ -90,7 +93,11 @@ func longestTTL(registry *agent.Registry) time.Duration {
 // RecordCall is for the client's hook. It stores that the call callID is made
 // by the live session actor, for one read and for the time to live of its client
 // (two minutes unless the client's call source says otherwise).
-func (s Store) RecordCall(actor, callID string) error {
+func (s Store) RecordCall(actor, callID string) error { return recordCall(s, actor, callID, false) }
+
+// recordCall is RecordCall with the mark of a call made inside a subagent of the
+// chat: the server refuses such a call, because a subagent does not act as its parent.
+func recordCall(s Store, actor, callID string, subagent bool) error {
 	if !validCallID(callID) {
 		return model.NewError(model.CodeInvalidInput, "call id is empty, too long or has a control character")
 	}
@@ -106,7 +113,7 @@ func (s Store) RecordCall(actor, callID string) error {
 		return err
 	}
 	trimCalls(dir, time.Now(), longestTTL(s.registry))
-	record := callRecord{Actor: actor, Generation: current.Generation, ExpiresAt: time.Now().Add(ttlOfKind(s.registry, current.Kind)).UTC().Format(time.RFC3339Nano)}
+	record := callRecord{Actor: actor, Generation: current.Generation, ExpiresAt: time.Now().Add(ttlOfKind(s.registry, current.Kind)).UTC().Format(time.RFC3339Nano), Subagent: subagent}
 	encoded, err := json.Marshal(record)
 	if err != nil {
 		return err
@@ -297,6 +304,9 @@ func (s Store) AttestCall(meta map[string]any) (grant CallGrant, attested bool, 
 	if err != nil {
 		return CallGrant{}, true, err
 	}
+	if record.Subagent {
+		return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "%s", subagentText)
+	}
 	if !strings.HasPrefix(record.Actor, source.Kind+":") {
 		return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "the hook record for this call belongs to another client")
 	}
@@ -316,6 +326,9 @@ func (s Store) AttestCall(meta map[string]any) (grant CallGrant, attested bool, 
 	proof, release := s.grants.add(record)
 	return CallGrant{Actor: record.Actor, Proof: proof, Release: release}, true, nil
 }
+
+// subagentText is the refusal of a Zalki call made inside a subagent.
+const subagentText = "Zalki tools work only in the main chat; hand the result to the main chat to send it."
 
 const noChatText = "Zalki does not know this chat: the client's hook has not registered it"
 

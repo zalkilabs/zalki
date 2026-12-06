@@ -114,4 +114,53 @@ func claudeCallProof(t *testing.T, store bus.Store, session model.Session) strin
 	}
 	t.Cleanup(grant.Release)
 	return grant.Proof
+
+}
+
+// A subagent does not act as its parent: the hook of a client marks the call of
+// a subagent, and the server refuses it with a plain line. Both clients name the
+// field agent_id.
+func TestAToolCallInsideASubagentIsRefusedForBothClients(t *testing.T) {
+	for _, test := range []struct {
+		kind string
+		meta func(callID, native string) map[string]any
+	}{
+		{"claude", func(callID, _ string) map[string]any { return map[string]any{"claudecode/toolUseId": callID} }},
+		{"codex", func(callID, native string) map[string]any {
+			return map[string]any{"callId": callID, "threadId": native}
+		}},
+	} {
+		store := adapterTestStore(t)
+		session, _ := registerAdapterSession(t, store, test.kind)
+		service := bus.Service{Store: store}
+		native := strings.TrimPrefix(session.ID, test.kind+":")
+		payload := func(callID, agentID string) string {
+			// The key names are written out: a hook input comes from the client, so the
+			// struct tags of HookInput are part of what is tested.
+			fields := map[string]any{"session_id": native, "hook_event_name": "PreToolUse", "tool_use_id": callID, "tool_name": "mcp__zalki__list_agents"}
+			if agentID != "" {
+				fields["agent_id"] = agentID
+			}
+			input, _ := json.Marshal(fields)
+			var out bytes.Buffer
+			if err := service.Hook(t.Context(), test.kind, hookReader(test.kind, input), &out); err != nil || out.Len() != 0 {
+				t.Fatalf("%s: hook error %v output %q", test.kind, err, out.String())
+			}
+			return callID
+		}
+		child := payload("call_child", "agent-123")
+		_, attested, err := store.AttestCall(test.meta(child, "00000000-0000-4000-8000-0000000000aa"))
+		if !attested || err == nil || !strings.Contains(err.Error(), "Zalki tools work only in the main chat; hand the result to the main chat to send it.") || strings.Contains(err.Error(), "agent-123") || strings.Contains(err.Error(), child) {
+			t.Fatalf("%s: a subagent call: attested %v err %v", test.kind, attested, err)
+		}
+		if _, _, err := store.AttestCall(test.meta(child, native)); err == nil {
+			t.Fatalf("%s: the record of a refused subagent call was read again", test.kind)
+		}
+		main := payload("call_main", "")
+		grant, _, err := store.AttestCall(test.meta(main, native))
+		if err != nil || grant.Actor != session.ID {
+			t.Fatalf("%s: the main chat after a subagent call: %+v %v", test.kind, grant, err)
+		}
+		grant.Release()
+	}
 }
