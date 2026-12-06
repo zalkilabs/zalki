@@ -24,6 +24,11 @@ type Lifecycle struct {
 	// Activity hook that may register never fails the client: errors are logged.
 	// Only core sets the flag on an event; JSON input cannot.
 	ActivityMayRegister bool
+	// StartsOnPrompt says that a prompt hook of a chat that core has not registered, or has retired,
+	// is also the start of that chat, when the adapter accepts the call as a start (ForeignClient). A
+	// client can run its start hook before its own list of open chats names the chat, or keep a stale
+	// row for a chat that is resumed; the first prompt then registers the chat as its start would.
+	StartsOnPrompt bool
 	// TracksActiveChat says that one client process can hold several chats and
 	// only one is on screen. Core then records, per owner process, the chat of the
 	// last start or Activity hook, so that a message wakes only the chat on screen.

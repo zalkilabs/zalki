@@ -347,6 +347,15 @@ func foreignHooksChecks(records []bus.ForeignHooks, now time.Time, grokOffered b
 			})
 			continue
 		}
+		if record.Kind == "grok" && onlyNotListed(record.Checks) {
+			checks = append(checks, doctorCheck{
+				Name:   fmt.Sprintf("Grok Build ran its start hook %d %s for a chat that the client did not list as open yet (last: %s). Zalki did not register that start.", record.Count, times, last.Local().Format("2006-01-02 15:04")),
+				Status: checkNote,
+				Fix:    "Nothing needs to be done: a chat the client lists is registered at its first prompt. If a chat is still missing in zalki list, type a prompt in it.",
+				Kind:   record.Kind,
+			})
+			continue
+		}
 		checks = append(checks, doctorCheck{
 			Name:   fmt.Sprintf("Another program ran the %s hooks at least %d %s (last: %s). Zalki ignored it.", plainText(record.Label), record.Count, times, last.Local().Format("2006-01-02 15:04")),
 			Status: checkNote,
@@ -355,6 +364,12 @@ func foreignHooksChecks(records []bus.ForeignHooks, now time.Time, grokOffered b
 		})
 	}
 	return checks
+}
+
+// onlyNotListed says that every refused call of a record was a start that the client did not list as
+// open (the word of the Grok Build adapter), so the record does not show another program.
+func onlyNotListed(checks map[string]int) bool {
+	return len(checks) == 1 && checks["not_listed"] > 0
 }
 
 // linkedStatePath says whether the state folder is reached through a symbolic link, and its real

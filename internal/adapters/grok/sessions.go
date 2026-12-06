@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/procwatch"
@@ -37,6 +38,34 @@ func openChat(dir, id string) bool {
 	}
 	for _, row := range rows {
 		if strings.EqualFold(row.SessionID, id) && runningHere(row.PID) {
+			return true
+		}
+	}
+	return false
+}
+
+// rowWait and rowPoll bound how long a start waits for the client to list the chat: the client can run
+// its start hook a moment before it writes the row (a new chat), or before it replaces the dead process
+// of the row (a resumed chat). When the row does not come in time the start is refused as before, and
+// the first prompt of the chat can still register it (see agent.Lifecycle.StartsOnPrompt).
+var (
+	rowWait = 2 * time.Second
+	rowPoll = 50 * time.Millisecond
+	// sleepForRow is the pause between two looks; tests replace it.
+	sleepForRow = time.Sleep
+)
+
+// openChatSoon is openChat, looked at again every rowPoll for at most rowWait when wait is set.
+func openChatSoon(dir, id string, wait bool) bool {
+	if openChat(dir, id) {
+		return true
+	}
+	if !wait || dir == "" || id == "" {
+		return false
+	}
+	for waited := time.Duration(0); waited < rowWait; waited += rowPoll {
+		sleepForRow(rowPoll)
+		if openChat(dir, id) {
 			return true
 		}
 	}

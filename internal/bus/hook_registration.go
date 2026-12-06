@@ -2,6 +2,7 @@ package bus
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"time"
@@ -70,4 +71,36 @@ func initializeHookRegistration(s Store, kind string, event agent.HookInput, v *
 	}
 	s.updateOwner(v, kind, true)
 	v.HookBuild = currentExecutable.loadedBuild
+}
+
+// startOnPrompt registers the chat of a prompt hook as a start (only for an adapter that asks for it) when core has no record of it, or only a
+// retired one, and the adapter accepts the call as the start of an open chat (see
+// agent.Lifecycle.StartsOnPrompt). The start's own reply is not written: the client reads a prompt hook's
+// reply as a prompt reply. A call the adapter refuses changes nothing, and a failure is logged and does
+// not fail the prompt: the prompt then goes on as the prompt of a chat core does not know.
+func (s *Service) startOnPrompt(kind string, adapter agent.Adapter, hooks agent.HookAdapter, event agent.HookInput, id string, life agent.Lifecycle, trace *hookTrace) {
+	if event.Event != "UserPromptSubmit" || !life.StartsOnPrompt || !needsStart(s.Store, id) {
+		return
+	}
+	start := event
+	start.Event, start.StartOnPrompt = "SessionStart", true
+	refusal := foreignClient(s.Store.registry, kind, adapter, start, true, trace)
+	trace.foreign = nil
+	if refusal != nil {
+		return
+	}
+	err := s.startSession(kind, hooks, start, id, io.Discard, trace)
+	if err != nil {
+		s.Store.logEvent(slog.LevelWarn, "hook.start_on_prompt_failed", eventData{Agent: kind, Actor: id, HookEvent: event.Event, Err: err})
+	}
+}
+
+// needsStart says whether core has no record of the chat or only a retired one. A record that cannot be
+// read is not a reason to start the chat again.
+func needsStart(s Store, id string) bool {
+	v, err := s.session(id)
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	return err == nil && v.Retired
 }
