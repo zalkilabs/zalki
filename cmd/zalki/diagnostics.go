@@ -134,7 +134,8 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 	adapterOpts := *opts
 	adapterOpts.registry = store.Registry()
 	clientChecks = append(clientChecks, adapterSections(&adapterOpts, report, out, recorded, recordReason)...)
-	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, stateDir: opts.snapshot.Paths.StateDir.Value, background: background, clientChecks: clientChecks})
+	hosted := oldHostedServers(recordedServers(store.Registry()), report.Runtimes)
+	checks := coreChecks(doctorFacts{report: report, recordReason: recordReason, stateDir: opts.snapshot.Paths.StateDir.Value, background: background, clientChecks: clientChecks, hosted: hosted})
 	checks = append(checks, foreignHooksChecks(report.ForeignHooks, time.Now(), slices.Contains(store.Registry().Kinds(), "grok"))...)
 	if opts.snapshot != nil {
 		checks = append(checks, wakeLimitCheck(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value))

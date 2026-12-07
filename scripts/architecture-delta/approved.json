@@ -10028,5 +10028,121 @@
       }
     },
     "reason": "Grok Build starts can come before the client lists the chat, and a resumed chat keeps a row with its old process. The agent package type Lifecycle gets the field StartsOnPrompt (an adapter asks that the first prompt of a chat that core has not registered, or has retired, is also judged as the start of that chat), and HookInput gets the field StartOnPrompt (core sets it when it asks the adapter that question, so the adapter does not wait for the client's list at a prompt). The bus type Service gets one method, startOnPrompt, which registers the chat with the adapter's own start checks. No export is added."
+  },
+  {
+    "base_commit": "986feeb35fb9f3079685e44ebdf39460d8f6538d",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.BackgroundServer",
+          "internal/agent.BackgroundServer",
+          "internal/agent.BackgroundServerAdapter",
+          "internal/procwatch.Gone"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.BackgroundServer": "func(Adapter) func() (agent.BackgroundServer, bool)",
+          "function:internal/procwatch.Gone": "func(err error) bool",
+          "type:internal/agent.BackgroundServer": "BackgroundServer struct {\n\tPID\tint\n\tProgram\tstring\n\tRestart\t[]string\n\tResume\tstring\n}",
+          "type:internal/agent.BackgroundServerAdapter": "BackgroundServerAdapter interface {\n\tBackgroundServer() (BackgroundServer, bool)\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "before": {
+              "Methods": 21,
+              "Files": 5
+            },
+            "after": {
+              "Methods": 22,
+              "Files": 6
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/codex -> internal/procwatch"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "After an upgrade, Zalki servers can keep running under a client's background server. A new optional adapter capability (BackgroundServerAdapter with its value type BackgroundServer) lets the Codex adapter name that server and its restart command; the command package asks the user and checks the result. procwatch.Gone is the existing absence check, exported so that the two callers need no raw OS calls. The Codex adapter therefore imports procwatch. Settings gets the two wait limits codex.daemon_restart_wait and codex.daemon_check_wait. No bus, delivery or MCP server code changes."
+  },
+  {
+    "base_commit": "986feeb35fb9f3079685e44ebdf39460d8f6538d",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.BackgroundServer",
+          "internal/agent.BackgroundServer",
+          "internal/agent.BackgroundServerAdapter",
+          "internal/procwatch.Gone"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.BackgroundServer": "func(Adapter) func() (agent.BackgroundServer, bool)",
+          "function:internal/procwatch.Gone": "func(err error) bool",
+          "type:internal/agent.BackgroundServer": "BackgroundServer struct {\n\tPID\tint\n\tProgram\tstring\n\tRestart\t[]string\n\tResume\tstring\n}",
+          "type:internal/agent.BackgroundServerAdapter": "BackgroundServerAdapter interface {\n\tBackgroundServer() (BackgroundServer, bool)\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "before": {
+              "Methods": 21,
+              "Files": 5
+            },
+            "after": {
+              "Methods": 22,
+              "Files": 6
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/codex -> internal/procwatch"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "After an upgrade, Zalki servers can keep running under a client's background server. A new optional adapter capability (BackgroundServerAdapter with its value type BackgroundServer) lets the Codex adapter name that server and its restart command; the command package asks the user and checks the result. procwatch.Gone is the existing absence check, exported so that the two callers need no raw OS calls. The Codex adapter therefore imports procwatch. Settings gets the two wait limits codex.daemon_restart_wait and codex.daemon_check_wait. No bus, delivery or MCP server code changes."
   }
 ]

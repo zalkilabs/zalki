@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCodexQueueFallbackValues(t *testing.T) {
@@ -92,5 +93,30 @@ func TestCodexQueueFallbackSnapshot(t *testing.T) {
 	second, err := Load(input)
 	if err != nil || !first.Settings.CodexAllowQueueFallback.Value || second.Settings.CodexAllowQueueFallback.Value {
 		t.Fatal("queue policy did not stay in its invocation snapshot", err)
+	}
+}
+
+func TestCodexDaemonWaits(t *testing.T) {
+	input := fixtureInput(t, nil)
+	snapshot, err := Load(input)
+	if err != nil || snapshot.Settings.CodexDaemonRestartWait.Value != 7*time.Minute || snapshot.Settings.CodexDaemonCheckWait.Value != 15*time.Second {
+		t.Fatalf("defaults: %+v, %v", snapshot.Settings, err)
+	}
+	fixtureFile(t, input, `{"codex":{"daemon_restart_wait":"2m","daemon_check_wait":"300ms"}}`)
+	snapshot, err = Load(input)
+	if err != nil || snapshot.Settings.CodexDaemonRestartWait.Value != 2*time.Minute || snapshot.Settings.CodexDaemonCheckWait.Value != 300*time.Millisecond {
+		t.Fatalf("from the file: %+v, %v", snapshot.Settings, err)
+	}
+}
+
+func TestCodexDaemonWaitsAreAboveZeroAndBounded(t *testing.T) {
+	for _, key := range []string{"daemon_restart_wait", "daemon_check_wait"} {
+		for _, raw := range []string{`"0"`, `"-1s"`, `"11m"`, `"soon"`} {
+			input := fixtureInput(t, nil)
+			fixtureFile(t, input, `{"codex":{"`+key+`":`+raw+`}}`)
+			if _, err := Load(input); err == nil || !strings.Contains(err.Error(), "codex."+key) || !strings.Contains(err.Error(), "at most 10m") {
+				t.Errorf("%s %s: %v", key, raw, err)
+			}
+		}
 	}
 }

@@ -35,9 +35,13 @@ type Paths struct {
 type Settings struct {
 	AntigravityIdleWake     Value[bool]
 	CodexAllowQueueFallback Value[bool]
-	MaxBodyBytes            Value[int]
-	LogLevel                Value[string]
-	LogFile                 Value[string]
+	// CodexDaemonRestartWait and CodexDaemonCheckWait bound the restart command
+	// that zalki upgrade may run for Codex, and the check of its result.
+	CodexDaemonRestartWait Value[time.Duration]
+	CodexDaemonCheckWait   Value[time.Duration]
+	MaxBodyBytes           Value[int]
+	LogLevel               Value[string]
+	LogFile                Value[string]
 	// LogFileFromState preserves lazy initialization of the default state sink,
 	// including an explicitly empty log-file override.
 	LogFileFromState bool

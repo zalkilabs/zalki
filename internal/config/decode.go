@@ -14,7 +14,9 @@ type fileSettings struct {
 		IdleWake *bool `json:"idle_wake"`
 	} `json:"antigravity"`
 	Codex struct {
-		AllowQueueFallback *bool `json:"allow_queue_fallback"`
+		AllowQueueFallback *bool   `json:"allow_queue_fallback"`
+		DaemonCheckWait    *string `json:"daemon_check_wait"`
+		DaemonRestartWait  *string `json:"daemon_restart_wait"`
 	} `json:"codex"`
 	Messages struct {
 		MaxBodyBytes *int `json:"max_body_bytes"`
@@ -42,7 +44,7 @@ type fileSettings struct {
 var objectKeys = map[string][]string{
 	"":            {"antigravity", "codex", "list", "logging", "messages", "prune", "sessions", "wakes"},
 	"antigravity": {"idle_wake"},
-	"codex":       {"allow_queue_fallback"},
+	"codex":       {"allow_queue_fallback", "daemon_check_wait", "daemon_restart_wait"},
 	"list":        {"hide_idle_after"},
 	"logging":     {"file", "level"},
 	"messages":    {"max_body_bytes"},

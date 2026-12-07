@@ -52,6 +52,8 @@ type doctorFacts struct {
 	// clientChecks are the lines about the clients' settings and their adapters;
 	// they are listed right after the installation record, next to the client lines.
 	clientChecks []doctorCheck
+	// hosted are the old Zalki servers that a client's background server holds.
+	hosted []hostedServers
 }
 
 // coreChecks lists the findings that do not belong to one client's adapter.
@@ -73,7 +75,8 @@ func coreChecks(f doctorFacts) []doctorCheck {
 	}
 	checks = append(checks, f.clientChecks...)
 	checks = append(checks, sessionChecks(f.report)...)
-	checks = append(checks, runtimeChecks(f.report)...)
+	checks = append(checks, hostedChecks(f.hosted)...)
+	checks = append(checks, runtimeChecks(f.report, f.hosted)...)
 	for _, note := range f.report.Notes {
 		if isFindingNote(note) {
 			checks = append(checks, doctorNoteCheck(note))
@@ -219,10 +222,21 @@ func sessionsLine(live int) string {
 	return "Sessions: " + countOf(live, "registered", "registered")
 }
 
-func runtimeChecks(report bus.DiagnosticReport) []doctorCheck {
+// runtimeChecks leaves out the servers that hostedChecks already names:
+// restarting a client session does not restart those.
+func runtimeChecks(report bus.DiagnosticReport, hosted []hostedServers) []doctorCheck {
+	named := map[int]bool{} // under a confirmed background server, with its own note
+	for _, group := range hosted {
+		if group.server.PID == 0 {
+			continue
+		}
+		for _, r := range group.runtimes {
+			named[r.PID] = true
+		}
+	}
 	stale := 0
 	for _, r := range report.Runtimes {
-		if r.NeedsRestart {
+		if r.NeedsRestart && !named[r.PID] {
 			stale++
 		}
 	}

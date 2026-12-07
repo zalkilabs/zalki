@@ -20,7 +20,9 @@ func newConfigEditCommand(opts *commandOptions, unset bool) *cobra.Command {
 			"Value changes need no reinstall; restart or reconnect running clients to load a new snapshot. " +
 			"After selecting another config path, refresh client commands with upgrade --config-only. " +
 			"wakes.per_pair_per_hour (default 20) is on by default; wakes.per_receiver_per_hour (default 0) is off by default " +
-			"and is meant for a user who wants to protect one busy chat. 0 turns a limit off.",
+			"and is meant for a user who wants to protect one busy chat. 0 turns a limit off. " +
+			"codex.daemon_restart_wait (default 7m) and codex.daemon_check_wait (default 15s) bound the restart of " +
+			"Codex's background server that upgrade may offer.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != arity {
 				return failure(fmt.Sprintf("config %s needs %s.", verb, editNeeds(unset)), fmt.Sprintf("zalki config %s (zalki config show lists the keys).", usage), nil)
@@ -79,6 +81,10 @@ func configEditOutput(snapshot config.Snapshot, key string) configEditResult {
 	case "codex.allow_queue_fallback":
 		result = editResult(key, output.Settings.Codex.AllowQueueFallback)
 		result.Exposure = codexQueueFallbackExposure
+	case "codex.daemon_restart_wait":
+		result = editResult(key, output.Settings.Codex.DaemonRestartWait)
+	case "codex.daemon_check_wait":
+		result = editResult(key, output.Settings.Codex.DaemonCheckWait)
 	case "messages.max_body_bytes":
 		result = editResult(key, output.Settings.Messages.MaxBodyBytes)
 	case "logging.level":

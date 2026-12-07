@@ -133,18 +133,30 @@ func runUpgrade(cmd *cobra.Command, opts *commandOptions, f upgradeFlags) error 
 	if err := skipSummary(cmd, opts, report); err != nil {
 		return err
 	}
-	if f.finish {
-		// A failed restart is the error to show: it must not be joined with the
-		// skipped-client error, which prints nothing.
+	return endUpgrade(cmd, opts, report, f.finish)
+}
+
+// endUpgrade starts Zalki's own background job again after a binary upgrade,
+// then asks about a client's background server. The question comes last, so
+// an interrupted question leaves no step of the upgrade undone.
+func endUpgrade(cmd *cobra.Command, opts *commandOptions, report install.Report, finish bool) error {
+	// A failed restart is the error to show: it must not be joined with the
+	// skipped-client error, which prints nothing.
+	if finish {
 		if err := kickstartAfterUpgrade(cmd, opts); err != nil {
 			return err
 		}
-		if len(report.Skipped) > 0 {
-			return errSkippedAfterUpgrade
-		}
-		return nil
 	}
-	return skippedClientsError(report)
+	if err := offerServerRestart(cmd, opts); err != nil {
+		return err
+	}
+	if !finish {
+		return skippedClientsError(report)
+	}
+	if len(report.Skipped) > 0 {
+		return errSkippedAfterUpgrade
+	}
+	return nil
 }
 
 // kickstartAfterUpgrade starts the owned background job again (never

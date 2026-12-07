@@ -101,8 +101,10 @@ type configShowOutput struct {
 			IdleWake config.Value[bool] `json:"idle_wake"`
 		} `json:"antigravity"`
 		Codex struct {
-			AllowQueueFallback    config.Value[bool] `json:"allow_queue_fallback"`
-			QueueFallbackExposure string             `json:"queue_fallback_exposure"`
+			AllowQueueFallback    config.Value[bool]   `json:"allow_queue_fallback"`
+			QueueFallbackExposure string               `json:"queue_fallback_exposure"`
+			DaemonRestartWait     config.Value[string] `json:"daemon_restart_wait"`
+			DaemonCheckWait       config.Value[string] `json:"daemon_check_wait"`
 		} `json:"codex"`
 		Messages struct {
 			MaxBodyBytes config.Value[int] `json:"max_body_bytes"`
@@ -136,6 +138,8 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Settings.Antigravity.IdleWake = snapshot.Settings.AntigravityIdleWake
 	output.Settings.Codex.AllowQueueFallback = snapshot.Settings.CodexAllowQueueFallback
 	output.Settings.Codex.QueueFallbackExposure = codexQueueFallbackExposure
+	output.Settings.Codex.DaemonRestartWait = durationValue(snapshot.Settings.CodexDaemonRestartWait)
+	output.Settings.Codex.DaemonCheckWait = durationValue(snapshot.Settings.CodexDaemonCheckWait)
 	output.Settings.Messages.MaxBodyBytes = snapshot.Settings.MaxBodyBytes
 	output.Settings.Logging.Level = snapshot.Settings.LogLevel
 	output.Settings.Logging.File = snapshot.Settings.LogFile
