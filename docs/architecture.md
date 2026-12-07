@@ -3,7 +3,8 @@
 Core messaging has no daemon and no external service. Each client session
 starts `zalki mcp`, which runs as long as that session does. Hooks and CLI
 commands are short commands. All of it works on local files on your Mac. Two
-optional parts run in the background: the Cursor `cursor-listen` task and the
+kinds of optional parts run in the background: the helpers that wake an idle
+chat (see the [Clients table](../README.md#clients)) and the
 [plugin supervisor](plugins.md#run-a-plugin).
 
 ```mermaid
@@ -67,9 +68,11 @@ installed plugins and their data. Your settings file is separate; see
 
 ## Rules
 
-- **Identity.** Each session has an actor ID and a private capability. The
-  capability reaches the agent only through its startup context. Zalki stores
-  its hash, not the capability.
+- **Identity.** Each session has an actor ID and a private capability. A client
+  that names its tool calls identifies each chat itself, so its agent gets no
+  capability. For the other clients the agent gets one; see
+  [chat keys](troubleshooting.md#chat-keys). Zalki stores its hash, not the
+  capability.
 - **No deletion.** Zalki never deletes messages by itself. `zalki prune` removes
   stale session records and keeps message history.
 - **Local only.** Zalki's own sockets are Unix sockets on your machine. It opens
