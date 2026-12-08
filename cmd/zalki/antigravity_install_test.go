@@ -105,7 +105,7 @@ func seedHomeWithAllClients(t *testing.T) string {
 }
 
 // A home with a bare ~/.gemini, as another tool may leave it, is not a home with
-// Antigravity: install and upgrade write no Antigravity file and name it as not found.
+// Antigravity: install and upgrade write no Antigravity file.
 func TestABareGeminiDirectoryIsNotAntigravity(t *testing.T) {
 	home := presenceHome(t, ".claude", ".gemini")
 	state := filepath.Join(home, "state")
@@ -117,8 +117,8 @@ func TestABareGeminiDirectoryIsNotAntigravity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v: %v\n%s%s", args, err, out, diagnostic)
 		}
-		if got := out + diagnostic; !strings.Contains(got, "Not found: Antigravity, Codex, Cursor, Grok Build.") || strings.Contains(got, "Antigravity: restart agy") {
-			t.Fatalf("%v: antigravity is reported as present or not named as not found:\n%s", args, got)
+		if got := out + diagnostic; strings.Contains(got, ".gemini") || strings.Contains(got, "Antigravity: restart agy") {
+			t.Fatalf("%v: antigravity is reported as present:\n%s", args, got)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(home, ".gemini", "config")); !os.IsNotExist(err) {

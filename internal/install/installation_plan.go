@@ -419,7 +419,7 @@ func keepFailedClients(next, previous installation, groups []clientGroup, failed
 // the report's lists of configured and unusable clients.
 func clientNotes(action string, groups []clientGroup, absent map[string]bool, failed map[string]string, report *Report) []string {
 	var notes []string
-	var missing []clientGroup
+	missing := false
 	for _, group := range groups {
 		switch reason, bad := failed[group.id]; {
 		case bad:
@@ -427,13 +427,13 @@ func clientNotes(action string, groups []clientGroup, absent map[string]bool, fa
 			notes = append(notes, lines...)
 			report.Skipped = append(report.Skipped, SkippedClient{Name: labelOf(group), Reason: reason, Notes: lines})
 		case absent[group.id]:
-			missing = append(missing, group)
+			missing = true
 		default:
 			report.Configured = append(report.Configured, group.id)
 		}
 	}
-	if len(missing) > 0 {
-		notes = append(notes, notFoundNote(missing))
+	if action == "install" && missing && len(report.Configured) > 0 {
+		notes = append(notes, laterClientNote)
 	}
 	return notes
 }

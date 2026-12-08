@@ -19,7 +19,7 @@ func TestInstallSetsUpGrokBuildOnlyWhereItsFolderIs(t *testing.T) {
 	home := presenceHome(t, ".claude")
 	state := filepath.Join(home, "state")
 	out, diagnostic, err := executeBare(t, home, "", "install", "--state", state, "--yes")
-	if err != nil || !strings.Contains(out+diagnostic, "Not found: Antigravity, Codex, Cursor, Grok Build.") {
+	if err != nil || !strings.Contains(out+diagnostic, laterClientLine) {
 		t.Fatalf("a home without the client: %q %q %v", out, diagnostic, err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".grok")); !os.IsNotExist(err) {
@@ -28,7 +28,7 @@ func TestInstallSetsUpGrokBuildOnlyWhereItsFolderIs(t *testing.T) {
 	home = presenceHome(t, ".claude", ".grok")
 	state = filepath.Join(home, "state")
 	out, diagnostic, err = executeBare(t, home, "", "install", "--state", state, "--yes")
-	if err != nil || !strings.Contains(out, "Updated: "+filepath.Join(home, ".grok", "hooks", "zalki.json")) || strings.Contains(out+diagnostic, "Not found: Antigravity, Codex, Cursor, Grok Build") {
+	if err != nil || !strings.Contains(out, "Updated: "+filepath.Join(home, ".grok", "hooks", "zalki.json")) {
 		t.Fatalf("a home with the client: %q %q %v", out, diagnostic, err)
 	}
 	for _, name := range []string{"config.toml", "hooks/zalki.json", "skills/zalki-connect/SKILL.md"} {

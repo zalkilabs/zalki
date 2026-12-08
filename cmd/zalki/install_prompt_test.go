@@ -243,8 +243,8 @@ func TestTheQuestionListsTheFilesGroupedByClient(t *testing.T) {
 	}
 }
 
-// A client that is skipped or not found is named before the question, so a user
-// who answers n knows what was left out and why. After y the lines are not
+// A skipped client and the note about clients that are not there come before the
+// question, so a user who answers n knows what was left out and why. After y the lines are not
 // printed a second time.
 func TestSkippedAndMissingClientsAreNamedBeforeTheQuestion(t *testing.T) {
 	for _, input := range []string{"n\n", "y\n"} {
@@ -256,12 +256,12 @@ func TestSkippedAndMissingClientsAreNamedBeforeTheQuestion(t *testing.T) {
 		withTerminal(t, installPlainLines)
 		out, _, _ := executeBare(t, home, input, "install", "--state", filepath.Join(home, "state"))
 		skipped := "Skipped Cursor: " + broken + ": "
-		notFound := "Not found: Antigravity, Codex, Grok Build."
+		later := strings.TrimSuffix(laterClientLine, "\n")
 		before, _, found := strings.Cut(out, promptQuestion)
-		if !found || !strings.Contains(before, skipped) || !strings.Contains(before, notFound) {
+		if !found || !strings.Contains(before, skipped) || !strings.Contains(before, later) {
 			t.Fatalf("input %q: the skipped and missing clients are not named before the question:\n%s", input, out)
 		}
-		if strings.Count(out, skipped) != 1 || strings.Count(out, notFound) != 1 {
+		if strings.Count(out, skipped) != 1 || strings.Count(out, later) != 1 {
 			t.Fatalf("input %q: a line is printed twice:\n%s", input, out)
 		}
 	}

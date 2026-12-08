@@ -87,10 +87,9 @@ func labelOf(group clientGroup) string {
 	return group.id
 }
 
-// notFoundNote is the one line for the clients that are not on this machine.
-func notFoundNote(absent []clientGroup) string {
-	return fmt.Sprintf("Not found: %s. Install one, then run zalki install.", labels(absent))
-}
+// laterClientNote is the one line an install adds when it set up some clients and
+// others are not on this machine. An upgrade says nothing about them.
+const laterClientNote = "If you install another supported client later, run zalki install again."
 
 // noClientError says that nothing would be configured.
 func noClientError(action string, all []clientGroup) error {

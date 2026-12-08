@@ -29,7 +29,7 @@ func presenceHome(t *testing.T, dirs ...string) string {
 	return home
 }
 
-const notFoundCodexCursor = "Not found: Antigravity, Codex, Cursor, Grok Build. Install one, then run zalki install.\n"
+const laterClientLine = "If you install another supported client later, run zalki install again.\n"
 
 func TestInstallConfiguresOnlyTheClientsThatAreThere(t *testing.T) {
 	home := presenceHome(t, ".claude")
@@ -38,7 +38,7 @@ func TestInstallConfiguresOnlyTheClientsThatAreThere(t *testing.T) {
 	want := defaultConfigLine(home) +
 		"Updated: " + filepath.Join(home, ".claude.json") + "\n" +
 		"Updated: " + filepath.Join(home, ".claude", "settings.json") + "\n" +
-		notFoundCodexCursor +
+		laterClientLine +
 		installNextNoStepsNote
 	if err != nil || diagnostic != "" || out != want {
 		t.Fatalf("out %q\nwant %q\ndiagnostic %q, error %v", out, want, diagnostic, err)
@@ -98,7 +98,7 @@ func TestInstallSkipsAClientWhoseFileCannotBeUsed(t *testing.T) {
 }
 
 // The preview and the upgrade tell the same story; the preview exits non-zero only for an unusable file.
-func TestUpgradePreviewListsTheClientsThatAreNotThere(t *testing.T) {
+func TestUpgradePreviewSaysNothingAboutClientsThatAreNotThere(t *testing.T) {
 	home := presenceHome(t, ".claude")
 	out, _, err := executeBare(t, home, "", "upgrade", "--dry-run", "--config-only", "--state", filepath.Join(home, "state"))
 	var report struct {
@@ -108,7 +108,7 @@ func TestUpgradePreviewListsTheClientsThatAreNotThere(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &report) != nil {
 		t.Fatalf("output %q, error %v", out, err)
 	}
-	if len(report.Notes) != 1 || report.Notes[0]+"\n" != notFoundCodexCursor || len(report.Paths) != 2 {
+	if len(report.Notes) != 0 || len(report.Paths) != 2 {
 		t.Fatalf("notes %q, paths %q", report.Notes, report.Paths)
 	}
 }
@@ -209,11 +209,41 @@ func TestInstallWithAPlainFileInPlaceOfAClientFolderSucceeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, diagnostic, err := executeBare(t, home, "", "install", "--state", filepath.Join(home, "state"), "--yes")
-	if err != nil || diagnostic != "" || !strings.Contains(out, "Updated: "+filepath.Join(home, ".claude.json")) || !strings.Contains(out, "Not found: Antigravity, Codex, Cursor, Grok Build.") {
+	if err != nil || diagnostic != "" || !strings.Contains(out, "Updated: "+filepath.Join(home, ".claude.json")) || !strings.Contains(out, laterClientLine) {
 		t.Fatalf("error %v, output %q, diagnostic %q", err, out, diagnostic)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(home, ".cursor")); string(raw) != "not a folder" {
 		t.Fatalf("the plain file was changed: %q", raw)
+	}
+}
+
+// Only an install mentions clients that are not on this machine, and no output
+// asks the user to install one when a client is already set up. With no client
+// at all, both commands still say so.
+func TestOnlyInstallMentionsClientsThatAreNotThere(t *testing.T) {
+	home := presenceHome(t, ".claude")
+	state := filepath.Join(home, "state")
+	for _, c := range []struct {
+		args  []string
+		lines int
+	}{
+		{[]string{"install", "--state", state, "--dry-run"}, 1},
+		{[]string{"install", "--state", state, "--yes"}, 1},
+		{[]string{"upgrade", "--config-only", "--state", state}, 0},
+		{[]string{"upgrade", "--config-only", "--state", state, "--dry-run"}, 0},
+	} {
+		out, diagnostic, err := executeBare(t, home, "", c.args...)
+		all := out + diagnostic
+		if err != nil || strings.Count(all, "another supported client") != c.lines || strings.Contains(all, "Not found") || strings.Contains(all, "Install one") {
+			t.Fatalf("%v: %v, want %d line about other clients:\n%s", c.args, err, c.lines, all)
+		}
+	}
+	empty := presenceHome(t)
+	for _, args := range [][]string{{"install", "--yes"}, {"upgrade", "--config-only"}} {
+		out, diagnostic, err := executeBare(t, empty, "", append(args, "--state", filepath.Join(empty, "state"))...)
+		if err == nil || !strings.Contains(out+diagnostic+err.Error(), "No supported client found: ") {
+			t.Fatalf("%v with no client: %v\n%s%s", args, err, out, diagnostic)
+		}
 	}
 }
 
@@ -237,8 +267,7 @@ func TestUpgradeSaysOnceWhichClientWasSkipped(t *testing.T) {
 	if out != configOnlyDone+"\n" {
 		t.Fatalf("output %q", out)
 	}
-	want := "Not found: Antigravity, Codex, Grok Build. Install one, then run zalki install.\n" +
-		"Configured: Claude. Skipped: Cursor (" + broken + ": settings must be a JSON object).\n" +
+	want := "Configured: Claude. Skipped: Cursor (" + broken + ": settings must be a JSON object).\n" +
 		"Next: fix that file, then run zalki upgrade --config-only.\n"
 	if diagnostic != want {
 		t.Fatalf("diagnostic:\n%s\nwant:\n%s", diagnostic, want)
