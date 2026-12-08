@@ -10144,5 +10144,75 @@
       }
     },
     "reason": "After an upgrade, Zalki servers can keep running under a client's background server. A new optional adapter capability (BackgroundServerAdapter with its value type BackgroundServer) lets the Codex adapter name that server and its restart command; the command package asks the user and checks the result. procwatch.Gone is the existing absence check, exported so that the two callers need no raw OS calls. The Codex adapter therefore imports procwatch. Settings gets the two wait limits codex.daemon_restart_wait and codex.daemon_check_wait. No bus, delivery or MCP server code changes."
+  },
+  {
+    "base_commit": "5d57c4350474c14a7116e808723761ca32c46f9b",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/agent.BackgroundServer": {
+            "after": "BackgroundServer struct {\n\tPID\tint\n\tProgram\tstring\n\tRestart\t[]string\n}",
+            "before": "BackgroundServer struct {\n\tPID\tint\n\tProgram\tstring\n\tRestart\t[]string\n\tResume\tstring\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "The shorter restart messages no longer name a command that opens a chat again; that step is in the upgrade guide. The unused Resume field leaves the BackgroundServer value type. No export, method, import or OS call changes."
+  },
+  {
+    "base_commit": "5d57c4350474c14a7116e808723761ca32c46f9b",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/agent.BackgroundServer": {
+            "after": "BackgroundServer struct {\n\tPID\tint\n\tProgram\tstring\n\tRestart\t[]string\n}",
+            "before": "BackgroundServer struct {\n\tPID\tint\n\tProgram\tstring\n\tRestart\t[]string\n\tResume\tstring\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "The shorter restart messages no longer name a command that opens a chat again; that step is in the upgrade guide. The unused Resume field leaves the BackgroundServer value type. No export, method, import or OS call changes."
   }
 ]

@@ -127,6 +127,25 @@ func TestInstallRefusesToConfigureNoClient(t *testing.T) {
 	}
 }
 
+const laterClient = "If you install another supported client later, run zalki install again."
+
+// An upgrade says nothing about the clients that are not on this machine, and a
+// run that set up no client says only why.
+func TestMissingClientsAreMentionedOnlyAfterAClientWasSetUp(t *testing.T) {
+	c := newClientHome(t)
+	c.mkdir(".red")
+	c.run("install", goldenBinary)
+	if report := c.run("upgrade", goldenBinary); len(report.Notes) != 0 {
+		t.Fatalf("upgrade notes = %q, want none", report.Notes)
+	}
+	broken := newClientHome(t)
+	broken.write(".red/hooks.json", `{"a": 1 "b": 2}`)
+	report := broken.run("install", goldenBinary)
+	if len(report.Configured) != 0 || len(report.Notes) != 2 || slices.Contains(report.Notes, laterClient) {
+		t.Fatalf("configured %v, notes %q; want only the two lines of the skipped client", report.Configured, report.Notes)
+	}
+}
+
 func TestOnlyTheClientsOnThisMachineAreConfigured(t *testing.T) {
 	c := newClientHome(t)
 	c.mkdir(".red")
@@ -134,7 +153,7 @@ func TestOnlyTheClientsOnThisMachineAreConfigured(t *testing.T) {
 	if !reflect.DeepEqual(report.Configured, []string{"red"}) || len(report.Skipped) != 0 {
 		t.Fatalf("configured %v, skipped %v", report.Configured, report.Skipped)
 	}
-	if want := []string{"Not found: Blue, Green. Install one, then run zalki install."}; !reflect.DeepEqual(report.Notes, want) {
+	if want := []string{laterClient}; !reflect.DeepEqual(report.Notes, want) {
 		t.Fatalf("notes = %q, want %q", report.Notes, want)
 	}
 	if !c.exists(".red/hooks.json") || c.exists(".blue") || c.exists(".green") || c.exists(".green.json") {
@@ -218,7 +237,7 @@ func TestAnUnusableFileSkipsOnlyItsClient(t *testing.T) {
 	wantNotes := []string{
 		"Skipped Red: " + filepath.Join(c.home, ".red", "hooks.json") + ": invalid character '\"' after object key:value pair.",
 		"Next: fix that file, then run zalki install.",
-		"Not found: Green. Install one, then run zalki install.",
+		laterClient,
 	}
 	if !reflect.DeepEqual(report.Notes, wantNotes) {
 		t.Fatalf("notes = %q\nwant %q", report.Notes, wantNotes)
@@ -379,8 +398,8 @@ func TestAFileWithNoClientIsAlwaysConfigured(t *testing.T) {
 	if err != nil || !c.exists(".plain/hooks.json") || c.exists(".red") {
 		t.Fatalf("report %+v, error %v; want only the file with no client written", report, err)
 	}
-	if want := []string{"Not found: Blue, Green, Red. Install one, then run zalki install."}; !reflect.DeepEqual(report.Notes, want) {
-		t.Fatalf("notes = %q, want %q", report.Notes, want)
+	if len(report.Notes) != 0 {
+		t.Fatalf("notes = %q, want none: no client was set up", report.Notes)
 	}
 }
 
@@ -503,7 +522,7 @@ func TestAPlainFileInPlaceOfAClientFolderDoesNotStopTheRun(t *testing.T) {
 	if !reflect.DeepEqual(report.Configured, []string{"red"}) || len(report.Skipped) != 0 {
 		t.Fatalf("configured %v, unusable %v; want only red configured", report.Configured, skippedNames(report))
 	}
-	if want := "Not found: Blue, Green. Install one, then run zalki install."; !slices.Contains(report.Notes, want) {
+	if want := laterClient; !slices.Contains(report.Notes, want) {
 		t.Fatalf("notes %q lack %q", report.Notes, want)
 	}
 	if got := c.read(".blue"); got != "not a folder" {

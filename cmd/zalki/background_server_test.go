@@ -22,9 +22,9 @@ import (
 // plain sleep processes as the old servers; the test process is their parent and
 // stands for the background server. No real Codex program runs.
 
-const restartQuestion = "Restart it now? This restarts every thread it runs: running work may stop, and you must reopen your threads. [y/N]"
+const restartQuestion = "Codex still runs an older Zalki. Restart the Codex service now? [y/N]"
 
-const restartWords = "from a terminal outside Codex, run codex app-server daemon restart, then reopen your threads with codex resume"
+const restartWords = "codex app-server daemon restart"
 
 // The restart scripts get the PIDs of the old servers in $PIDS and the file that
 // names the running background server in $DAEMON.
@@ -79,7 +79,7 @@ func (bed serverBed) recordServer(t *testing.T, program string) {
 			return agent.BackgroundServer{}, false
 		}
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
-		return agent.BackgroundServer{PID: pid, Program: program, Restart: []string{"codex", "app-server", "daemon", "restart"}, Resume: "codex resume"}, true
+		return agent.BackgroundServer{PID: pid, Program: program, Restart: []string{"codex", "app-server", "daemon", "restart"}}, true
 	}
 }
 
@@ -200,13 +200,27 @@ func wantText(t *testing.T, out string, wants ...string) {
 
 func TestUpgradeRestartsTheBackgroundServerOnlyOnYes(t *testing.T) {
 	bed := newServerBed(t, 2, restartStops)
+	markBusy(t, bed, bed.actors[0])
 	out := bed.upgrade(t, installPlainLines, "y\n")
-	wantText(t, out, "Codex: its background server still runs an older Zalki build. Closing Codex does not stop it.\n",
-		"  "+bed.actors[0]+": unknown\n", "  "+bed.actors[1]+": unknown\n", restartQuestion,
-		"Restarted. Reopen your threads with codex resume; they then use the new build.\n")
-	wantText(t, out, "Restarting. Running work can delay this for a few minutes.\n")
-	if got := bed.f.logged(t, bed.log); got != "app-server daemon restart" || strings.Count(out, "[y/N]") != 1 || bed.allRunning(t) {
+	wantText(t, out, "Busy: "+bed.actors[0]+"\n"+restartQuestion, "Restarting.\nRestarted.\n")
+	if got := bed.f.logged(t, bed.log); got != "app-server daemon restart" || strings.Count(out, "[y/N]") != 1 || strings.Count(out, "Busy:") != 1 || bed.allRunning(t) {
 		t.Fatalf("restart ran %q:\n%s", got, out)
+	}
+}
+
+// markBusy registers the thread and records that it is working now.
+func markBusy(t *testing.T, bed serverBed, actor string) {
+	t.Helper()
+	store, err := bus.NewStore(bed.f.state, adapters.Builtin(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, _, err := store.Register("codex", strings.TrimPrefix(actor, "codex:"), bed.f.home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(session.ID, model.StateBusy, false); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -216,9 +230,9 @@ func TestUpgradeThatIsNotAnsweredYesLeavesTheBackgroundServer(t *testing.T) {
 		terminal           installChoice
 		asks               int
 	}{
-		{name: "no", answer: "n\n", terminal: installPlainLines, asks: 1, want: "Not restarted. When you are ready, " + restartWords + ".\n"},
-		{name: "enter", answer: "\n", terminal: installPlainLines, asks: 1, want: "Not restarted. When you are ready, " + restartWords + ".\n"},
-		{name: "no terminal", answer: "y\n", terminal: installNoTerminal, want: "Not restarted, because there is no terminal to ask. When you are ready, " + restartWords + ".\n"},
+		{name: "no", answer: "n\n", terminal: installPlainLines, asks: 1, want: "Not restarted. To restart later: " + restartWords + "\n"},
+		{name: "enter", answer: "\n", terminal: installPlainLines, asks: 1, want: "Not restarted. To restart later: " + restartWords + "\n"},
+		{name: "no terminal", answer: "y\n", terminal: installNoTerminal, want: "Codex still runs an older Zalki. To restart it: " + restartWords + "\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			bed := newServerBed(t, 1, restartStops)
@@ -232,10 +246,11 @@ func TestUpgradeThatIsNotAnsweredYesLeavesTheBackgroundServer(t *testing.T) {
 }
 
 func TestUpgradeDoesNotTrustAFailedOrEmptyRestart(t *testing.T) {
-	for _, c := range []struct{ name, restart, why string }{
-		{"the command fails", restartFails, "the restart command failed"},
-		{"exit 0 but the old server still runs", restartLies, "the old Zalki servers still run"},
-		{"the old server stops but no new background server comes", restartStopsOnly, "no new background server is confirmed"},
+	for _, c := range []struct{ name, restart, said string }{
+		{"the command fails", restartFails, "Restart failed: cannot restart."},
+		{"the command fails and says nothing", "exit 3", "Restart failed: exit status 3."},
+		{"exit 0 but the old server still runs", restartLies, "Restart failed: the old Zalki servers still run."},
+		{"the old server stops but no new background server comes", restartStopsOnly, "Restart not confirmed."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			bed := newServerBed(t, 1, c.restart)
@@ -243,7 +258,7 @@ func TestUpgradeDoesNotTrustAFailedOrEmptyRestart(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := bed.upgrade(t, installPlainLines, "y\n")
-			wantText(t, out, "Zalki could not confirm the restart ("+c.why, "To do it yourself, "+restartWords+".\n")
+			wantText(t, out, c.said+" To restart: "+restartWords+"\n")
 			if strings.Contains(out, "Restarted.") || bed.f.logged(t, bed.log) != "app-server daemon restart" {
 				t.Fatalf("a restart that did not happen:\n%s", out)
 			}
@@ -255,7 +270,7 @@ func TestUpgradeDoesNotTrustANewServerThatHoldsAnOldBuild(t *testing.T) {
 	bed := newServerBed(t, 1, `kill $PIDS; cat "$DAEMON.next" > "$DAEMON"`)
 	writeTestFile(t, bed.daemon+".next", strconv.Itoa(startOtherDaemon(t, bed)), 0o600)
 	out := bed.upgrade(t, installPlainLines, "y\n")
-	wantText(t, out, "Zalki could not confirm the restart (the new background server still holds an old Zalki server)")
+	wantText(t, out, "Restart failed: the new background server still holds an old Zalki server. To restart: "+restartWords+"\n")
 	if strings.Contains(out, "Restarted.") {
 		t.Fatalf("an old server under the new one:\n%s", out)
 	}
@@ -272,7 +287,7 @@ func TestUpgradeDryRunAndAnUpgradeInsideTheServerRestartNothing(t *testing.T) {
 	t.Cleanup(func() { insideServer = previous })
 	insideServer = func(pid int) bool { return pid == os.Getpid() }
 	out = bed.upgrade(t, installPlainLines, "y\n")
-	wantText(t, out, "This command runs inside that server, so Zalki did not restart it. When you are ready, "+restartWords+".\n")
+	wantText(t, out, "Codex still runs an older Zalki. From a terminal outside Codex, run "+restartWords+"\n")
 	if strings.Contains(out, "[y/N]") || bed.f.logged(t, bed.log) != "" || !bed.allRunning(t) {
 		t.Fatalf("inside the server:\n%s", out)
 	}
@@ -308,8 +323,8 @@ func TestUpgradeNeverStopsASlowRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := bed.upgrade(t, installPlainLines, "y\n")
-	wantText(t, out, "The restart is still running, and Zalki did not stop it. Wait for it to end, then check with zalki doctor.\n")
-	if strings.Contains(out, "To do it yourself") || fileExists(t, done) {
+	wantText(t, out, "Restart still running. Check later with zalki doctor.\n")
+	if strings.Contains(out, "To restart") || fileExists(t, done) {
 		t.Fatalf("Zalki did not stop waiting early:\n%s", out)
 	}
 	for end := time.Now().Add(20 * time.Second); !fileExists(t, done); time.Sleep(50 * time.Millisecond) {
@@ -346,7 +361,7 @@ func TestUpgradeOnlyNamesTheCommandWhenTheServerIsNotConfirmed(t *testing.T) {
 	writeTestFile(t, bed.daemon, "0", 0o600)
 	bed.recordServer(t, filepath.Base(self))
 	out := bed.upgrade(t, installPlainLines, "y\n")
-	wantText(t, out, "Codex: a background server may still run an older Zalki build. Zalki did not restart it. If it is the background server of Codex, "+restartWords+".\n")
+	wantText(t, out, "Codex may still run an older Zalki. To restart it: "+restartWords+"\n")
 	if strings.Contains(out, "[y/N]") || bed.f.logged(t, bed.log) != "" || !bed.allRunning(t) {
 		t.Fatalf("not confirmed must not restart:\n%s", out)
 	}
@@ -362,7 +377,7 @@ func TestDoctorNamesTheRestartCommandAndRestartsNothing(t *testing.T) {
 		t.Fatalf("doctor: %v %v\n%s%s", err, decodeErr, out, diagnostic)
 	}
 	check := findCheck(t, report.Checks, "its background server runs 2 Zalki servers of an older build")
-	if check.Status != checkNote || check.Fix != restartWords {
+	if check.Status != checkNote || check.Fix != "from a terminal outside Codex, run "+restartWords+"; details: https://github.com/zalkilabs/zalki/blob/main/docs/install.md#codex-background-service" {
 		t.Fatalf("doctor note: %+v", check)
 	}
 	for _, other := range report.Checks {
@@ -375,22 +390,35 @@ func TestDoctorNamesTheRestartCommandAndRestartsNothing(t *testing.T) {
 	}
 }
 
-func TestHostedThreadsShowWhatZalkiLastSaw(t *testing.T) {
-	hosted := hostedServers{kind: "codex", runtimes: []bus.RuntimeInfo{
-		{Actors: []string{"codex:a"}}, {Actors: []string{"codex:b"}}, {Actors: []string{"codex:gone"}}, {},
-	}}
+func TestOnlyThreadsKnownBusyNowAreNamed(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	recent, old := now.Add(-time.Minute).Format(time.RFC3339Nano), now.Add(-time.Hour).Format(time.RFC3339Nano)
 	sessions := []model.SessionDiagnostic{
-		{ID: "codex:a", Kind: "codex", Name: "Review", State: model.StateBusy},
-		{ID: "codex:b", Kind: "codex", State: model.StateReady},
-		{ID: "codex:c", Kind: "codex", State: model.StateApproval},
-		{ID: "codex:d", Kind: "codex", State: model.StateReady},
-		{ID: "codex:e", Kind: "codex", State: model.StateBusy, Retired: true},
-		{ID: "claude:f", Kind: "claude", State: model.StateBusy},
+		{ID: "codex:a", Kind: "codex", Name: "Review", State: model.StateBusy, UpdatedAt: recent},
+		{ID: "codex:b", Kind: "codex", State: model.StateApproval, UpdatedAt: recent},
+		{ID: "codex:old-busy", Kind: "codex", State: model.StateBusy, UpdatedAt: old},
+		{ID: "codex:old-approval", Kind: "codex", State: model.StateApproval, UpdatedAt: old},
+		{ID: "codex:idle", Kind: "codex", State: model.StateReady, UpdatedAt: recent},
+		{ID: "codex:retired", Kind: "codex", State: model.StateBusy, Retired: true, UpdatedAt: recent},
+		{ID: "codex:exited", Kind: "codex", State: model.StateBusy, Liveness: model.LivenessExited, UpdatedAt: recent},
+		{ID: "claude:f", Kind: "claude", State: model.StateBusy, UpdatedAt: recent},
 	}
-	got := strings.Join(hostedThreads(sessions, hosted), "\n")
-	want := "  Review (codex:a): busy\n  codex:b: idle\n  codex:c: waiting for approval\n  codex:gone: unknown\n  1 thread that Zalki cannot name: unknown"
-	if got != want {
-		t.Fatalf("threads:\n%s\nwant:\n%s", got, want)
+	got := strings.Join(busyThreads(sessions, "codex", bus.SessionLimits{BusyStaleAfter: 30 * time.Minute}, now), ", ")
+	if want := "Review, codex:b"; got != want {
+		t.Fatalf("busy threads %q, want %q", got, want)
+	}
+}
+
+func TestAFailureReasonIsOneShortSafeLine(t *testing.T) {
+	long := strings.Repeat("y", 300)
+	for given, want := range map[string]string{
+		"first line\nthe daemon is busy.\n": "the daemon is busy",
+		"red \x1b[31mtext":                  `"red \x1b[31mtext"`,
+		"trace\n" + long:                    long[:100] + "...",
+	} {
+		if got := shortReason(given); got != want {
+			t.Errorf("shortReason(%q) = %q, want %q", given, got, want)
+		}
 	}
 }
 

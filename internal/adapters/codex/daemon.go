@@ -44,7 +44,7 @@ type daemonRecord struct {
 // named in the PID file is this user's codex program with the recorded start
 // time. A record of a process that is gone counts as no daemon.
 func (a Adapter) BackgroundServer() (agent.BackgroundServer, bool) {
-	server := agent.BackgroundServer{Program: daemonProgram, Restart: []string{daemonProgram, "app-server", "daemon", "restart"}, Resume: "codex resume"}
+	server := agent.BackgroundServer{Program: daemonProgram, Restart: []string{daemonProgram, "app-server", "daemon", "restart"}}
 	record, err := findDaemonRecord(a.ConfigDir())
 	if errors.Is(err, os.ErrNotExist) {
 		return server, false
