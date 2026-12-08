@@ -29,6 +29,15 @@ interface. A local write appears as `delivered` in MCP receipts and sent history
 and as `transport_written` in CLI JSON. Acknowledgement confirms receipt. If
 delivery stops after a Claude Code update, run `zalki doctor` and report an issue.
 
+## Antigravity CLI delivery
+
+After reopening an Antigravity conversation, enter a prompt there and wait for
+it to appear in `zalki list` before sending. If Zalki already refused your
+message, send it again.
+
+To turn on idle wake for a chat that did not start the helper, restart `agy`
+and enter a prompt in that chat.
+
 ## Where is my message?
 
 `list_messages` with `sent:true` shows each message you sent with a `state`:
