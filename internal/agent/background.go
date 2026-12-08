@@ -16,8 +16,6 @@ type BackgroundServer struct {
 	PID int
 	// Program is the executable name of such a server.
 	Program string
-	// Restart is the command that restarts it. Resume is the command the user
-	// runs to open a chat again afterwards.
+	// Restart is the command that restarts it.
 	Restart []string
-	Resume  string
 }

@@ -102,53 +102,26 @@ func servedBy(server agent.BackgroundServer, runtime bus.RuntimeInfo) bool {
 	return err == nil && filepath.Base(parent) == server.Program
 }
 
-// hostedThreads lists the chats of the old servers, and the chats of that client
-// that were last seen working, with what Zalki last saw them do.
-func hostedThreads(sessions []model.SessionDiagnostic, hosted hostedServers) []string {
-	served := map[string]bool{}
-	unnamed := 0
-	for _, runtime := range hosted.runtimes {
-		if len(runtime.Actors) == 0 {
-			unnamed++
-		}
-		for _, actor := range runtime.Actors {
-			served[actor] = true
-		}
-	}
-	var lines []string
+// busyThreads names the chats of the client that are known to be working now: busy or
+// waiting for approval, with activity inside the limit after which busy is stale.
+func busyThreads(sessions []model.SessionDiagnostic, kind string, limits bus.SessionLimits, now time.Time) []string {
+	var names []string
 	for _, session := range sessions {
-		busy := session.State == model.StateBusy || session.State == model.StateApproval
-		if session.Kind != hosted.kind || session.Retired || (!served[session.ID] && !busy) {
+		working := session.State == model.StateBusy || session.State == model.StateApproval
+		if session.Kind != kind || session.Retired || session.Liveness == model.LivenessExited || !working {
 			continue
 		}
-		delete(served, session.ID)
-		name := session.ID
-		if session.Name != "" {
-			name = session.Name + " (" + session.ID + ")"
+		if _, stale := limits.BusyStaleFor(model.StateBusy, session.UpdatedAt, now); stale {
+			continue
 		}
-		lines = append(lines, "  "+plainText(name)+": "+threadActivity(session.State))
+		name := session.Name
+		if name == "" {
+			name = session.ID
+		}
+		names = append(names, plainText(name))
 	}
-	for actor := range served {
-		lines = append(lines, "  "+plainText(actor)+": unknown")
-	}
-	slices.Sort(lines)
-	if unnamed > 0 {
-		lines = append(lines, "  "+countOf(unnamed, "thread that Zalki cannot name", "threads that Zalki cannot name")+": unknown")
-	}
-	return lines
-}
-
-func threadActivity(state model.SessionState) string {
-	switch state {
-	case model.StateBusy:
-		return "busy"
-	case model.StateApproval:
-		return "waiting for approval"
-	case model.StateReady:
-		return "idle"
-	case model.StateRetired:
-	}
-	return "unknown"
+	slices.Sort(names)
+	return names
 }
 
 // insideServer is replaced by tests.
@@ -170,20 +143,23 @@ func runsUnder(pid int) bool {
 	return false
 }
 
-func restartSteps(label string, server agent.BackgroundServer) string {
-	return "from a terminal outside " + label + ", run " + strings.Join(server.Restart, " ") + ", then reopen your threads with " + server.Resume
+func restartCommand(server agent.BackgroundServer) string {
+	return strings.Join(server.Restart, " ")
 }
+
+// restartGuide says what the restart does and what to do after it.
+const restartGuide = "https://github.com/zalkilabs/zalki/blob/main/docs/install.md#codex-background-service"
 
 // hostedChecks are the doctor's notes. Doctor only reads: it never restarts.
 func hostedChecks(found []hostedServers) []doctorCheck {
 	checks := make([]doctorCheck, 0, len(found))
 	for _, hosted := range found {
 		servers := countOf(len(hosted.runtimes), "Zalki server", "Zalki servers") + " of an older build"
-		steps := restartSteps(hosted.label, hosted.server)
-		check := doctorCheck{Name: hosted.label + ": its background server runs " + servers, Status: checkNote, Fix: steps}
+		// An agent that reads this inside the client must not restart its own service.
+		fix := "from a terminal outside " + hosted.label + ", run " + restartCommand(hosted.server) + "; details: " + restartGuide
+		check := doctorCheck{Name: hosted.label + ": its background server runs " + servers, Status: checkNote, Fix: fix}
 		if hosted.server.PID == 0 {
 			check.Name = hosted.label + ": a background server may run " + servers
-			check.Fix = "if it is the background server of " + hosted.label + ", " + steps
 		}
 		checks = append(checks, check)
 	}
@@ -224,51 +200,47 @@ func serverState(ctx context.Context, opts *commandOptions) (bus.Store, bus.Diag
 }
 
 func offerRestart(cmd *cobra.Command, opts *commandOptions, store bus.Store, sessions []model.SessionDiagnostic, hosted hostedServers) error {
-	steps := restartSteps(hosted.label, hosted.server)
+	command := restartCommand(hosted.server)
 	if hosted.server.PID == 0 {
-		return sayLine(cmd, hosted.label+": a background server may still run an older Zalki build. Zalki did not restart it. If it is the background server of "+hosted.label+", "+steps+".")
+		return sayLine(cmd, hosted.label+" may still run an older Zalki. To restart it: "+command)
 	}
-	stale := hosted.label + ": its background server still runs an older Zalki build."
+	stale := hosted.label + " still runs an older Zalki."
 	// A restart from inside would wait for the very work that runs it.
 	if insideServer(hosted.server.PID) {
-		return sayLine(cmd, stale+" This command runs inside that server, so Zalki did not restart it. When you are ready, "+steps+".")
+		return sayLine(cmd, stale+" From a terminal outside "+hosted.label+", run "+command)
 	}
-	lines := append([]string{
-		stale + " Closing " + hosted.label + " does not stop it.",
-		"Threads, as Zalki last saw them (there may be others):",
-	}, hostedThreads(sessions, hosted)...)
-	for _, line := range lines {
-		if err := sayLine(cmd, line); err != nil {
-			return err
-		}
-	}
-	yes, asked, err := askRestart(cmd)
-	if err != nil || !yes {
-		if err != nil {
-			return err
-		}
-		reason := "Not restarted."
-		if !asked {
-			reason = "Not restarted, because there is no terminal to ask."
-		}
-		return sayLine(cmd, reason+" When you are ready, "+steps+".")
+	busy := busyThreads(sessions, hosted.kind, store.SessionLimits(), time.Now())
+	yes, asked, err := askRestart(cmd, busy, stale+" Restart the "+hosted.label+" service now? [y/N]")
+	switch {
+	case err != nil:
+		return err
+	case !asked:
+		return sayLine(cmd, stale+" To restart it: "+command)
+	case !yes:
+		return sayLine(cmd, "Not restarted. To restart later: "+command)
 	}
 	return restartAndCheck(cmd, opts, store, hosted)
 }
 
-// askRestart asks the one question. The second result is false without a terminal.
-func askRestart(cmd *cobra.Command) (yes, asked bool, err error) {
+// askRestart names the busy chats and asks the one question. The second result is
+// false without a terminal; nothing is printed then.
+func askRestart(cmd *cobra.Command, busy []string, question string) (yes, asked bool, err error) {
 	choice, restore := installTerminal(cmd.InOrStdin())
 	defer restore()
 	if choice == installNoTerminal {
 		return false, false, nil
 	}
-	yes, err = askOnce(cmd.Context(), cmd, choice == installRawKeys, "Restart it now? This restarts every thread it runs: running work may stop, and you must reopen your threads. [y/N]")
+	for _, name := range busy {
+		if err := sayLine(cmd, "Busy: "+name); err != nil {
+			return false, true, err
+		}
+	}
+	yes, err = askOnce(cmd.Context(), cmd, choice == installRawKeys, question)
 	return yes, true, err
 }
 
 func restartAndCheck(cmd *cobra.Command, opts *commandOptions, store bus.Store, hosted hostedServers) error {
-	if err := sayLine(cmd, "Restarting. Running work can delay this for a few minutes."); err != nil {
+	if err := sayLine(cmd, "Restarting."); err != nil {
 		return err
 	}
 	err := runServerRestart(cmd.Context(), hosted.server.Restart, opts.snapshot.Settings.CodexDaemonRestartWait.Value)
@@ -276,16 +248,34 @@ func restartAndCheck(cmd *cobra.Command, opts *commandOptions, store bus.Store, 
 		err = checkRestart(cmd.Context(), store, hosted, opts.snapshot.Settings.CodexDaemonCheckWait.Value)
 	}
 	if err == nil {
-		return sayLine(cmd, "Restarted. Reopen your threads with "+hosted.server.Resume+"; they then use the new build.")
+		return sayLine(cmd, "Restarted.")
 	}
 	opts.logger.WarnContext(cmd.Context(), "upgrade.background_server_restart_unconfirmed", "error", err.Error())
 	if errors.Is(err, errRestartStillRuns) {
-		return sayLine(cmd, "The restart is still running, and Zalki did not stop it. Wait for it to end, then check with zalki doctor.")
+		return sayLine(cmd, "Restart still running. Check later with zalki doctor.")
 	}
-	return sayLine(cmd, "Zalki could not confirm the restart ("+plainText(trimSentence(err))+"). To do it yourself, "+restartSteps(hosted.label, hosted.server)+".")
+	// "Failed" is said only when Zalki knows it; otherwise it could not tell.
+	said := "Restart not confirmed."
+	if errors.Is(err, errRestartFailed) {
+		said = "Restart failed: " + shortReason(strings.TrimPrefix(err.Error(), errRestartFailed.Error()+": ")) + "."
+	}
+	return sayLine(cmd, said+" To restart: "+restartCommand(hosted.server))
 }
 
-var errRestartStillRuns = errors.New("the restart command is still running")
+// shortReason is the last line of why a restart failed, safe and short enough for one line.
+func shortReason(text string) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	last := []rune(strings.TrimRight(strings.TrimSpace(plainText(lines[len(lines)-1])), "."))
+	if len(last) > 100 {
+		return string(last[:100]) + "..."
+	}
+	return string(last)
+}
+
+var (
+	errRestartStillRuns = errors.New("the restart command is still running")
+	errRestartFailed    = errors.New("restart failed")
+)
 
 // runServerRestart runs the client's own restart command and waits for it.
 // Zalki never stops that command: a restart that is stopped half way can leave
@@ -294,7 +284,7 @@ var errRestartStillRuns = errors.New("the restart command is still running")
 func runServerRestart(ctx context.Context, words []string, wait time.Duration) error {
 	output, err := os.CreateTemp("", "zalki-restart-*.log")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errRestartFailed, err)
 	}
 	defer os.Remove(output.Name())                                                     //nolint:errcheck // A temporary file.
 	defer output.Close()                                                               //nolint:errcheck // Only read after the command ends.
@@ -302,7 +292,7 @@ func runServerRestart(ctx context.Context, words []string, wait time.Duration) e
 	command.Stdout, command.Stderr = output, output
 	platform.DetachChild(command)
 	if err := command.Start(); err != nil {
-		return fmt.Errorf("the restart command failed: %w", err)
+		return fmt.Errorf("%w: %w", errRestartFailed, err)
 	}
 	ended := make(chan error, 1)
 	go func() { ended <- command.Wait() }()
@@ -316,7 +306,11 @@ func runServerRestart(ctx context.Context, words []string, wait time.Duration) e
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("the restart command failed: %w: %s", err, fileTail(output.Name(), 500))
+	why := fileTail(output.Name(), 500)
+	if why == "" {
+		why = err.Error()
+	}
+	return fmt.Errorf("%w: %s", errRestartFailed, why)
 }
 
 // fileTail is the end of the restart command's output, for the error text.
@@ -340,7 +334,7 @@ func checkRestart(ctx context.Context, store bus.Store, before hostedServers, wa
 		var missing error
 		switch {
 		case !allGone(before.runtimes):
-			missing = errors.New("the old Zalki servers still run")
+			missing = fmt.Errorf("%w: the old Zalki servers still run", errRestartFailed)
 		case !ok || now.PID == 0 || now.PID == before.server.PID:
 			missing = errors.New("no new background server is confirmed")
 		default:
@@ -385,7 +379,7 @@ func noOldServerUnder(ctx context.Context, store bus.Store, record recordedServe
 		return err
 	}
 	if len(oldHostedServers([]recordedServer{record}, report.Runtimes)) > 0 {
-		return errors.New("the new background server still holds an old Zalki server")
+		return fmt.Errorf("%w: the new background server still holds an old Zalki server", errRestartFailed)
 	}
 	return nil
 }

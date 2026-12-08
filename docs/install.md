@@ -70,6 +70,23 @@ steps, then run `zalki doctor`.
 - Without Homebrew, `zalki upgrade` fails: install the new binary yourself, then
   run `zalki upgrade --config-only`.
 
+### Codex background service
+
+Codex can run a background service that stays on after you close Codex. After an
+upgrade, that service may still run the older Zalki. `zalki upgrade` then offers
+to restart it, and `zalki doctor` shows the command:
+
+```sh
+codex app-server daemon restart
+```
+
+- Run it from a terminal outside Codex.
+- It restarts the service for every thread the service runs. Busy work may stop.
+  Before it asks, `zalki upgrade` names the threads it knows are busy.
+- Open threads may reconnect on their own. If a thread stays disconnected,
+  reopen it with `codex resume`.
+- A restart can take a few minutes. Zalki never stops it.
+
 ### Your own keys and hooks
 
 You may add keys to the Zalki entry, for example `env` in `mcpServers.zalki`.
