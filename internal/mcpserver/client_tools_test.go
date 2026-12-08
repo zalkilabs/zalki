@@ -206,7 +206,7 @@ func TestAWrongKeyIsAnsweredInTheWordsOfTheClientForGrokOnly(t *testing.T) {
 	if got := text("grok", map[string]any{"actor": chat.ID, "capability": key}); isErrorResult(got) {
 		t.Fatalf("grok, right key was refused: %s", got)
 	}
-	if keyNoLongerValid != "This chat's Zalki key is no longer valid. Ask the user to type /zalki-connect in this chat." {
+	if keyNoLongerValid != "This chat's Zalki key is no longer valid. If a new key follows, call again with it. If not, ask the user to type /zalki-connect." {
 		t.Fatal("the words of the refusal changed")
 	}
 }
@@ -218,4 +218,36 @@ func isErrorResult(raw string) bool {
 	}
 	_ = json.Unmarshal([]byte(raw), &parsed)
 	return parsed.IsError
+}
+
+// A call without a key is refused before anything is done with it. Grok Build gets words that send it to
+// the hook and to one lookup, never to files; every other client keeps the usual text.
+func TestACallWithoutAKeyIsRefusedInTheWordsOfTheClientForGrokOnly(t *testing.T) {
+	want := "This call needs your Zalki actor and capability. Never search files for a key. If no key follows this answer, call list_agents once with no arguments. If you get a key, retry the refused call once. If you still have no key, ask the user to type /zalki-connect in this chat."
+	for _, client := range []string{"grok", ""} {
+		clientTransport, serverTransport := mcp.NewInMemoryTransports()
+		server, err := newServerFor(&fakeBus{}, client, grok.StartInstruction).Connect(t.Context(), serverTransport, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer server.Close()
+		session, err := mcp.NewClient(&mcp.Implementation{Name: "key", Version: "0"}, nil).Connect(t.Context(), clientTransport, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		for _, name := range []string{"send_message", "reply_message", "ack_message", "list_messages", "watch_agent", "set_task"} {
+			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
+			if err != nil || !result.IsError {
+				t.Fatalf("%q %s: a call without a key was not refused: %v", client, name, err)
+			}
+			text := result.Content[0].(*mcp.TextContent).Text
+			if client == "grok" && text != want {
+				t.Errorf("%s: %q", name, text)
+			}
+			if client == "" && (text == want || !strings.Contains(text, "is required in every "+name+" call")) {
+				t.Errorf("another client, %s: %q", name, text)
+			}
+		}
+	}
 }

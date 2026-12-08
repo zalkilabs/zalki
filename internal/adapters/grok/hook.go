@@ -28,6 +28,22 @@ const (
 	userConnectAlias = "/user:zalki-connect"
 )
 
+// toolDone and toolFailed are the client's two events after a tool call. A call of an MCP tool that
+// answers with an error runs only the second one, so a refused or keyless Zalki call would give a chat
+// neither its key nor its messages without it.
+const (
+	toolDone   = "PostToolUse"
+	toolFailed = "PostToolUseFailure"
+)
+
+// replyEvent is the event name a reply must carry: the one the client sent.
+func replyEvent(event agent.HookInput) string {
+	if event.NativeEvent == toolFailed {
+		return toolFailed
+	}
+	return toolDone
+}
+
 // nativeFields are the client's own hook keys that core keeps for this adapter: the name of the tool
 // a tool hook is about. Its input is not kept (core cannot hold an object, and nothing here needs it).
 var nativeFields = []agent.NativeField{{Key: "tool_name", Kind: agent.NativeString, Capture: agent.CaptureNone}}
@@ -50,7 +66,8 @@ func typedConnect(prompt string) bool {
 
 // HandleHook carries a chat's key and its messages. The hook of a prompt that is the typed connect
 // command gives the chat the user's permit. After a tool call it hands a chat that has no key its key,
-// when the call is a call of a Zalki tool or a message is waiting, and delivers the waiting messages.
+// when the call is a call of a Zalki tool or a message is waiting, and delivers the waiting messages. A
+// failed call counts only when it is a call of a Zalki tool.
 // The text of a hook that holds message bodies never holds a command to run, and the other way round:
 // the one text that carries a command is the answer to the connect tool and has no message in it.
 func (Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error) {
@@ -69,18 +86,23 @@ func (Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id string,
 	return false, nil
 }
 
-// afterToolCall is the PostToolUse hook: the chat is busy; then a key and messages as above.
+// afterToolCall is the hook after a tool call: the chat is busy; then a key and messages as above.
 func afterToolCall(host agent.LifecycleHost, event agent.HookInput, id string, output io.Writer) error {
+	// The failure of another tool can be the user stopping it, and the text of its hook may then never
+	// reach the model: a message taken here would count as delivered and be lost to the chat.
+	if event.NativeEvent == toolFailed && !strings.HasPrefix(toolName(event), zalkiToolPrefix) {
+		return nil
+	}
 	if err := host.UpdateSession(id, model.StateBusy, false); err != nil {
 		return err
 	}
-	tool := toolName(event)
+	tool, reply := toolName(event), replyEvent(event)
 	if tool == connectTool {
-		return answerConnect(host, output)
+		return answerConnect(host, reply, output)
 	}
 	// A call of a Zalki tool by a chat that has no key was made without one: it gets the key with the
 	// answer (the result of the call said so), together with any message that is waiting.
-	return deliver(host, id, strings.HasPrefix(tool, zalkiToolPrefix), output)
+	return deliver(host, id, strings.HasPrefix(tool, zalkiToolPrefix), reply, output)
 }
 
 // claimTakenText is what the model is told when the chat's identity cannot be claimed again.
@@ -91,15 +113,15 @@ const claimTakenText = "This chat's Zalki identity has already been claimed. Ask
 // and the answer tells the model to ask the user to type the command. A granted claim also gets the start
 // code and the one command that starts the wake helper: this is the only text that carries that command,
 // and it never holds a message. Messages are not delivered here.
-func answerConnect(host agent.LifecycleHost, output io.Writer) error {
+func answerConnect(host agent.LifecycleHost, event string, output io.Writer) error {
 	grant, err := claimIdentity(host, now())
 	if err != nil {
 		return err
 	}
 	if grant.Capability == "" {
-		return writeContext(output, claimTakenText)
+		return writeContext(output, event, claimTakenText)
 	}
-	return writeContext(output, grant.Instructions+"\n"+startText(host))
+	return writeContext(output, event, grant.Instructions+"\n"+startText(host))
 }
 
 // startText is the part of the connect answer that starts the wake helper: the command, with a start code
@@ -147,7 +169,7 @@ func StartInstruction(nonce string) string {
 
 // deliver writes the waiting messages. A chat that has no key yet gets its key in the same text when a
 // message is waiting or when claim is set, so that it can answer at once.
-func deliver(host agent.LifecycleHost, id string, claim bool, output io.Writer) error {
+func deliver(host agent.LifecycleHost, id string, claim bool, event string, output io.Writer) error {
 	text, err := host.EmitPending(id)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -170,7 +192,7 @@ func deliver(host agent.LifecycleHost, id string, claim bool, output io.Writer) 
 	if len(parts) == 0 {
 		return claimErr
 	}
-	return errors.Join(claimErr, writeContext(output, strings.Join(parts, "\n")))
+	return errors.Join(claimErr, writeContext(output, event, strings.Join(parts, "\n")))
 }
 
 // credentialsText is what a chat is told with its key when the key comes with a message or with a call
@@ -200,9 +222,9 @@ func claimIfNew(host agent.LifecycleHost) (credentials string, err error) {
 }
 
 // writeContext writes the reply the client reads after a tool call: text for the model, after the
-// result of the call.
-func writeContext(output io.Writer, text string) error {
-	raw, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "PostToolUse", "additionalContext": text}})
+// result or the error of the call.
+func writeContext(output io.Writer, event, text string) error {
+	raw, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": event, "additionalContext": text}})
 	if err != nil {
 		return err
 	}

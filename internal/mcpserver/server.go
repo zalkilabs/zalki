@@ -243,7 +243,7 @@ func newServerFor(service Bus, client string, start StartText) *mcp.Server {
 			"runtime.needs_restart means reconnect this server.",
 	})
 	service = busFor(service, client)
-	definitions := append(toolTable(), clientTools(client, start)...)
+	definitions := withClientWords(client, append(toolTable(), clientTools(client, start)...))
 	server.AddReceivingMiddleware(attestCalls(service), argumentHints(definitions))
 	for _, definition := range definitions {
 		definition.register(server, service)

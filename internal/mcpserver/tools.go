@@ -36,7 +36,9 @@ type toolDefinition struct {
 	// credentials says the tool needs a proof of who calls: the actor and
 	// capability of the start text, or the identity the client gives the call.
 	credentials bool
-	validate    func(map[string]json.RawMessage) error
+	// noKey is the whole refusal of a call that lacks them, when the client has its own words.
+	noKey    string
+	validate func(map[string]json.RawMessage) error
 }
 
 type toolSpec struct {

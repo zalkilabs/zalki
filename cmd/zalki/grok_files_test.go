@@ -63,7 +63,7 @@ func TestGrokBuildFilesAreWrittenAndRemovedWithTheirFolders(t *testing.T) {
 	run.manage("install")
 	hooks := readFile(t, run.path("hooks", "zalki.json"))
 	skill := readFile(t, run.path("skills", "zalki-connect", "SKILL.md"))
-	if strings.Count(hooks, "'hook' '--agent' 'grok'") != 6 || !strings.Contains(readFile(t, run.path("config.toml")), "[mcp_servers.zalki]") {
+	if strings.Count(hooks, "'hook' '--agent' 'grok'") != 7 || !strings.Contains(readFile(t, run.path("config.toml")), "[mcp_servers.zalki]") {
 		t.Fatalf("hook file or MCP block is not as declared:\n%s", hooks)
 	}
 	if !strings.Contains(skill, "name: zalki-connect") || !strings.Contains(skill, "begins with `/opt/homebrew/bin/zalki grok-listen`") || !strings.Contains(skill, "disable-model-invocation: true") {

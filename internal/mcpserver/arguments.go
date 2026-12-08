@@ -102,6 +102,9 @@ func checkCredentials(definition toolSpec, arguments map[string]json.RawMessage)
 	if len(missing) == 0 {
 		return nil
 	}
+	if definition.noKey != "" {
+		return errors.New(definition.noKey)
+	}
 	return fmt.Errorf("%s is required in every %s call; %s", strings.Join(missing, " and "), definition.name, sessionStartHint)
 }
 
