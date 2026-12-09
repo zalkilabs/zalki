@@ -79,27 +79,60 @@ func (h hookRuntime) ApplyLifecycle(policy func(model.SessionView) (agent.Lifecy
 		if !ok || err != nil {
 			return err
 		}
-		change, err := policy(viewOf(v))
+		snapshot := listenerView(h.store, v)
+		change, err := policy(snapshot)
 		if err != nil {
 			return err
 		}
 		if !transitionAllowed(h.event, change.Transition) {
 			return model.NewError(model.CodeInvalidTransition, "lifecycle transition is not allowed for this hook event")
 		}
-		switch change.Transition {
-		case agent.TransitionPromptReactivate:
-			v.State, v.UpdatedAt, v.Retired, v.RetiredReason = model.StateBusy, model.Timestamp(), false, ""
-		case agent.TransitionReady:
-			// As in Update, a stop never revives a retired conversation.
-			if !v.Retired {
-				v.State, v.UpdatedAt = model.StateReady, model.Timestamp()
-			}
+		if change.Transition == agent.TransitionNone && change.AdapterState == nil && !change.EndListener {
+			return h.changeListenerState(v, snapshot.ListenerState, change)
 		}
+		if err := endInterruptedListener(h, &v, change.EndListener); err != nil {
+			return err
+		}
+		applyLifecycleTransition(&v, change.Transition)
 		if err := h.store.applyAdapterState(&v, change.AdapterState); err != nil {
 			return err
 		}
-		return saveSessionFor(h.store, v, lifecycleCause(h.event))
+		if err := saveSessionFor(h.store, v, lifecycleCause(h.event)); err != nil {
+			return err
+		}
+		err = h.changeListenerState(v, snapshot.ListenerState, change)
+		if change.EndListener {
+			return err
+		}
+		leaveDeliveryAvailable(h.store, v.ID, err)
+		return nil
 	})
+}
+
+func endInterruptedListener(h hookRuntime, v *model.Session, end bool) error {
+	if !end {
+		return nil
+	}
+	if h.event != "Interrupt" {
+		return model.NewError(model.CodeInvalidTransition, "only an interrupted turn can end its listener")
+	}
+	if err := os.Remove(listenOfferPath(h.store.dir, v.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	releaseListenerLease(v)
+	return nil
+}
+
+func applyLifecycleTransition(v *model.Session, transition agent.LifecycleTransition) {
+	switch transition {
+	case agent.TransitionPromptReactivate:
+		v.State, v.UpdatedAt, v.Retired, v.RetiredReason = model.StateBusy, model.Timestamp(), false, ""
+	case agent.TransitionReady:
+		if !v.Retired {
+			v.State, v.UpdatedAt = model.StateReady, model.Timestamp()
+		}
+	case agent.TransitionNone:
+	}
 }
 
 // storeRefusal keeps the credential of a refused claim and stores the state the policy names. A

@@ -11,6 +11,7 @@ import (
 
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
+	"github.com/zalkilabs/zalki/internal/termtext"
 )
 
 // permitTTL is how long the user's typed connect command lets the chat claim a key again.
@@ -23,6 +24,7 @@ var now = time.Now
 // starts the name of every Zalki tool.
 const (
 	connectTool      = "zalki__connect"
+	listenTool       = "zalki__listen"
 	zalkiToolPrefix  = "zalki__"
 	connectCommand   = "/zalki-connect"
 	userConnectAlias = "/user:zalki-connect"
@@ -69,8 +71,8 @@ func typedConnect(prompt string) bool {
 // when the call is a call of a Zalki tool or a message is waiting, and delivers the waiting messages. A
 // failed call counts only when it is a call of a Zalki tool.
 // The text of a hook that holds message bodies never holds a command to run, and the other way round:
-// the one text that carries a command is the answer to the connect tool and has no message in it.
-func (Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error) {
+// listen returns its command in the tool result and typed connect returns its command in hook context.
+func (a Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id string, output io.Writer) (bool, error) {
 	lifecycle, ok := host.(agent.LifecycleHost)
 	if !ok {
 		return false, errors.New("Grok Build hook host lacks lifecycle support")
@@ -78,16 +80,19 @@ func (Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id string,
 	switch event.Event {
 	case "UserPromptSubmit":
 		if typedConnect(event.Prompt) {
-			return false, lifecycle.ApplyLifecycle(permitPolicy(now()))
+			return false, a.beginRepair(lifecycle, now())
 		}
+		return false, a.finishWakeTurn(lifecycle, false)
+	case "Stop", "Interrupt":
+		return false, a.finishWakeTurn(lifecycle, event.Event == "Interrupt")
 	case "PostToolUse":
-		return true, afterToolCall(lifecycle, event, id, output)
+		return true, a.afterToolCall(lifecycle, event, id, output)
 	}
 	return false, nil
 }
 
 // afterToolCall is the hook after a tool call: the chat is busy; then a key and messages as above.
-func afterToolCall(host agent.LifecycleHost, event agent.HookInput, id string, output io.Writer) error {
+func (a Adapter) afterToolCall(host agent.LifecycleHost, event agent.HookInput, id string, output io.Writer) error {
 	// The failure of another tool can be the user stopping it, and the text of its hook may then never
 	// reach the model: a message taken here would count as delivered and be lost to the chat.
 	if event.NativeEvent == toolFailed && !strings.HasPrefix(toolName(event), zalkiToolPrefix) {
@@ -98,11 +103,22 @@ func afterToolCall(host agent.LifecycleHost, event agent.HookInput, id string, o
 	}
 	tool, reply := toolName(event), replyEvent(event)
 	if tool == connectTool {
-		return answerConnect(host, reply, output)
+		return a.answerConnect(host, reply, output)
+	}
+	if tool == listenTool && reply == toolDone {
+		// The authenticated tool result already carries a start command. Keep the inbox
+		// queued until a different exchange can deliver it without that command.
+		return nil
+	}
+	if reply == toolFailed && (tool == listenTool || tool == "zalki__list_agents") {
+		stopped, err := stopSetup(host, tool)
+		if err != nil || stopped {
+			return err
+		}
 	}
 	// A call of a Zalki tool by a chat that has no key was made without one: it gets the key with the
 	// answer (the result of the call said so), together with any message that is waiting.
-	return deliver(host, id, strings.HasPrefix(tool, zalkiToolPrefix), reply, output)
+	return a.deliver(host, id, tool, reply, output)
 }
 
 // claimTakenText is what the model is told when the chat's identity cannot be claimed again.
@@ -111,9 +127,8 @@ const claimTakenText = "This chat's Zalki identity has already been claimed. Ask
 // answerConnect answers the connect tool. The claim is the first one of a new chat or a repair with the
 // user's permit; any other claim is refused (the permit ran out, or the model called the tool by itself),
 // and the answer tells the model to ask the user to type the command. A granted claim also gets the start
-// code and the one command that starts the wake helper: this is the only text that carries that command,
-// and it never holds a message. Messages are not delivered here.
-func answerConnect(host agent.LifecycleHost, event string, output io.Writer) error {
+// code and the command that starts the wake helper. Messages stay queued for a later tool.
+func (a Adapter) answerConnect(host agent.LifecycleHost, event string, output io.Writer) error {
 	grant, err := claimIdentity(host, now())
 	if err != nil {
 		return err
@@ -121,18 +136,18 @@ func answerConnect(host agent.LifecycleHost, event string, output io.Writer) err
 	if grant.Capability == "" {
 		return writeContext(output, event, claimTakenText)
 	}
-	return writeContext(output, event, grant.Instructions+"\n"+startText(host))
+	return writeContext(output, event, grant.Instructions+"\n"+a.startText(host))
 }
 
 // startText is the part of the connect answer that starts the wake helper: the command, with a start code
 // made for this chat now. When the code cannot be made the chat still has its key and gets messages at its
 // next tool call; the text says that the wake helper could not be prepared, and why in a fixed word.
-func startText(host agent.LifecycleHost) string {
+func (a Adapter) startText(host agent.LifecycleHost) string {
 	nonce, err := host.OfferListenNonce()
 	if err != nil {
 		return "Zalki could not prepare the wake helper for this chat yet (" + offerFailure(err) + "). Messages still reach this chat at its next tool call."
 	}
-	return StartInstruction(nonce)
+	return a.StartInstruction(nonce)
 }
 
 // offerFailure names why no start code was made, in a fixed word.
@@ -164,12 +179,24 @@ func StartCommand(nonce string) string {
 
 // StartInstruction is the sentence that goes with the command.
 func StartInstruction(nonce string) string {
-	return "To let messages wake this chat while it is idle, run this command in the background now, and do not wait for it: " + StartCommand(nonce)
+	return Adapter{}.StartInstruction(nonce)
+}
+
+// StartInstruction uses only the code issued by the service and trusted invocation paths.
+func (a Adapter) StartInstruction(nonce string) string {
+	command := StartCommand(nonce)
+	if a.configFile != "" {
+		command += " --config " + termtext.ShellQuote(a.configFile)
+	}
+	if a.stateDir != "" {
+		command += " --state " + termtext.ShellQuote(a.stateDir)
+	}
+	return "To let messages wake this chat while it is idle, run this command in the background now, and do not wait for it: " + command
 }
 
 // deliver writes the waiting messages. A chat that has no key yet gets its key in the same text when a
 // message is waiting or when claim is set, so that it can answer at once.
-func deliver(host agent.LifecycleHost, id string, claim bool, event string, output io.Writer) error {
+func (a Adapter) deliver(host agent.LifecycleHost, id, tool, event string, output io.Writer) error {
 	text, err := host.EmitPending(id)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -177,10 +204,17 @@ func deliver(host agent.LifecycleHost, id string, claim bool, event string, outp
 	if err != nil {
 		return err
 	}
-	if text == "" && !claim {
-		return nil
+	var credentials string
+	var claimErr error
+	if text != "" || strings.HasPrefix(tool, zalkiToolPrefix) {
+		credentials, claimErr = claimIfNew(host)
+		if tool == "zalki__list_agents" && credentials == "" {
+			// A successful first lookup can still return no grant. Spend that setup
+			// attempt, while the ordinary hook below can deliver its pending bodies.
+			_, stopErr := stopSetup(host, tool)
+			claimErr = errors.Join(claimErr, stopErr)
+		}
 	}
-	credentials, claimErr := claimIfNew(host)
 	// A failed claim still delivers the messages that were just taken from the journal.
 	parts := make([]string, 0, 2)
 	if credentials != "" {
@@ -190,7 +224,11 @@ func deliver(host agent.LifecycleHost, id string, claim bool, event string, outp
 		parts = append(parts, text)
 	}
 	if len(parts) == 0 {
-		return claimErr
+		// The MCP result of an inbox lookup can carry bodies even if the hook has none.
+		if claimErr != nil || tool == "zalki__list_messages" {
+			return claimErr
+		}
+		return a.writeListenOffer(host, event, output)
 	}
 	return errors.Join(claimErr, writeContext(output, event, strings.Join(parts, "\n")))
 }
@@ -215,7 +253,7 @@ func claimIfNew(host agent.LifecycleHost) (credentials string, err error) {
 		fresh = true
 		return claimPolicy(now())(view)
 	})
-	if err != nil || !fresh {
+	if err != nil || !fresh || grant.Capability == "" {
 		return "", err
 	}
 	return credentialsText(grant), nil

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
@@ -292,6 +293,7 @@ func (s Store) Ack(actor, key, id string) (result model.Message, resultErr error
 		if first {
 			s.logEvent(slog.LevelInfo, "message.acknowledged", messageEvent(msg))
 		}
+		recordListenerResponse(s, msg, agent.ListenerMessageAcknowledged)
 		return nil
 	})
 	return msg, err

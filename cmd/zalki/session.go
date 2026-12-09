@@ -8,7 +8,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/zalkilabs/zalki/internal/adapters/grok"
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/mcpserver"
@@ -63,7 +62,7 @@ func newMCPCommand(opts *commandOptions) *cobra.Command {
 				case <-time.After(2 * time.Second):
 				}
 			}()
-			return mcpStopError(cmd.Context(), mcpserver.RunFor(cmd.Context(), service, client, grok.StartInstruction, input, output))
+			return mcpStopError(cmd.Context(), mcpserver.RunFor(cmd.Context(), service, client, configuredGrok(opts.home, *opts.snapshot).StartInstruction, input, output))
 		},
 	}
 	cmd.Flags().StringVar(&client, "client", "", "serve the tools of one client as well (the config of that client sets it)")

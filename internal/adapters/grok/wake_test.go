@@ -176,6 +176,15 @@ func TestAStaleOrUnknownHintDoesNotWakeOrEndTheHelper(t *testing.T) {
 	}
 }
 
+func TestWakeNoticeHandlesMessagesBeforeListeningAgain(t *testing.T) {
+	read := strings.Index(wakeLine, "`list_messages`")
+	handle := strings.Index(wakeLine, "Reply to messages")
+	listen := strings.Index(wakeLine, "before listening again")
+	if read < 0 || handle <= read || listen <= handle || strings.Contains(wakeLine, "grok-listen") {
+		t.Fatalf("wake notice: %q", wakeLine)
+	}
+}
+
 func TestARefusedHelperPrintsOneFixedSentenceAndReturnsTheError(t *testing.T) {
 	for code, want := range map[model.ErrorCode]string{
 		model.CodeUnauthorized: "Zalki refused to listen: the start code is wrong, was used or has expired.",
@@ -209,7 +218,7 @@ type healthHost struct{ status model.ListenerStatus }
 
 func (h healthHost) Listener(model.Session) model.ListenerStatus { return h.status }
 
-func TestHealthAndTheRecoveryHintNameTheTypedCommand(t *testing.T) {
+func TestHealthExplainsIdleDeliveryAndWhenToRepair(t *testing.T) {
 	for status, want := range map[model.ListenerStatus][2]string{
 		model.ListenerRunning:  {"native_background_shell_exit", "running"},
 		model.ListenerStale:    {"deferred", "stale"},
@@ -221,7 +230,12 @@ func TestHealthAndTheRecoveryHintNameTheTypedCommand(t *testing.T) {
 			t.Errorf("%v: %q %q", status, transport, listener)
 		}
 		hint := Adapter{}.RecoveryHint(model.SessionDiagnostic{ListenerHealth: listener})
-		if (listener == "running") != (hint == "") || (hint != "" && hint != "Type /zalki-connect in that chat.") {
+		wantHint := map[string]string{
+			"running": "", "stale": "Type /zalki-connect in that chat to repair its wake helper.",
+			"legacy_running": "Type /zalki-connect in that chat to repair its wake helper.",
+			"not_armed":      "Idle wake is off for this chat. Messages arrive at the next tool call.",
+		}
+		if hint != wantHint[listener] {
 			t.Errorf("%s: hint %q", listener, hint)
 		}
 	}

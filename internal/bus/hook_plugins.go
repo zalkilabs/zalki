@@ -63,6 +63,7 @@ func (s *Service) sessionStartupOutput(hooks agent.HookAdapter, current model.Se
 		if err != nil {
 			return err
 		}
+		initializeListenerCycle(s.Store, current, fresh, reserve)
 		fits := func(text string) (bool, error) {
 			with := startup
 			with.Instructions += "\n" + text

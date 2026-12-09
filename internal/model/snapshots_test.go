@@ -14,11 +14,13 @@ func TestSessionViewCredentialBoundary(t *testing.T) {
 	}{
 		{"Actor", reflect.TypeOf("")}, {"Kind", reflect.TypeOf("")}, {"Generation", reflect.TypeOf("")},
 		{"State", reflect.TypeOf(SessionState(""))}, {"Retired", reflect.TypeOf(false)},
-		{"AdapterState", reflect.TypeOf(json.RawMessage(nil))}, {"ListenerRunning", reflect.TypeOf(false)},
+		{"AdapterState", reflect.TypeOf(json.RawMessage(nil))}, {"ListenerState", reflect.TypeOf(json.RawMessage(nil))},
+		{"ListenerStartTaken", reflect.TypeOf(false)}, {"ListenerRunning", reflect.TypeOf(false)},
+		{"ListenerHandoff", reflect.TypeOf(false)},
 	}
 	typeOf := reflect.TypeOf(SessionView{})
 	if typeOf.NumField() != len(want) {
-		t.Fatalf("SessionView has %d fields; only the seven credential-free fields are allowed", typeOf.NumField())
+		t.Fatalf("SessionView has %d fields; exactly %d credential-free fields are allowed", typeOf.NumField(), len(want))
 	}
 	for i, expected := range want {
 		field := typeOf.Field(i)

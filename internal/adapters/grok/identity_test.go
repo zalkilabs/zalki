@@ -127,13 +127,14 @@ func TestChecksNameChatsWhoseClaimWasRefused(t *testing.T) {
 // fakeHost runs the policies a handler hands to core, on a state of its own, and answers as core does: a
 // grant for a recovery, none for a refusal. It keeps the state the policies name.
 type fakeHost struct {
-	state    json.RawMessage
-	pending  string
-	busy     int
-	claims   int
-	nonce    string
-	nonceErr error
-	offers   int
+	state         json.RawMessage
+	listenerState json.RawMessage
+	pending       string
+	busy          int
+	claims        int
+	nonce         string
+	nonceErr      error
+	offers        int
 }
 
 func (h *fakeHost) OfferListenNonce() (string, error) {
@@ -157,7 +158,10 @@ func (h *fakeHost) EmitPending(string) (string, error) {
 func (*fakeHost) CompletedNativePrompt(string, string) (string, error) { return "", nil }
 
 func (h *fakeHost) ApplyLifecycle(policy func(model.SessionView) (agent.LifecycleChange, error)) error {
-	change, err := policy(model.SessionView{Actor: "grok:x", Kind: "grok", AdapterState: h.state})
+	change, err := policy(model.SessionView{Actor: "grok:x", Kind: "grok", AdapterState: h.state, ListenerState: h.listenerState})
+	if err == nil && change.ListenerState != nil {
+		h.listenerState = change.ListenerState
+	}
 	if err == nil && change.AdapterState != nil {
 		h.state = change.AdapterState
 	}
@@ -165,7 +169,7 @@ func (h *fakeHost) ApplyLifecycle(policy func(model.SessionView) (agent.Lifecycl
 }
 
 func (h *fakeHost) ClaimRecovery(policy func(model.SessionView) (agent.RecoveryDecision, error)) (agent.RecoveryGrant, error) {
-	decision, err := policy(model.SessionView{Actor: "grok:x", Kind: "grok", AdapterState: h.state})
+	decision, err := policy(model.SessionView{Actor: "grok:x", Kind: "grok", AdapterState: h.state, ListenerState: h.listenerState})
 	if err != nil {
 		return agent.RecoveryGrant{}, err
 	}

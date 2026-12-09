@@ -128,24 +128,29 @@ func (v JournalView) EventWindow() (window EventWindow, err error) {
 // EventAt verifies the stored event and its expected epoch and sequence.
 func (v JournalView) EventAt(epoch string, sequence uint64) (event model.Event, err error) {
 	err = v.use(func(store Store) error {
-		data, err := readScopedPluginBytes(store, filepath.Join(store.dir, eventRecordPath(sequence)), maxEventBytes)
-		if err != nil {
-			return err
-		}
-		var record eventRecord
-		if err := statefile.DecodeStrictRecordJSON(data, &record); err != nil {
-			return err
-		}
-		if err := record.validate(); err != nil {
-			return err
-		}
-		if record.Epoch != epoch || record.Sequence != sequence {
-			return statefile.ErrInvalidData
-		}
-		event = record.Event
-		return nil
+		var readErr error
+		event, readErr = readEventAt(store, epoch, sequence)
+		return readErr
 	})
 	return event, err
+}
+
+func readEventAt(store Store, epoch string, sequence uint64) (model.Event, error) {
+	data, err := readScopedPluginBytes(store, filepath.Join(store.dir, eventRecordPath(sequence)), maxEventBytes)
+	if err != nil {
+		return model.Event{}, err
+	}
+	var record eventRecord
+	if err := statefile.DecodeStrictRecordJSON(data, &record); err != nil {
+		return model.Event{}, err
+	}
+	if err := record.validate(); err != nil {
+		return model.Event{}, err
+	}
+	if record.Epoch != epoch || record.Sequence != sequence {
+		return model.Event{}, statefile.ErrInvalidData
+	}
+	return record.Event, nil
 }
 
 // MaxMessageRecordBytes bounds the persisted message encoding.

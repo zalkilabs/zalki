@@ -158,8 +158,11 @@ func TestTheListenToolAnswersWithTheStartCommandForTheChatsOwnKey(t *testing.T) 
 	if result := run(refused, map[string]any{"actor": "grok:x", "capability": "k"}); !result.IsError {
 		t.Fatal("a refused listen was not an error")
 	}
-	if result := run(&fakeBus{}, map[string]any{"actor": "grok:x"}); !result.IsError {
-		t.Fatal("listen without a key was accepted")
+	withoutKey := &fakeBus{}
+	missing := run(withoutKey, map[string]any{"actor": "grok:x"})
+	body, _ := json.Marshal(missing)
+	if !missing.IsError || len(withoutKey.calls) != 0 || !strings.Contains(string(body), listenNeedsKey) || strings.Contains(string(body), "list_agents") {
+		t.Fatal("a keyless listen did not stop setup and preserve next-tool delivery")
 	}
 }
 

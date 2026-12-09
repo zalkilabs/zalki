@@ -39,7 +39,7 @@ it wrote in `installation.json` in the state folder.
 | Cursor | `~/.cursor/mcp.json` | `mcpServers.zalki` with `command`, `args` |
 | Grok Build | `~/.grok/config.toml` | table `[mcp_servers.zalki]` with `command`, `args` |
 | Grok Build | `~/.grok/hooks/zalki.json` | hooks for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `StopCancelled`, `SessionEnd` |
-| Grok Build | `~/.grok/skills/zalki-connect/SKILL.md` | the `/zalki-connect` command |
+| Grok Build | `~/.grok/skills/zalki-connect/SKILL.md` | the `/zalki-connect` command to repair a chat or start idle wake in a chat already open at upgrade. If the older tool server is still running with custom paths supplied only through `--state` or `--config`, restart the chat before re-arming the helper. |
 | Antigravity CLI | `~/.gemini/config/hooks.json` | hooks for `SessionStart`, `PreInvocation`, `Stop` |
 | Antigravity CLI | `~/.gemini/config/mcp_config.json` | `mcpServers.zalki` with `command`, `args` |
 

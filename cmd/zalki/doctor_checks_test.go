@@ -266,6 +266,17 @@ func TestLegacyRunningListenerIsCounted(t *testing.T) {
 	}
 }
 
+func TestDoctorShowsIncompleteWakeSetup(t *testing.T) {
+	const fix = "The wake helper could not start. Messages arrive at the next tool call."
+	report := bus.DiagnosticReport{Sessions: []model.SessionDiagnostic{{
+		ID: "grok:1", Kind: "grok", Liveness: model.LivenessAlive, ListenerHealth: "setup_incomplete", RecoveryHint: fix,
+	}}}
+	checks := listenerChecks(report)
+	if len(checks) != 1 || checks[0].Fix != fix {
+		t.Fatal("doctor omitted the chat's setup status")
+	}
+}
+
 // A plugin note comes from outside the doctor: control bytes never reach the terminal.
 func TestPluginNotesAreShownAsPlainText(t *testing.T) {
 	got := pluginChecks(doctorBackgroundView{EnabledPlugins: 1, Notes: []string{"bad\x1b[31m note\x07"}})

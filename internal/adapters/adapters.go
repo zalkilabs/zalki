@@ -23,6 +23,8 @@ type Settings struct {
 	CodexAllowQueueFallback bool
 	// AntigravityIdleWake is the antigravity.idle_wake setting.
 	AntigravityIdleWake bool
+	// Grok carries this invocation's wake setting and helper paths. Its zero value enables idle wake.
+	Grok grok.Adapter
 	// ConfigFile is the resolved Zalki settings path used in refusal guidance.
 	ConfigFile string
 	// ClientVersion is the Zalki build version that Codex receives when its
@@ -50,7 +52,7 @@ func BuiltinWithCodex(allow bool, configFile, clientVersion string) *agent.Regis
 func BuiltinWith(settings Settings) *agent.Registry {
 	list := []agent.Adapter{codex.New(settings.CodexAllowQueueFallback, settings.ConfigFile).WithClientVersion(settings.ClientVersion), claude.New(), cursor.New(), antigravity.New(settings.AntigravityIdleWake)}
 	if offerGrok {
-		list = append(list, grok.New())
+		list = append(list, settings.Grok)
 	}
 	r, err := agent.NewRegistry(list...)
 	if err != nil {

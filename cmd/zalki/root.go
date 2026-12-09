@@ -33,15 +33,16 @@ type commandOptions struct {
 	logger     *slog.Logger
 	registry   *agent.Registry
 	// A nil factory retains an explicitly injected registry in tests/fixtures.
-	registryFactory func(config.Settings, string) *agent.Registry
+	registryFactory func(config.Snapshot) *agent.Registry
 	snapshot        *config.Snapshot
 }
 
 func newCommandOptions(home string) *commandOptions {
-	return &commandOptions{home: home, registry: adapters.Builtin(), registryFactory: func(settings config.Settings, configFile string) *agent.Registry {
+	return &commandOptions{home: home, registry: adapters.Builtin(), registryFactory: func(snapshot config.Snapshot) *agent.Registry {
+		settings := snapshot.Settings
 		return adapters.BuiltinWith(adapters.Settings{
 			CodexAllowQueueFallback: settings.CodexAllowQueueFallback.Value, AntigravityIdleWake: settings.AntigravityIdleWake.Value,
-			ConfigFile: configFile, ClientVersion: buildinfo.Version,
+			Grok: configuredGrok(home, snapshot), ConfigFile: snapshot.Paths.ConfigFile.Value, ClientVersion: buildinfo.Version,
 		})
 	}}
 }
@@ -179,7 +180,7 @@ func (opts *commandOptions) service() (*bus.Service, error) {
 	}
 	registry := opts.registry
 	if opts.registryFactory != nil {
-		registry = opts.registryFactory(opts.snapshot.Settings, opts.snapshot.Paths.ConfigFile.Value)
+		registry = opts.registryFactory(*opts.snapshot)
 	}
 	store, err := bus.NewStore(opts.snapshot.Paths.StateDir.Value, registry, opts.logger,
 		bus.WithMaxBodyBytes(opts.snapshot.Settings.MaxBodyBytes.Value),
