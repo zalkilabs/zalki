@@ -21,7 +21,7 @@ func TestDescriptorNamesTheClientOnce(t *testing.T) {
 		t.Fatalf("the kind and the public label come from one place each: %+v", d)
 	}
 	want := map[string]string{"SessionStart": "SessionStart", "SessionEnd": "SessionEnd", "UserPromptSubmit": "UserPromptSubmit",
-		"PostToolUse": "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt"}
+		"PostToolUse": "PostToolUse", "PostToolUseFailure": "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt"}
 	if d.HookEventKey != "hook_event_name" || len(d.Hooks) != len(want) {
 		t.Fatalf("hook events: %+v", d.Hooks)
 	}
@@ -63,7 +63,7 @@ func TestHookFileHasOneMatcherGroupPerEvent(t *testing.T) {
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
-	if err := json.Unmarshal(raw, &hooks); err != nil || len(hooks.Hooks) != 6 {
+	if err := json.Unmarshal(raw, &hooks); err != nil || len(hooks.Hooks) != 7 {
 		t.Fatalf("hook file shape: %s %v", raw, err)
 	}
 	for event, groups := range hooks.Hooks {

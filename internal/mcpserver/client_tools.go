@@ -23,6 +23,24 @@ func clientTools(client string, start StartText) []toolSpec {
 	return nil
 }
 
+// keylessCall is what a chat of Grok Build is told when it calls without a key, before anything is done
+// with the call. Its start text gives no key, so it must not be sent to look for one: the hook of the
+// refused call brings it, or the one lookup does.
+const keylessCall = "This call needs your Zalki actor and capability. Never search files for a key. If no key follows this answer, call list_agents once with no arguments. If you get a key, retry the refused call once. If you still have no key, ask the user to type /zalki-connect in this chat."
+
+// withClientWords puts the client's own refusal on the tools that need a key.
+func withClientWords(client string, definitions []toolSpec) []toolSpec {
+	if client != clientGrok {
+		return definitions
+	}
+	for i := range definitions {
+		if definitions[i].credentials {
+			definitions[i].noKey = keylessCall
+		}
+	}
+	return definitions
+}
+
 // connectAnswer is the whole result of the connect tool. It holds nothing of the chat: the MCP server does
 // not know which chat is calling. What the chat needs comes in the text that the client's hook adds to the
 // result, which knows the chat.
@@ -60,9 +78,10 @@ func listenToolSpec(start StartText) toolSpec {
 	})
 }
 
-// keyNoLongerValid is what a chat of Grok Build is told when its key is refused: the key can only be
-// replaced by the user's own typed command.
-const keyNoLongerValid = "This chat's Zalki key is no longer valid. Ask the user to type /zalki-connect in this chat."
+// keyNoLongerValid is what a chat of Grok Build is told when its key is refused. A chat that was
+// registered anew gets its new key from the hook that follows the refused call; any other key can only
+// be replaced by the user's own typed command.
+const keyNoLongerValid = "This chat's Zalki key is no longer valid. If a new key follows, call again with it. If not, ask the user to type /zalki-connect."
 
 // busFor is the service as the server for a client serves it. For Grok Build a refused key is answered in
 // the client's own words; every other client gets the service unchanged.

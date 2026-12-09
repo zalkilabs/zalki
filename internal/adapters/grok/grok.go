@@ -79,7 +79,7 @@ func (Adapter) Descriptor() agent.AdapterDescriptor {
 		Kind: kind, Label: label, HookEventKey: "hook_event_name", Native: nativeFields,
 		Hooks: map[string]string{
 			"SessionStart": "SessionStart", "SessionEnd": "SessionEnd", "UserPromptSubmit": "UserPromptSubmit",
-			"PostToolUse": "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt",
+			"PostToolUse": "PostToolUse", toolFailed: "PostToolUse", "Stop": "Stop", "StopCancelled": "Interrupt",
 		},
 		Lifecycle: agent.Lifecycle{StartsOnPrompt: true},
 		// No process names: the owner of a chat comes from the client's own list of open chats (see

@@ -38,7 +38,7 @@ it wrote in `installation.json` in the state folder.
 | Cursor | `~/.cursor/hooks.json` | hooks for `sessionStart`, `sessionEnd`, `beforeSubmitPrompt`, `postToolUse`, `stop` |
 | Cursor | `~/.cursor/mcp.json` | `mcpServers.zalki` with `command`, `args` |
 | Grok Build | `~/.grok/config.toml` | table `[mcp_servers.zalki]` with `command`, `args` |
-| Grok Build | `~/.grok/hooks/zalki.json` | hooks for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `StopCancelled`, `SessionEnd` |
+| Grok Build | `~/.grok/hooks/zalki.json` | hooks for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `StopCancelled`, `SessionEnd` |
 | Grok Build | `~/.grok/skills/zalki-connect/SKILL.md` | the `/zalki-connect` command |
 | Antigravity CLI | `~/.gemini/config/hooks.json` | hooks for `SessionStart`, `PreInvocation`, `Stop` |
 | Antigravity CLI | `~/.gemini/config/mcp_config.json` | `mcpServers.zalki` with `command`, `args` |
