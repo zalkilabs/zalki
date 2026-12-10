@@ -104,12 +104,17 @@ func (s Store) diagnoseSessions(report *DiagnosticReport, sessions []model.Sessi
 		if err != nil {
 			return err
 		}
-		d.Receive = adapter.ReceiveCapabilities(v)
 		if health, ok := adapter.(agent.HealthAdapter); ok {
 			d.TransportHealth, d.ListenerHealth = health.Health(hookRuntime{store: s}, v)
+			// A stale lease can remain in the record until its helper finishes
+			// closing. Show the adapter's fallback delivery during that interval.
+			if d.ListenerHealth == string(model.ListenerStale) {
+				v.Listener = nil
+			}
 		} else {
 			d.TransportHealth = "unknown"
 		}
+		d.Receive = adapter.ReceiveCapabilities(v)
 		d.RecoveryHint = recoveryHint(d, adapter)
 		report.Sessions = append(report.Sessions, d)
 		if !v.Retired && d.Liveness != model.LivenessExited && len(v.AdapterState) > 0 {

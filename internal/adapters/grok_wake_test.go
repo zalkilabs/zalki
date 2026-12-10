@@ -148,8 +148,8 @@ func TestAHelperWithTheStartCodeWakesTheChatOnceAndTheNextCodeNeedsTheKey(t *tes
 	}
 	h := bed.start(code)
 	bed.waitRunning(h)
-	if caps := grok.New().ReceiveCapabilities(adapterTestSession(t, bed.store, bed.chat)); !caps.IdleWake {
-		t.Fatalf("a chat with a running helper must show idle wake: %+v", caps)
+	if d := listenerDiagnostic(t, bed.store, bed.chat); !d.Receive.IdleWake || d.Receive.Delivery != "native_background_shell_exit" {
+		t.Fatalf("a running helper shows idle_wake=%t delivery=%q", d.Receive.IdleWake, d.Receive.Delivery)
 	}
 	// A second helper with the same code is refused: the code was used.
 	if _, err := bed.store.AcquireListenerLeaseByNonce("grok", grokChat, code); err == nil {
@@ -198,17 +198,35 @@ func checkTheNextCodeNeedsTheKey(t *testing.T, bed *wakeBed, key string) {
 
 func listenerHealth(t *testing.T, store bus.Store, id string) string {
 	t.Helper()
-	report, err := (&bus.Service{Store: store}).Store.Diagnostics(t.Context())
+	return listenerDiagnostic(t, store, id).ListenerHealth
+}
+
+func listenerDiagnostic(t *testing.T, store bus.Store, id string) model.SessionDiagnostic {
+	t.Helper()
+	report, err := store.Diagnostics(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, session := range report.Sessions {
 		if session.ID == id {
-			return session.ListenerHealth
+			return session
 		}
 	}
 	t.Fatalf("no diagnostic for %s", id)
-	return ""
+	return model.SessionDiagnostic{}
+}
+
+func TestDoctorShowsNextHookWhileTheGrokHelperCloses(t *testing.T) {
+	b := newWakeBed(t, grokChat)
+	grokEvent(t, b.store, grokChat, "SessionStart", nil)
+	_, _, finish := b.messageWhileHelperCloses(b.firstKey())
+	defer finish()
+
+	d := listenerDiagnostic(t, b.store, b.chat)
+	if d.ListenerHealth != "stale" || d.TransportHealth != "deferred" || d.Receive.IdleWake || d.Receive.Delivery != "next_hook" {
+		t.Errorf("closing helper: listener=%q transport=%q idle_wake=%t delivery=%q",
+			d.ListenerHealth, d.TransportHealth, d.Receive.IdleWake, d.Receive.Delivery)
+	}
 }
 
 // A connect call with no permit, and the permit of another chat, leave a running helper and its key alone.
