@@ -32,11 +32,7 @@ To update Zalki and its client settings later, run `zalki upgrade`. See
    first tool call with no waiting message in a new chat, Zalki offers to start idle wake.
    Grok may ask you to approve a tool or the background helper command.
    If you decline, queued messages arrive at the chat's next tool call.
-   Chats already open during an upgrade keep next-tool delivery. Type
-   `/zalki-connect` in one of those chats to set up idle wake or repair its key. An older tool server still running after the upgrade can omit
-   custom paths supplied only through `--state` or `--config` when it starts the next
-   helper. Restart that chat to load the updated server. Until then, queued messages
-   arrive at the next tool call. See
+   For manual setup or key repair, type `/zalki-connect`. See
    [chat keys](docs/troubleshooting.md#chat-keys).
 5. Antigravity CLI: restart `agy`. At its first model call, a chat is asked to
    start the wake helper by running one command outside the terminal sandbox.
