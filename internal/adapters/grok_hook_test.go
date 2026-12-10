@@ -64,7 +64,7 @@ func TestAnOpenGrokChatRegistersAtItsStart(t *testing.T) {
 	grokHome(t, grokChat)
 	store := grokTestStore(t)
 	out, err := grokHook(t, store, "SessionStart", "new")
-	if err != nil || !strings.Contains(out, "systemMessage") {
+	if err != nil || strings.TrimSpace(out) != `{"hookSpecificOutput":{"hookEventName":"SessionStart"}}` {
 		t.Fatalf("start of an open chat: %q %v", out, err)
 	}
 	session := adapterTestSession(t, store, "grok:"+grokChat)
@@ -74,9 +74,6 @@ func TestAnOpenGrokChatRegistersAtItsStart(t *testing.T) {
 	// The owner is the process the client lists for the chat (this test process), not a parent of the hook.
 	if session.Owner == nil || session.Owner.PID != os.Getpid() || session.Owner.Role != "client" || session.Owner.Start == "" {
 		t.Fatalf("the owner is the listed process: %+v", session.Owner)
-	}
-	if strings.TrimSpace(out) != "{\"systemMessage\":\"Type `/zalki-connect` to let incoming Zalki messages wake this chat while it's idle.\"}" {
-		t.Fatalf("the start reply is one fixed line for the user, never the capability: %q", out)
 	}
 }
 
@@ -139,7 +136,7 @@ func TestAStartWaitsForARowThatComesLate(t *testing.T) {
 	}()
 	store := grokTestStore(t)
 	out, err := grokHook(t, store, "SessionStart", "new")
-	if err != nil || !strings.Contains(out, "systemMessage") {
+	if err != nil || strings.TrimSpace(out) != `{"hookSpecificOutput":{"hookEventName":"SessionStart"}}` {
 		t.Fatalf("a start whose row came late was refused: %q %v", out, err)
 	}
 	if session := adapterTestSession(t, store, "grok:"+grokChat); session.Retired || session.Owner == nil {

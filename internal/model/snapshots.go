@@ -10,8 +10,14 @@ type SessionView struct {
 	State                   SessionState
 	Retired                 bool
 	AdapterState            json.RawMessage
-	// ListenerRunning is set only in the view a recovery policy gets: a listener holds the chat's lease now.
+	// ListenerState is optional, detached state of a listener cycle bound to this registration.
+	ListenerState json.RawMessage
+	// ListenerStartTaken reports that a helper redeemed this cycle's start code.
+	ListenerStartTaken bool
+	// ListenerRunning reports a confirmed lease to recovery and listener policies.
 	ListenerRunning bool
+	// ListenerHandoff says the recorded lease belongs to this cycle or its predecessor.
+	ListenerHandoff bool
 }
 
 // SessionDiagnostic is the diagnostic snapshot supplied to an adapter.

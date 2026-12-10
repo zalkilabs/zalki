@@ -28,11 +28,12 @@ To update Zalki and its client settings later, run `zalki upgrade`. See
 3. Cursor: in each session, start the one `cursor-listen` task that the
    session's Zalki startup guidance names. Without it, Cursor gets messages
    only at its next hook.
-4. Grok Build: no per-chat command is needed to receive a message at the
-   chat's next tool call, or to reply. The client asks you to trust each new
-   folder once, because Zalki adds a hook. Run `/zalki-connect` once in a chat
-   to wake it while it is idle, or to repair its connection when `zalki doctor`
-   or a refusal says so. See [chat keys](docs/troubleshooting.md#chat-keys).
+4. Grok Build asks you to trust each new folder that uses its hooks. At the
+   first tool call with no waiting message in a new chat, Zalki offers to start idle wake.
+   Grok may ask you to approve a tool or the background helper command.
+   If you decline, queued messages arrive at the chat's next tool call.
+   For manual setup or key repair, type `/zalki-connect`. See
+   [chat keys](docs/troubleshooting.md#chat-keys).
 5. Antigravity CLI: restart `agy`. At its first model call, a chat is asked to
    start the wake helper by running one command outside the terminal sandbox.
    Antigravity CLI may ask you to allow it. Without the helper, a chat that has
@@ -54,7 +55,7 @@ agent read the message.
 | Claude Code | hooks and a local socket |
 | Codex | hooks and the Codex app-server |
 | Cursor CLI | hooks and `cursor-listen` |
-| Grok Build | hooks, and a `grok-listen` helper for idle wake that `/zalki-connect` starts |
+| Grok Build | hooks and a `grok-listen` helper that the chat can start for idle wake |
 | Antigravity CLI | hooks, and an `agy-listen` helper for idle wake that the chat starts |
 
 Codex 0.164.0 or newer delivers between tool calls. Cursor, Grok Build and

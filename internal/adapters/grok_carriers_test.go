@@ -48,9 +48,9 @@ func TestAChatGetsItsKeyWithItsFirstMessageAndAnswersAtOnce(t *testing.T) {
 	if _, err := service.Send(context.Background(), bus.SendRequest{Actor: peer.ID, Capability: peerKey, To: chat, MessageID: model.NewUUID(), Body: "hello chat"}); err != nil {
 		t.Fatal(err)
 	}
-	// A tool call of the other chat (no message for it) gives nothing and takes nothing.
-	if out := grokEvent(t, store, other, "PostToolUse", map[string]any{"tool_name": "run_terminal_command"}); out != "" {
-		t.Fatalf("a chat with no message got text: %q", out)
+	// The other chat gets only its own setup offer. The message stays queued for its recipient.
+	if out := grokEvent(t, store, other, "PostToolUse", map[string]any{"tool_name": "run_terminal_command"}); !strings.Contains(out, "`listen`") || keyInText.MatchString(out) || strings.Contains(out, "hello chat") {
+		t.Fatal("the other chat did not get a body-free setup offer")
 	}
 	out := grokEvent(t, store, grokChat, "PostToolUse", map[string]any{"tool_name": "run_terminal_command"})
 	found := keyInText.FindStringSubmatch(out)

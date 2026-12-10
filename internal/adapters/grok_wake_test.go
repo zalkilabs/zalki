@@ -3,6 +3,8 @@ package adapters_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -65,11 +67,13 @@ func (b *wakeBed) keyAndCode(answer string) (key, code string) {
 	return k[1], c[1]
 }
 
-func (b *wakeBed) send(body string) {
+func (b *wakeBed) send(body string) model.Message {
 	b.t.Helper()
-	if _, err := b.service.Send(context.Background(), bus.SendRequest{Actor: b.peerID, Capability: b.peerKey, To: b.chat, MessageID: model.NewUUID(), Body: body}); err != nil {
+	msg, err := b.service.Send(context.Background(), bus.SendRequest{Actor: b.peerID, Capability: b.peerKey, To: b.chat, MessageID: model.NewUUID(), Body: body})
+	if err != nil {
 		b.t.Fatal(err)
 	}
+	return msg
 }
 
 type helper struct {
@@ -89,7 +93,9 @@ func (b *wakeBed) start(startCode string) helper {
 	}
 	ctx, cancel := context.WithCancel(b.t.Context())
 	h := helper{&lockedBuffer{}, make(chan error, 1), cancel}
-	go func() { h.done <- grok.New().Listen(ctx, acquire, grokChat, startCode, h.out) }()
+	go func() {
+		h.done <- grok.New().Listen(ctx, acquire, strings.TrimPrefix(b.chat, "grok:"), startCode, h.out)
+	}()
 	b.t.Cleanup(cancel)
 	return h
 }
@@ -102,7 +108,10 @@ func (b *wakeBed) waitRunning(h helper) {
 		}
 		select {
 		case err := <-h.done:
-			b.t.Skipf("the helper ended before it armed (sandbox?): %v", err)
+			if errors.Is(err, os.ErrPermission) {
+				b.t.Skipf("the test cannot bind its private socket: %v", err)
+			}
+			b.t.Fatalf("the helper ended before it armed: %v", err)
 		default:
 		}
 	}
@@ -139,20 +148,26 @@ func TestAHelperWithTheStartCodeWakesTheChatOnceAndTheNextCodeNeedsTheKey(t *tes
 	}
 	h := bed.start(code)
 	bed.waitRunning(h)
-	if caps := grok.New().ReceiveCapabilities(adapterTestSession(t, bed.store, bed.chat)); !caps.IdleWake {
-		t.Fatalf("a chat with a running helper must show idle wake: %+v", caps)
+	if d := listenerDiagnostic(t, bed.store, bed.chat); !d.Receive.IdleWake || d.Receive.Delivery != "native_background_shell_exit" {
+		t.Fatalf("a running helper shows idle_wake=%t delivery=%q", d.Receive.IdleWake, d.Receive.Delivery)
 	}
 	// A second helper with the same code is refused: the code was used.
 	if _, err := bed.store.AcquireListenerLeaseByNonce("grok", grokChat, code); err == nil {
 		t.Fatal("a used start code gave a second lease")
 	}
-	bed.send("wake up")
+	message := bed.send("wake up")
 	out := bed.end(h, "the helper")
-	if out != "A Zalki message is waiting. Call the Zalki tool `listen` with your Zalki name and key to listen again, then read your messages.\n" {
+	if out != "A Zalki message is waiting. Read your messages with `list_messages` first. Reply to messages that need an answer and acknowledge the others before listening again.\n" {
 		t.Fatalf("the helper printed %q", out)
 	}
 	if strings.Contains(out, "wake up") || strings.Contains(out, key) || strings.Contains(out, code) {
 		t.Fatal("the helper line holds a message, the key or the code")
+	}
+	if _, err := bed.service.IssueListenNonce(bed.chat, key); err == nil {
+		t.Fatal("re-arm was available before handling the wake message")
+	}
+	if _, err := bed.service.Reply(t.Context(), bus.ReplyRequest{Actor: bed.chat, Capability: key, MessageID: message.ID, Body: "awake"}); err != nil {
+		t.Fatal(err)
 	}
 	checkTheNextCodeNeedsTheKey(t, bed, key)
 }
@@ -183,17 +198,35 @@ func checkTheNextCodeNeedsTheKey(t *testing.T, bed *wakeBed, key string) {
 
 func listenerHealth(t *testing.T, store bus.Store, id string) string {
 	t.Helper()
-	report, err := (&bus.Service{Store: store}).Store.Diagnostics(t.Context())
+	return listenerDiagnostic(t, store, id).ListenerHealth
+}
+
+func listenerDiagnostic(t *testing.T, store bus.Store, id string) model.SessionDiagnostic {
+	t.Helper()
+	report, err := store.Diagnostics(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, session := range report.Sessions {
 		if session.ID == id {
-			return session.ListenerHealth
+			return session
 		}
 	}
 	t.Fatalf("no diagnostic for %s", id)
-	return ""
+	return model.SessionDiagnostic{}
+}
+
+func TestDoctorShowsNextHookWhileTheGrokHelperCloses(t *testing.T) {
+	b := newWakeBed(t, grokChat)
+	grokEvent(t, b.store, grokChat, "SessionStart", nil)
+	_, _, finish := b.messageWhileHelperCloses(b.firstKey())
+	defer finish()
+
+	d := listenerDiagnostic(t, b.store, b.chat)
+	if d.ListenerHealth != "stale" || d.TransportHealth != "deferred" || d.Receive.IdleWake || d.Receive.Delivery != "next_hook" {
+		t.Errorf("closing helper: listener=%q transport=%q idle_wake=%t delivery=%q",
+			d.ListenerHealth, d.TransportHealth, d.Receive.IdleWake, d.Receive.Delivery)
+	}
 }
 
 // A connect call with no permit, and the permit of another chat, leave a running helper and its key alone.
@@ -234,7 +267,7 @@ func TestTheTypedCommandReplacesARunningHelperAndOnlyTheNewOneWakesTheChat(t *te
 	}
 	// A message that comes before the old helper looks again is not delivered by it.
 	bed.send("after the repair")
-	if got := bed.end(first, "the old helper"); got != "Zalki ended this wake helper: the chat was reconnected.\n" {
+	if got := bed.end(first, "the old helper"); got != "Zalki ended this wake helper because its lease is no longer active.\n" {
 		t.Fatalf("the old helper printed %q", got)
 	}
 	// The takeover is counted and shows in the doctor line of the chat until the new helper runs.

@@ -34,7 +34,7 @@ func withClientWords(client string, definitions []toolSpec) []toolSpec {
 		return definitions
 	}
 	for i := range definitions {
-		if definitions[i].credentials {
+		if definitions[i].credentials && definitions[i].noKey == "" {
 			definitions[i].noKey = keylessCall
 		}
 	}
@@ -55,19 +55,21 @@ func connectToolSpec() toolSpec {
 	}, func(context.Context, Bus, toolArgs) (string, error) { return connectAnswer, nil })
 }
 
-// listenToolSpec is the tool a chat calls to start its wake helper again, after a wake ended the last one.
-// The chat shows its own key, so the answer may carry the command with a new start code: it is the chat's
-// private channel, like every other result for that key.
 // StartText turns a start code into the text that tells a chat how to start its wake helper.
 type StartText func(startCode string) string
 
+const listenNeedsKey = "Idle wake needs this chat's current Zalki actor and capability. Stop setup. Messages arrive at the next tool call. If the chat needs to repair its key, ask the user to type /zalki-connect."
+
+// listenToolSpec starts or re-arms a helper after the chat supplies its own credentials.
 func listenToolSpec(start StartText) toolSpec {
 	return defineTool(toolDefinition{
 		name:        "listen",
+		credentials: true,
+		noKey:       listenNeedsKey,
 		description: "Get the command that starts your wake helper, so messages can wake this chat while it is idle. Needs actor and capability.",
 		input: schema(map[string]any{
-			"actor":      stringField("Newest SessionStart actor."),
-			"capability": stringField("Newest SessionStart capability; older are void."),
+			"actor":      stringField("This chat's Zalki actor."),
+			"capability": stringField("This chat's newest Zalki capability."),
 		}, "actor", "capability"),
 	}, func(_ context.Context, service Bus, args toolArgs) (string, error) {
 		nonce, err := service.IssueListenNonce(args.Actor, args.Capability)
@@ -139,5 +141,8 @@ func (b grokBus) DiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, 
 
 func (b grokBus) IssueListenNonce(actor, key string) (string, error) {
 	nonce, err := b.Bus.IssueListenNonce(actor, key)
-	return nonce, refusedKey(err)
+	if bus.IsWrongCapability(err) {
+		return "", model.NewError(model.CodeUnauthorized, listenNeedsKey)
+	}
+	return nonce, err
 }

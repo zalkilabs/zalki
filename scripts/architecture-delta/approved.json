@@ -10214,5 +10214,263 @@
       }
     },
     "reason": "The shorter restart messages no longer name a command that opens a chat again; that step is in the upgrade guide. The unused Resume field leaves the BackgroundServer value type. No export, method, import or OS call changes."
+  },
+  {
+    "base_commit": "d2ea95b9cdcb8e4b37d983c3bea58a4752fbd263",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.InitialListenerState",
+          "internal/adapters/grok.Adapter.ListenerMessage",
+          "internal/adapters/grok.Adapter.PendingListenerMessage",
+          "internal/adapters/grok.Adapter.PrepareListenerStart",
+          "internal/adapters/grok.Adapter.StartInstruction",
+          "internal/adapters/grok.Adapter.ValidListenerState",
+          "internal/adapters/grok.Adapter.WithPaths",
+          "internal/agent.ListenerCycleAdapter",
+          "internal/agent.ListenerMessageAcknowledged",
+          "internal/agent.ListenerMessageEvent",
+          "internal/agent.ListenerMessageReplied",
+          "internal/agent.ListenerWakeAborted",
+          "internal/agent.ListenerWakePreparing",
+          "internal/agent.ListenerWakePrinted",
+          "internal/bus.hookRuntime.ListenerState"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/agent.ListenerMessageAcknowledged": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerMessageReplied": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerWakeAborted": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerWakePreparing": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerWakePrinted": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "function:internal/adapters/grok.Adapter.InitialListenerState": "func(Adapter) func() json.RawMessage",
+          "function:internal/adapters/grok.Adapter.ListenerMessage": "func(Adapter) func(v model.SessionView, id string, event agent.ListenerMessageEvent) (json.RawMessage, error)",
+          "function:internal/adapters/grok.Adapter.PendingListenerMessage": "func(Adapter) func(raw json.RawMessage) string",
+          "function:internal/adapters/grok.Adapter.PrepareListenerStart": "func(Adapter) func(v model.SessionView, connect bool) (json.RawMessage, error)",
+          "function:internal/adapters/grok.Adapter.StartInstruction": "func(Adapter) func(nonce string) string",
+          "function:internal/adapters/grok.Adapter.ValidListenerState": "func(Adapter) func(raw json.RawMessage) bool",
+          "function:internal/adapters/grok.Adapter.WithPaths": "func(Adapter) func(configFile, stateDir string) Adapter",
+          "function:internal/bus.hookRuntime.ListenerState": "func(hookRuntime) func(v model.Session) json.RawMessage",
+          "type:internal/agent.ListenerCycleAdapter": "ListenerCycleAdapter interface {\n\tInitialListenerState() json.RawMessage\n\tValidListenerState(json.RawMessage) bool\n\tPendingListenerMessage(json.RawMessage) string\n\tPrepareListenerStart(view model.SessionView, connect bool) (json.RawMessage, error)\n\tListenerMessage(model.SessionView, string, ListenerMessageEvent) (json.RawMessage, error)\n}",
+          "type:internal/agent.ListenerMessageEvent": "ListenerMessageEvent uint8"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/adapters.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tbool\n\tAntigravityIdleWake\tbool\n\tConfigFile\t\tstring\n\tClientVersion\t\tstring\n}",
+            "after": "Settings struct {\n\tCodexAllowQueueFallback\tbool\n\tAntigravityIdleWake\tbool\n\tGrok\t\t\tgrok.Adapter\n\tConfigFile\t\tstring\n\tClientVersion\t\tstring\n}"
+          },
+          "type:internal/adapters/grok.Adapter": {
+            "before": "Adapter struct{ agent.StandardHooks }",
+            "after": "Adapter struct {\n\tagent.StandardHooks\n\tconfigFile, stateDir\tstring\n}"
+          },
+          "type:internal/agent.LifecycleChange": {
+            "before": "LifecycleChange struct {\n\tTransition\tLifecycleTransition\n\tAdapterState\tjson.RawMessage\n}",
+            "after": "LifecycleChange struct {\n\tTransition\tLifecycleTransition\n\tAdapterState\tjson.RawMessage\n\tListenerState\tjson.RawMessage\n\tOfferListener\tbool\n\tRepairListener\tbool\n\tEndListener\tbool\n}"
+          },
+          "type:internal/bus.Lease": {
+            "before": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n\trelease\t\t\t\tfunc()\n}",
+            "after": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n\twakeID\t\t\t\tstring\n\twakePrinted\t\t\tbool\n\tcycleID\t\t\t\tstring\n\trelease\t\t\t\tfunc()\n}"
+          },
+          "type:internal/model.SessionView": {
+            "before": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerRunning\t\tbool\n}",
+            "after": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerState\t\tjson.RawMessage\n\tListenerStartTaken\tbool\n\tListenerRunning\t\tbool\n\tListenerHandoff\t\tbool\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/adapters/grok.wakeCycle": {
+            "Methods": 3,
+            "Files": 2
+          },
+          "internal/bus.codedListenerStart": {
+            "Methods": 4,
+            "Files": 1
+          },
+          "internal/bus.listenerCycleRecord": {
+            "Methods": 5,
+            "Files": 2
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "before": {
+              "Methods": 15,
+              "Files": 4
+            },
+            "after": {
+              "Methods": 29,
+              "Files": 6
+            }
+          },
+          "internal/bus.Lease": {
+            "before": {
+              "Methods": 12,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 16,
+              "Files": 3
+            }
+          },
+          "internal/bus.hookRuntime": {
+            "before": {
+              "Methods": 13,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 4
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/grok -> internal/termtext"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Grok Build can offer idle wake once per chat process. The helper binds its output to the exact message, so a reply or an acknowledgement followed by a turn boundary can re-arm it after a successful write. Each offer has its own listener cycle and the helper takes its code after acquiring the lifetime lock. Separate listener history preserves existing session identities."
+  },
+  {
+    "base_commit": "d2ea95b9cdcb8e4b37d983c3bea58a4752fbd263",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/grok.Adapter.InitialListenerState",
+          "internal/adapters/grok.Adapter.ListenerMessage",
+          "internal/adapters/grok.Adapter.PendingListenerMessage",
+          "internal/adapters/grok.Adapter.PrepareListenerStart",
+          "internal/adapters/grok.Adapter.StartInstruction",
+          "internal/adapters/grok.Adapter.ValidListenerState",
+          "internal/adapters/grok.Adapter.WithPaths",
+          "internal/agent.ListenerCycleAdapter",
+          "internal/agent.ListenerMessageAcknowledged",
+          "internal/agent.ListenerMessageEvent",
+          "internal/agent.ListenerMessageReplied",
+          "internal/agent.ListenerWakeAborted",
+          "internal/agent.ListenerWakePreparing",
+          "internal/agent.ListenerWakePrinted",
+          "internal/bus.hookRuntime.ListenerState"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/agent.ListenerMessageAcknowledged": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerMessageReplied": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerWakeAborted": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerWakePreparing": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "const:internal/agent.ListenerWakePrinted": "const (\n\tListenerWakePrinted\tListenerMessageEvent\t= iota\n\tListenerMessageAcknowledged\n\tListenerMessageReplied\n\tListenerWakePreparing\n\tListenerWakeAborted\n)",
+          "function:internal/adapters/grok.Adapter.InitialListenerState": "func(Adapter) func() json.RawMessage",
+          "function:internal/adapters/grok.Adapter.ListenerMessage": "func(Adapter) func(v model.SessionView, id string, event agent.ListenerMessageEvent) (json.RawMessage, error)",
+          "function:internal/adapters/grok.Adapter.PendingListenerMessage": "func(Adapter) func(raw json.RawMessage) string",
+          "function:internal/adapters/grok.Adapter.PrepareListenerStart": "func(Adapter) func(v model.SessionView, connect bool) (json.RawMessage, error)",
+          "function:internal/adapters/grok.Adapter.StartInstruction": "func(Adapter) func(nonce string) string",
+          "function:internal/adapters/grok.Adapter.ValidListenerState": "func(Adapter) func(raw json.RawMessage) bool",
+          "function:internal/adapters/grok.Adapter.WithPaths": "func(Adapter) func(configFile, stateDir string) Adapter",
+          "function:internal/bus.hookRuntime.ListenerState": "func(hookRuntime) func(v model.Session) json.RawMessage",
+          "type:internal/agent.ListenerCycleAdapter": "ListenerCycleAdapter interface {\n\tInitialListenerState() json.RawMessage\n\tValidListenerState(json.RawMessage) bool\n\tPendingListenerMessage(json.RawMessage) string\n\tPrepareListenerStart(view model.SessionView, connect bool) (json.RawMessage, error)\n\tListenerMessage(model.SessionView, string, ListenerMessageEvent) (json.RawMessage, error)\n}",
+          "type:internal/agent.ListenerMessageEvent": "ListenerMessageEvent uint8"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/adapters.Settings": {
+            "before": "Settings struct {\n\tCodexAllowQueueFallback\tbool\n\tAntigravityIdleWake\tbool\n\tConfigFile\t\tstring\n\tClientVersion\t\tstring\n}",
+            "after": "Settings struct {\n\tCodexAllowQueueFallback\tbool\n\tAntigravityIdleWake\tbool\n\tGrok\t\t\tgrok.Adapter\n\tConfigFile\t\tstring\n\tClientVersion\t\tstring\n}"
+          },
+          "type:internal/adapters/grok.Adapter": {
+            "before": "Adapter struct{ agent.StandardHooks }",
+            "after": "Adapter struct {\n\tagent.StandardHooks\n\tconfigFile, stateDir\tstring\n}"
+          },
+          "type:internal/agent.LifecycleChange": {
+            "before": "LifecycleChange struct {\n\tTransition\tLifecycleTransition\n\tAdapterState\tjson.RawMessage\n}",
+            "after": "LifecycleChange struct {\n\tTransition\tLifecycleTransition\n\tAdapterState\tjson.RawMessage\n\tListenerState\tjson.RawMessage\n\tOfferListener\tbool\n\tRepairListener\tbool\n\tEndListener\tbool\n}"
+          },
+          "type:internal/bus.Lease": {
+            "before": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n\trelease\t\t\t\tfunc()\n}",
+            "after": "Lease struct {\n\tstore\t\t\t\tStore\n\tactor, kind, key, id, gen\tstring\n\tfd\t\t\t\tint\n\tendpoint\t\t\t*model.Endpoint\n\tconfirmed, closed\t\tbool\n\twakeID\t\t\t\tstring\n\twakePrinted\t\t\tbool\n\tcycleID\t\t\t\tstring\n\trelease\t\t\t\tfunc()\n}"
+          },
+          "type:internal/model.SessionView": {
+            "before": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerRunning\t\tbool\n}",
+            "after": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerState\t\tjson.RawMessage\n\tListenerStartTaken\tbool\n\tListenerRunning\t\tbool\n\tListenerHandoff\t\tbool\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/adapters/grok.wakeCycle": {
+            "Methods": 3,
+            "Files": 2
+          },
+          "internal/bus.codedListenerStart": {
+            "Methods": 4,
+            "Files": 1
+          },
+          "internal/bus.listenerCycleRecord": {
+            "Methods": 5,
+            "Files": 2
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/adapters/grok.Adapter": {
+            "before": {
+              "Methods": 15,
+              "Files": 4
+            },
+            "after": {
+              "Methods": 29,
+              "Files": 6
+            }
+          },
+          "internal/bus.Lease": {
+            "before": {
+              "Methods": 12,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 16,
+              "Files": 3
+            }
+          },
+          "internal/bus.hookRuntime": {
+            "before": {
+              "Methods": 13,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 4
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [
+          "internal/adapters/grok -> internal/termtext"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Grok Build can offer idle wake once per chat process. The helper binds its output to the exact message, so a reply or an acknowledgement followed by a turn boundary can re-arm it after a successful write. Each offer has its own listener cycle and the helper takes its code after acquiring the lifetime lock. Separate listener history preserves existing session identities."
   }
 ]

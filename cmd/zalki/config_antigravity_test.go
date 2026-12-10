@@ -12,7 +12,7 @@ import (
 // listener; off, it may not.
 func TestIdleWakeSettingReachesTheAntigravityAdapter(t *testing.T) {
 	for _, on := range []bool{true, false} {
-		registry := newCommandOptions(t.TempDir()).registryFactory(config.Settings{AntigravityIdleWake: config.Value[bool]{Value: on}}, "")
+		registry := newCommandOptions(t.TempDir()).registryFactory(config.Snapshot{Settings: config.Settings{AntigravityIdleWake: config.Value[bool]{Value: on}}})
 		adapter, err := registry.Lookup("antigravity")
 		if err != nil {
 			t.Fatal(err)

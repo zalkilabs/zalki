@@ -26,6 +26,14 @@ const (
 type LifecycleChange struct {
 	Transition   LifecycleTransition
 	AdapterState json.RawMessage
+	// ListenerState is stored separately from the session and never replaces its identity state.
+	ListenerState json.RawMessage
+	// OfferListener reserves a fresh cycle before the hook displays a start offer.
+	OfferListener bool
+	// RepairListener allows a user-typed repair event to rebuild missing local listener history.
+	RepairListener bool
+	// EndListener fences the outstanding listener of an interrupted turn.
+	EndListener bool
 }
 
 // RecoveryDecision is an adapter's recovery policy result. AdapterState is

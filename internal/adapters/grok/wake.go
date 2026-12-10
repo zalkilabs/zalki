@@ -20,13 +20,14 @@ var (
 )
 
 // wakeLine is the one line the wake helper prints when a message is waiting. It holds no message text and
-// nothing secret: the helper ends right after it, and its end is what wakes the chat. It names the tool
-// that listens again, not a command.
-const wakeLine = "A Zalki message is waiting. Call the Zalki tool `listen` with your Zalki name and key to listen again, then read your messages."
+// nothing secret. Its end wakes the chat.
+const wakeLine = "A Zalki message is waiting. " + handleWake
+
+const handleWake = "Read your messages with `list_messages` first. Reply to messages that need an answer and acknowledge the others before listening again."
 
 // ReceiveCapabilities: a message is delivered at the chat's next hook; an idle chat is woken only while a
 // wake helper holds the chat's lease. The helper ends after one wake, so a busy chat keeps next-hook delivery.
-func (Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
+func (a Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
 	c := model.ReceiveCapabilities{Delivery: "next_hook", Inbox: model.InboxJournal, BusyDelivery: model.DeliveryNextHook, LifecycleHooks: true, HookDelivery: true, RequiresListener: true}
 	if v.Listener != nil {
 		c.IdleWake, c.Delivery = true, "native_background_shell_exit"
@@ -35,32 +36,51 @@ func (Adapter) ReceiveCapabilities(v model.Session) model.ReceiveCapabilities {
 }
 
 // Deliver leaves the message for the chat's next hook, and signals the wake helper when one holds the lease.
-func (Adapter) Deliver(ctx context.Context, message model.Message, target model.Session) model.Receipt {
+func (a Adapter) Deliver(ctx context.Context, message model.Message, target model.Session) model.Receipt {
 	if target.Listener == nil {
 		return model.NewReceipt(model.StatusPendingActivity)
 	}
 	return wakelisten.Signal(ctx, wakelisten.Hint{MessageID: message.ID, Generation: target.Generation}, target, label+" wake helper")
 }
 
+func currentWakePhase(host agent.HealthHost, v model.Session) wakePhase {
+	if h, ok := host.(interface {
+		ListenerState(model.Session) json.RawMessage
+	}); ok {
+		return readCycle(h.ListenerState(v)).Phase
+	}
+	return ""
+}
+
 // Health says whether a wake helper holds the lease of the chat now.
-func (Adapter) Health(host agent.HealthHost, v model.Session) (transport, listener string) {
+func (a Adapter) Health(host agent.HealthHost, v model.Session) (transport, listener string) {
 	switch host.Listener(v) {
 	case model.ListenerRunning:
 		return "native_background_shell_exit", "running"
 	case model.ListenerStale:
 		return "deferred", "stale"
 	case model.ListenerUnleased:
+		if currentWakePhase(host, v) != "" {
+			return "deferred", "not_armed"
+		}
 		return "deferred", "legacy_running"
 	case model.ListenerNone:
+	}
+	if currentWakePhase(host, v) == wakeStopped {
+		return "deferred", "setup_incomplete"
 	}
 	return "deferred", "not_armed"
 }
 
-// RecoveryHint is the one step for a chat with no running wake helper: the user types the command in it.
+// RecoveryHint explains how messages reach a chat whose listener is unavailable.
 func (Adapter) RecoveryHint(d model.SessionDiagnostic) string {
 	switch d.ListenerHealth {
-	case "stale", "not_armed", "legacy_running":
-		return "Type /zalki-connect in that chat."
+	case "setup_incomplete":
+		return "The wake helper could not start. Messages arrive at the next tool call."
+	case "not_armed":
+		return "Idle wake is off for this chat. Messages arrive at the next tool call."
+	case "stale", "legacy_running":
+		return "Type /zalki-connect in that chat to repair its wake helper."
 	}
 	return ""
 }
@@ -71,7 +91,7 @@ var errWakeOutput = errors.New("the wake helper could not write its output")
 // conversation id), listens on a private socket, prints wakeLine once for a valid hint and ends. A
 // refusal prints one fixed sentence that says why and returns the error. Peer text and keys never reach
 // the output.
-func (Adapter) Listen(ctx context.Context, acquire func(actor, key string) (agent.ListenerHandle, error), actor, key string, output io.Writer) (resultErr error) {
+func (a Adapter) Listen(ctx context.Context, acquire func(actor, key string) (agent.ListenerHandle, error), actor, key string, output io.Writer) (resultErr error) {
 	lease, err := acquire(actor, key)
 	if err != nil {
 		_, _ = fmt.Fprintln(output, refusalLine(err))
@@ -124,7 +144,7 @@ func helperRunning(v model.SessionView) (json.RawMessage, error) {
 }
 
 // revokedLine is the one line a helper prints when its lease was taken away by a repair.
-const revokedLine = "Zalki ended this wake helper: the chat was reconnected."
+const revokedLine = "Zalki ended this wake helper because its lease is no longer active."
 
 // revokeCheck is how often a helper asks whether the chat still records its lease.
 var revokeCheck = time.Second

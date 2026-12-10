@@ -25,7 +25,10 @@ const (
 )
 
 // Adapter implements the Grok Build client.
-type Adapter struct{ agent.StandardHooks }
+type Adapter struct {
+	agent.StandardHooks
+	configFile, stateDir string
+}
 
 var (
 	_ agent.HookAdapter          = Adapter{}
@@ -37,6 +40,12 @@ var (
 
 // New returns the Grok Build adapter.
 func New() Adapter { return Adapter{} }
+
+// WithPaths selects the config and state paths pinned by this invocation.
+func (a Adapter) WithPaths(configFile, stateDir string) Adapter {
+	a.configFile, a.stateDir = configFile, stateDir
+	return a
+}
 
 // Paths relative to the home directory. hooksPath is a file Zalki owns as a whole:
 // the client reads every *.json in its hooks folder, so a dedicated file never
@@ -145,10 +154,7 @@ func (Adapter) ConfigDir() string {
 	return clientconfig.ConfigDir(rootEnv, filepath.Join(home, ".grok"))
 }
 
-// StartupOutput is the reply to the SessionStart hook. The client reads only a top-level systemMessage
-// of that reply and shows it to the user; it gives the model nothing from a SessionStart hook, and what
-// else the reply holds is discarded. So the reply is one fixed line for the user: the startup text, with
-// the capability, is never put in it.
+// StartupOutput keeps registration silent. The client presents the idle wake offer at a tool hook.
 func (Adapter) StartupOutput(agent.StartupContext) (any, error) {
-	return map[string]any{"systemMessage": startLine}, nil
+	return map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "SessionStart"}}, nil
 }

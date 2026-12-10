@@ -14,6 +14,8 @@ import (
 )
 
 func TestOldSessionGuidanceKeepsHealthyRows(t *testing.T) {
+	// This fixture checks session records with no installed clients. Keep workstation setup advice out of the report.
+	t.Setenv("PATH", t.TempDir())
 	for _, kind := range []string{"owner", "missing", "null"} {
 		t.Run(kind, func(t *testing.T) { checkOldSessionGuidance(t, kind) })
 	}

@@ -26,7 +26,7 @@ func TestConfigEditKeys(t *testing.T) {
 	if !reflect.DeepEqual(editableKeys(), want) {
 		t.Fatal("schema leaves differ", editableKeys())
 	}
-	for _, key := range []string{"logging", "config", "state", "schema", "logging.lvl", "messages.max_body_bytes.extra", "bad\nkey"} {
+	for _, key := range []string{"logging", "config", "state", "schema", "grok.idle_wake", "receive.idle_wake", "logging.lvl", "messages.max_body_bytes.extra", "bad\nkey"} {
 		input := fixtureInput(t, nil)
 		_, err := Update(input, key, nil)
 		expected := "unknown config key " + string(mustJSON(t, key)) + ". Valid keys: " + strings.Join(want, ", ")

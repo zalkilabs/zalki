@@ -243,6 +243,9 @@ func (r *pruneRun) deleteRetired(v model.Session) error {
 	if dryRun {
 		return nil
 	}
+	if err := removeRetiredListenerCycle(s, v); err != nil {
+		return err
+	}
 	invalidatePluginMember(s.dir, v.ID)
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

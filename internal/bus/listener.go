@@ -29,6 +29,9 @@ type Lease struct {
 	fd                        int
 	endpoint                  *model.Endpoint
 	confirmed, closed         bool
+	wakeID                    string
+	wakePrinted               bool
+	cycleID                   string
 	// release ends the in-memory proof that stands for key, when the lease was
 	// acquired without a capability.
 	release func()
@@ -133,14 +136,19 @@ func logListenerStartFailure(s Store, actor string, err error) {
 
 // requireListenerKind refuses a session whose client does not take a listener.
 func requireListenerKind(s Store, v model.Session) error {
+	_, err := listenerAdapter(s, v)
+	return err
+}
+
+func listenerAdapter(s Store, v model.Session) (agent.Adapter, error) {
 	adapter, err := s.registry.Lookup(v.Kind)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !adapter.ReceiveCapabilities(v).RequiresListener {
-		return model.NewError(model.CodeInvalidInput, "a native listener requires your own listener-capable identity")
+		return nil, model.NewError(model.CodeInvalidInput, "a native listener requires your own listener-capable identity")
 	}
-	return nil
+	return adapter, nil
 }
 
 // takeListenerLock takes the registration's lifetime lock and builds the lease.
@@ -214,6 +222,9 @@ func (l *Lease) Arm(endpoint *model.Endpoint) error {
 		if current.Generation != l.gen {
 			return model.NewError(model.CodeConflict, "registration changed while arming its listener")
 		}
+		if l.cycleID != "" && !l.ownsCycle(current) {
+			return model.NewError(model.CodeConflict, "this listener start is no longer active")
+		}
 		current.Listener = &model.ListenerLease{ID: l.id, Generation: l.gen, Endpoint: bound}
 		return l.store.saveSession(current)
 	})
@@ -256,28 +267,34 @@ func (l *Lease) Confirm(policy func(model.SessionView) (json.RawMessage, error))
 // that messageID is one of its registration's pending messages. It reports
 // whether the message was already acknowledged.
 func (l *Lease) ValidateDelivery(messageID string) (acknowledged bool, err error) {
-	err = l.store.readLocked(func() error {
+	policy := cyclePolicy(l.store, l.kind)
+	err = l.store.locked(func() error {
 		current, err := l.store.session(l.actor)
 		if err != nil {
 			return err
 		}
-		if current.Retired || !l.owns(current) || current.State == model.StateApproval {
-			return errors.New("listener is no longer the active recipient")
-		}
-		message, err := l.store.message(messageID)
+		message, err := l.pendingWakeMessage(current, messageID)
 		if err != nil {
 			return err
 		}
-		if message.To != l.actor || message.TargetGeneration != l.gen || (!model.HookPendingStatus(message.Status) && message.Status != model.StatusContextEmitted) {
-			return errors.New("hint does not refer to this recipient's pending message")
-		}
-		if err := checkPluginMessageDelivery(l.store, message); err != nil {
-			return err
-		}
 		acknowledged = message.AcknowledgedAt != ""
+		if !acknowledged && policy != nil {
+			return l.prepareWake(current, policy, message.ID)
+		}
 		return nil
 	})
 	return acknowledged, err
+}
+
+func (l *Lease) pendingWakeMessage(current model.Session, id string) (model.Message, error) {
+	if current.Retired || !l.owns(current) || current.State == model.StateApproval {
+		return model.Message{}, errors.New("listener is no longer the active recipient")
+	}
+	message, err := l.store.message(id)
+	if err != nil || message.To != l.actor || message.TargetGeneration != l.gen || (!model.HookPendingStatus(message.Status) && message.Status != model.StatusContextEmitted) {
+		return model.Message{}, errors.New("hint does not refer to this recipient's pending message")
+	}
+	return message, checkPluginMessageDelivery(l.store, message)
 }
 
 // Held reports whether the session still records this lease, so that it can still
@@ -328,6 +345,17 @@ func (l *Lease) RejectHint(err error) {
 
 // WakeEmitted records a wake notification written for a validated message.
 func (l *Lease) WakeEmitted(messageID string) {
+	l.wakeID, l.wakePrinted = messageID, true
+	if cyclePolicy(l.store, l.kind) != nil {
+		err := l.store.locked(func() error {
+			current, err := l.store.session(l.actor)
+			if err != nil || !l.owns(current) {
+				return err
+			}
+			return l.recordCompletedWake(&current)
+		})
+		leaveDeliveryAvailable(l.store, l.actor, err)
+	}
 	l.store.logEvent(slog.LevelInfo, "listener.wake_emitted", eventData{Actor: l.actor, MessageID: messageID, Generation: l.gen})
 }
 
@@ -355,8 +383,9 @@ func (l *Lease) Close(cause error) {
 			if !l.owns(current) {
 				return nil
 			}
+			recordErr := l.recordCompletedWake(&current)
 			releaseListenerLease(&current)
-			return l.store.saveSession(current)
+			return errors.Join(recordErr, l.store.saveSession(current))
 		})
 		if err != nil {
 			l.store.logEvent(slog.LevelWarn, "listener.cleanup_failed", eventData{Actor: l.actor, Err: err})

@@ -1,0 +1,211 @@
+package grok
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"time"
+
+	"github.com/zalkilabs/zalki/internal/agent"
+	"github.com/zalkilabs/zalki/internal/model"
+)
+
+type wakePhase string
+
+const (
+	wakeEligible     wakePhase = "eligible"
+	wakeManual       wakePhase = "manual"
+	wakeOffered      wakePhase = "offered"
+	wakeCodeIssued   wakePhase = "code_issued"
+	wakeStopped      wakePhase = "stopped"
+	wakePrinting     wakePhase = "printing"
+	wakeWaiting      wakePhase = "waiting"
+	wakeAcknowledged wakePhase = "acknowledged"
+	wakeReady        wakePhase = "ready"
+	wakeInterrupted  wakePhase = "interrupted"
+)
+
+// Core binds this separate history to a registration and process. An absent
+// history cannot establish whether the user already declined an offer.
+type wakeCycle struct {
+	Phase       wakePhase `json:"phase"`
+	MessageID   string    `json:"message_id,omitempty"`
+	ManualUntil int64     `json:"manual_until,omitempty"`
+	// AfterPrint preserves responses and turn boundaries until the output succeeds.
+	AfterPrint wakePhase `json:"after_print,omitempty"`
+}
+
+func (c wakeCycle) encode() json.RawMessage {
+	raw, _ := json.Marshal(c)
+	return raw
+}
+
+func readCycle(raw json.RawMessage) wakeCycle {
+	var c wakeCycle
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if !json.Valid(raw) || dec.Decode(&c) != nil || !c.valid() {
+		return wakeCycle{}
+	}
+	return c
+}
+
+func (c wakeCycle) valid() bool {
+	if c.Phase != wakePrinting && c.AfterPrint != "" {
+		return false
+	}
+	switch c.Phase {
+	case wakePrinting:
+		validPhase := c.AfterPrint == wakeWaiting || c.AfterPrint == wakeAcknowledged || c.AfterPrint == wakeReady
+		return validPhase && c.ManualUntil == 0 && model.IsCanonicalUUID(c.MessageID)
+	case wakeWaiting, wakeAcknowledged:
+		return model.IsCanonicalUUID(c.MessageID) && c.ManualUntil == 0
+	case wakeManual:
+		return c.MessageID == "" && c.ManualUntil > 0
+	case wakeEligible, wakeOffered, wakeCodeIssued, wakeStopped, wakeReady, wakeInterrupted:
+		return c.MessageID == "" && c.ManualUntil == 0
+	}
+	return false
+}
+
+func (Adapter) InitialListenerState() json.RawMessage {
+	return wakeCycle{Phase: wakeEligible}.encode()
+}
+
+func (Adapter) ValidListenerState(raw json.RawMessage) bool {
+	return readCycle(raw).Phase != ""
+}
+
+func (Adapter) PendingListenerMessage(raw json.RawMessage) string {
+	c := readCycle(raw)
+	if c.AfterPrint == wakeReady {
+		return ""
+	}
+	return c.MessageID
+}
+
+// A typed repair may establish history after an upgrade or a lost state file.
+// Only the connect exchange can use that history during the original permit.
+func (a Adapter) beginRepair(host agent.LifecycleHost, at time.Time) error {
+	return host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
+		change, err := permitPolicy(at)(v)
+		if err == nil && !v.Retired && v.State != model.StateApproval {
+			change.RepairListener = true
+			change.ListenerState = wakeCycle{Phase: wakeManual, ManualUntil: at.Add(permitTTL).Unix()}.encode()
+		}
+		return change, err
+	})
+}
+
+// A failed setup tool can mean that the user refused it. Leave that offer
+// spent and give later tool calls normal inbox delivery.
+func stopSetup(host agent.LifecycleHost, tool string) (stopped bool, err error) {
+	err = host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
+		phase := readCycle(v.ListenerState).Phase
+		if listenerBlocksStart(v, phase) || phase != wakeOffered && phase != wakeReady {
+			stopped = phase == wakeStopped
+			return agent.LifecycleChange{}, nil
+		}
+		state, err := readState(v.AdapterState)
+		if err != nil || tool == "zalki__list_agents" && state.Identity != unclaimed {
+			return agent.LifecycleChange{}, err
+		}
+		stopped = true
+		return agent.LifecycleChange{ListenerState: wakeCycle{Phase: wakeStopped}.encode()}, nil
+	})
+	return stopped, err
+}
+
+// A running helper normally rules out setup. Once its own notice has earned
+// the next offer, it can finish closing while its successor waits for the lock.
+func listenerBlocksStart(v model.SessionView, phase wakePhase) bool {
+	return v.ListenerRunning && (!v.ListenerHandoff || phase != wakeReady && phase != wakeOffered)
+}
+
+// PrepareListenerStart runs after an authenticated listen or a successful connect claim.
+func (a Adapter) PrepareListenerStart(v model.SessionView, connect bool) (json.RawMessage, error) {
+	state, err := readState(v.AdapterState)
+	if err != nil {
+		return nil, err
+	}
+	if v.Retired || v.State == model.StateApproval {
+		return nil, model.NewError(model.CodeUnavailable, "idle wake is unavailable for this chat")
+	}
+	if state.Identity != issued {
+		return nil, model.NewError(model.CodeUnauthorized, "the chat needs its own key to start its listener")
+	}
+	c := readCycle(v.ListenerState)
+	if listenerBlocksStart(v, c.Phase) {
+		return nil, model.NewError(model.CodeConflict, "this chat already has a wake helper")
+	}
+	manual := connect && c.Phase == wakeManual && c.ManualUntil > now().Unix()
+	if !manual && c.Phase != wakeEligible && c.Phase != wakeOffered && c.Phase != wakeReady {
+		return nil, model.NewError(model.CodeConflict, "there is no new listen offer for this chat")
+	}
+	return wakeCycle{Phase: wakeCodeIssued}.encode(), nil
+}
+
+const firstLookup = "If you have no Zalki key, call `list_agents` once without arguments. If this chat receives no key, stop and leave incoming messages for the next tool call. Handle any waiting messages first. "
+
+const listenOffer = "To let incoming messages wake this chat while it is idle, call the Zalki tool `listen` once with this chat's own actor and capability. If a key is missing, stop. Run only the exact helper command returned by that tool, once in the background, and do not wait for it. The user decides any permission request. If the user declines, stop. If the helper reports a refusal, tell the user once and stop. Do not retry or change permissions."
+
+// Reserve the opportunity durably before writing any text to the hook.
+func (a Adapter) writeListenOffer(host agent.LifecycleHost, event string, out io.Writer) error {
+	if event != toolDone {
+		return nil
+	}
+	var text string
+	err := host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
+		phase := readCycle(v.ListenerState).Phase
+		if v.Retired || v.State == model.StateApproval || listenerBlocksStart(v, phase) {
+			return agent.LifecycleChange{}, nil
+		}
+		if phase != wakeEligible && phase != wakeReady && phase != wakeInterrupted {
+			return agent.LifecycleChange{}, nil
+		}
+		state, err := readState(v.AdapterState)
+		if err != nil {
+			return agent.LifecycleChange{}, err
+		}
+		text = listenOffer
+		if state.Identity == unclaimed {
+			text = firstLookup + text
+		}
+		return agent.LifecycleChange{OfferListener: true, ListenerState: wakeCycle{Phase: wakeOffered}.encode()}, nil
+	})
+	if err != nil || text == "" {
+		return err
+	}
+	return writeContext(out, event, text)
+}
+
+// An acknowledgement alone becomes eligible at a turn boundary. Interrupting
+// a running helper fences it so later arrivals stay queued for a normal hook.
+func (a Adapter) finishWakeTurn(host agent.LifecycleHost, interrupt bool) error {
+	return host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
+		if v.Retired {
+			return agent.LifecycleChange{}, nil
+		}
+		c := readCycle(v.ListenerState)
+		phase := c.Phase
+		if interrupt && (v.ListenerRunning || phase == wakeCodeIssued || phase == wakeOffered) {
+			return interruptWake(v, phase), nil
+		}
+		if phase == wakeAcknowledged || c.AfterPrint == wakeAcknowledged {
+			return agent.LifecycleChange{ListenerState: c.withResponse(wakeReady)}, nil
+		}
+		return agent.LifecycleChange{}, nil
+	})
+}
+
+func interruptWake(v model.SessionView, phase wakePhase) agent.LifecycleChange {
+	change := agent.LifecycleChange{EndListener: true}
+	if phase != "" && (v.ListenerStartTaken || v.ListenerRunning && !v.ListenerHandoff) {
+		change.ListenerState = wakeCycle{Phase: wakeInterrupted}.encode()
+	} else if phase == wakeCodeIssued {
+		// An unstarted command may have been refused. Cancel its code
+		// without offering the same setup again on a later tool.
+		change.ListenerState = wakeCycle{Phase: wakeStopped}.encode()
+	}
+	return change
+}

@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/fsutil"
-
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
@@ -287,6 +287,11 @@ func (r replyFlow) finishReplyTransaction(path string, tx replyTransaction, pare
 		}
 		r.store.logEvent(slog.LevelInfo, "message.acknowledged", messageEvent(parent))
 	}
+	event := agent.ListenerMessageReplied
+	if tx.Reply.Status == model.StatusNotSent {
+		event = agent.ListenerMessageAcknowledged
+	}
+	recordListenerResponse(r.store, parent, event)
 	if err := os.Remove(path); err != nil {
 		return err
 	}

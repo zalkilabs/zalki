@@ -189,7 +189,7 @@ func groupListenerChecks(sessions []model.SessionDiagnostic) []listenerCheckGrou
 			continue
 		}
 		switch s.ListenerHealth {
-		case "stale", "not_armed", "legacy_running":
+		case "stale", "not_armed", "legacy_running", "setup_incomplete":
 		default:
 			continue
 		}
