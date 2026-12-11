@@ -52,7 +52,7 @@ func newRootCommand(home string) *cobra.Command {
 	opts := newCommandOptions(home)
 	root := &cobra.Command{
 		Use:           "zalki",
-		Short:         "Local messaging between Claude Code, Codex, and Cursor CLI sessions",
+		Short:         "Local messaging between AI coding sessions",
 		Version:       bus.BuildVersion(),
 		SilenceErrors: true, // main reports each failure once on stderr.
 		SilenceUsage:  true, // Runtime errors must not produce protocol output.

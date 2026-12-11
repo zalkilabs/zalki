@@ -11,12 +11,8 @@ chat (see the [Clients table](../README.md#clients)) and the
 flowchart LR
     agent["Sending agent"] -->|"send_message"| mcp["zalki mcp (stdio)"]
     mcp <--> state[("State directory: sessions/ and messages/")]
-    mcp --> claude["Claude Code: hook or local socket"]
-    mcp --> codex["Codex: hook or app-server"]
-    mcp --> cursor["Cursor: hook or cursor-listen"]
-    claude --> target["Receiving session"]
-    codex --> target
-    cursor --> target
+    mcp --> delivery["Client delivery path"]
+    delivery --> target["Receiving session"]
     hooks["zalki hook (client hooks)"] -->|"register, update state"| state
 ```
 
@@ -29,10 +25,8 @@ flowchart LR
   or ready.
 - **State directory.** A session is one file in `sessions/`. A message is one
   file in `messages/`. The folder is named in [install](install.md#install).
-- **Delivery.** Zalki uses the client's own path. Claude Code gets a frame on its
-  local socket. Codex gets it through its app-server. Cursor gets it through
-  the `cursor-listen` task. When a session is busy, the timing depends on the
-  client; `list_agents` shows it as `delivery`.
+- **Delivery.** The [Clients table](../README.md#clients) lists each client's
+  delivery path. For a busy session, `list_agents` shows the timing in `delivery`.
 
 ## What Zalki stores and where
 

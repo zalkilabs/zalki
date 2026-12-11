@@ -77,12 +77,12 @@ be refused, or wait for you to approve it in the client.
 
 ## Retired sessions and prune
 
-A session is retired when Claude Code or Cursor reports that the session ended,
-or when `zalki prune` finds that its process is gone. Codex also reports a
-session end when it unloads a session, so Zalki marks a Codex session ready
-instead. Zalki cannot tell if a Codex session is alive, so a plain `prune` never
-retires it. Only `zalki prune --session codex:UUID` does. You cannot send to a
-retired session:
+A session retires when its client reports that it ended or when `zalki prune`
+finds that its process has exited. Codex also reports a session end when it
+unloads a session, so Zalki marks a Codex session ready instead. Zalki cannot
+tell if a Codex session is alive. A plain `zalki prune` keeps Codex sessions.
+Use `--session codex:UUID` to retire one, or `--idle-older-than 48h` to retire
+idle sessions. You cannot send to a retired session:
 
 ```text
 destination has retired

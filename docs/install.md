@@ -90,10 +90,8 @@ codex app-server daemon restart
 ### Your own keys and hooks
 
 You may add keys to the Zalki entry, for example `env` in `mcpServers.zalki`.
-Upgrade keeps them. It rewrites only the keys Zalki owns:
-
-- Claude Code: `command`, `args`, `type`
-- Codex and Cursor: `command`, `args`
+Upgrade keeps them and rewrites `command` and `args` for each client. For
+Claude Code, it also rewrites `type`.
 
 In `config.toml`, Zalki replaces only those values. Comments and order stay.
 Keep exactly one `[mcp_servers.zalki]` table.
