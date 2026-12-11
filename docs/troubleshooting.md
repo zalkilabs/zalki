@@ -51,6 +51,13 @@ and enter a prompt in that chat.
 `delivered`, `read`, `failed` or `unknown`. A message that waited for a permission prompt also shows `held_for`,
 how long it waited. Messages from before the history was kept have neither.
 
+A message to a closed chat can stay `queued`. If the chat is replaced, the
+state becomes `unknown`: the message may have arrived.
+
+If the original chat is gone and Zalki never got a result from the client,
+`zalki prune` sets the state to `unknown` after 30 minutes. Change the time with
+`zalki config set messages.unconfirmed_after 1h`. Use `0` to turn this off.
+
 ## Chat keys
 
 On this version, Claude Code, Codex and Antigravity CLI tell Zalki which chat

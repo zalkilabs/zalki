@@ -147,7 +147,7 @@ func sessionChecks(report bus.DiagnosticReport) []doctorCheck {
 	if outdated > 0 {
 		checks = append(checks, doctorCheck{Name: countOf(outdated, "session runs", "sessions run") + " an older Zalki build", Status: checkNote, Fix: "restart those client sessions"})
 	}
-	return checks
+	return append(checks, waitingChecks(report.WaitingMessages)...)
 }
 
 // listenerChecks groups live sessions that need the same recovery action.
@@ -395,4 +395,19 @@ func linkedStatePath(stateDir string) (resolved string, linked bool) {
 	}
 	resolved, err := filepath.EvalSymlinks(stateDir)
 	return resolved, err == nil && resolved != stateDir
+}
+
+// waitingChecks names the messages that wait for a hook of a chat that cannot read them now.
+func waitingChecks(counts bus.WaitingMessageCounts) []doctorCheck {
+	var checks []doctorCheck
+	if counts.Closed > 0 {
+		checks = append(checks, doctorCheck{Name: countOf(counts.Closed, "message waits", "messages wait") + " for a closed chat", Status: checkNote, Fix: "resume that chat"})
+	}
+	if counts.Earlier > 0 {
+		checks = append(checks, doctorCheck{Name: countOf(counts.Earlier, "message waits", "messages wait") + " for an earlier start of a chat", Status: checkNote, Fix: "run zalki prune"})
+	}
+	if counts.Unconfirmed > 0 {
+		checks = append(checks, doctorCheck{Name: countOf(counts.Unconfirmed, "message", "messages") + " could not be confirmed", Status: checkNote, Fix: "run zalki prune"})
+	}
+	return checks
 }

@@ -77,20 +77,51 @@ func (s Store) ReadMessages(query MessageQuery) (MessageBatch, error) {
 		if read.recipient, err = inboxReads(s).canonicalRecipient(query.To); err != nil {
 			return err
 		}
-		if query.MessageID != "" {
-			message, err := inboxReads(s).readExactMessage(read)
-			if err == nil {
-				batch.Messages = []model.Message{message}
-			}
-			return err
-		}
-		var skipped skippedMessages
-		batch.Messages, batch.More, err = inboxReads(s).scanMessages(read, limit, &skipped)
-		skipped.report(s, query.Actor)
-		batch.Unreadable = skipped.count
+		batch, err = inboxReads(s).readBatch(read, limit)
+		projectClosedDestinations(s, current.ID, batch.Messages)
 		return err
 	})
 	return batch, err
+}
+
+func (q inboxReader) readBatch(read messageRead, limit int) (MessageBatch, error) {
+	batch := MessageBatch{Messages: []model.Message{}}
+	if read.query.MessageID != "" {
+		message, err := q.readExactMessage(read)
+		if err == nil {
+			batch.Messages = []model.Message{message}
+		}
+		return batch, err
+	}
+	var skipped skippedMessages
+	var err error
+	batch.Messages, batch.More, err = q.scanMessages(read, limit, &skipped)
+	skipped.report(q.store, read.current.ID)
+	batch.Unreadable = skipped.count
+	return batch, err
+}
+
+func projectClosedDestinations(s Store, actor string, items []model.Message) {
+	closed := make(map[string]string)
+	for i := range items {
+		msg := &items[i]
+		if msg.From == actor && msg.WaitsForHook() && msg.TargetGeneration != "" {
+			msg.RecipientClosed = closedGeneration(s, closed, msg.To) == msg.TargetGeneration
+		}
+	}
+}
+
+func closedGeneration(s Store, checked map[string]string, id string) string {
+	if generation, ok := checked[id]; ok {
+		return generation
+	}
+	record, err := s.session(id)
+	var generation string
+	if err == nil && record.Retired {
+		generation = record.Generation
+	}
+	checked[id] = generation
+	return generation
 }
 
 // messageRead is the authenticated view of one ReadMessages call, captured under
@@ -143,6 +174,9 @@ func (q inboxReader) readExactMessage(r messageRead) (model.Message, error) {
 	}
 	if blockedPluginInbox(q.store, actor, message) {
 		return model.Message{}, model.NewError(model.CodeUnavailable, "message is not available for delivery now")
+	}
+	if earlierRecipientMessage(message, r.current) {
+		return model.Message{}, model.NewError(model.CodeUnavailable, "message belongs to an earlier registration of this chat")
 	}
 	return r.view(message, false), nil
 }
@@ -256,12 +290,19 @@ func messageComesBefore(a, b model.Message, history bool) bool {
 }
 
 func inboxView(message model.Message, current model.Session, omitBody bool) model.Message {
-	if message.To == current.ID && current.Receive.Inbox == model.InboxNative && message.AcknowledgedAt == "" {
+	switch {
+	case earlierRecipientMessage(message, current):
+		message.Body = ""
+	case message.To == current.ID && current.Receive.Inbox == model.InboxNative && message.AcknowledgedAt == "":
 		message.Body, message.BodyDeferred = "", true
-	} else if omitBody && message.Body != "" {
+	case omitBody && message.Body != "":
 		message.Body, message.BodyOmitted = "", true
 	}
 	return message
+}
+
+func earlierRecipientMessage(message model.Message, current model.Session) bool {
+	return message.To == current.ID && message.From != current.ID && message.TargetGeneration != current.Generation
 }
 
 const (

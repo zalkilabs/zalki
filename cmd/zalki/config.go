@@ -107,7 +107,8 @@ type configShowOutput struct {
 			DaemonCheckWait       config.Value[string] `json:"daemon_check_wait"`
 		} `json:"codex"`
 		Messages struct {
-			MaxBodyBytes config.Value[int] `json:"max_body_bytes"`
+			MaxBodyBytes     config.Value[int]    `json:"max_body_bytes"`
+			UnconfirmedAfter config.Value[string] `json:"unconfirmed_after"`
 		} `json:"messages"`
 		Logging struct {
 			Level config.Value[string] `json:"level"`
@@ -141,6 +142,7 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Settings.Codex.DaemonRestartWait = durationValue(snapshot.Settings.CodexDaemonRestartWait)
 	output.Settings.Codex.DaemonCheckWait = durationValue(snapshot.Settings.CodexDaemonCheckWait)
 	output.Settings.Messages.MaxBodyBytes = snapshot.Settings.MaxBodyBytes
+	output.Settings.Messages.UnconfirmedAfter = durationValue(snapshot.Settings.UnconfirmedAfter)
 	output.Settings.Logging.Level = snapshot.Settings.LogLevel
 	output.Settings.Logging.File = snapshot.Settings.LogFile
 	output.Settings.Prune.RetiredOlderThan = durationValue(snapshot.Settings.RetiredOlderThan)

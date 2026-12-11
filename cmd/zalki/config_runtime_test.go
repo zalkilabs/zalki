@@ -362,3 +362,78 @@ func TestPruneRetiresIdleSessionsOnlyOnRequest(t *testing.T) {
 		t.Fatal("a negative idle window was accepted")
 	}
 }
+
+// openAttemptStartedAgo stores an open attempt of a send that started the given time ago, for a chat that is then
+// retired, and returns the path of the message file.
+func openAttemptStartedAgo(t *testing.T, home, state string, ago time.Duration) string {
+	t.Helper()
+	store, err := bus.NewStore(state, adapters.Builtin(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, key, err := store.Register("cursor", model.NewUUID(), home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, _, err := store.Register("codex", model.NewUUID(), home, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, _, _, err := store.ReserveMessage(bus.SendRequest{Actor: from.ID, Capability: key, To: to.ID, MessageID: model.NewUUID(), Body: "never finished"})
+	if err != nil || msg.Status != model.StatusAttempting {
+		t.Fatalf("the reserved message is not an open attempt: %+v %v", msg, err)
+	}
+	file := filepath.Join(state, "messages", msg.ID+".json")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(raw, &record); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now().Add(-ago).UTC().Format(time.RFC3339Nano)
+	record["created_at"], record["history"] = started, []map[string]any{{"at": started, "status": "attempting"}}
+	if raw, err = json.Marshal(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(to.ID, model.StateRetired, true); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// messages.unconfirmed_after reaches the prune: an open attempt for a retired chat becomes unknown after the
+// configured time, never before, and not at all when the time is 0.
+func TestConfigRuntimeUnconfirmedAfter(t *testing.T) {
+	home := configTestHome(t)
+	state := filepath.Join(home, "registry")
+	file := openAttemptStartedAgo(t, home, state, 20*time.Minute)
+	status := func() model.DeliveryStatus {
+		t.Helper()
+		var got model.Message
+		data, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(data, &got) != nil {
+			t.Fatal("cannot read the message", err)
+		}
+		return got.Status
+	}
+	prune := func(setting string) {
+		t.Helper()
+		writeConfigFixture(t, filepath.Join(home, ".config", "zalki", "config.json"), `{"messages":{"unconfirmed_after":"`+setting+`"},"logging":{"level":"off"}}`)
+		if _, diagnostic, err := execute(t, home, "", "--state", state, "prune", "--json"); err != nil || diagnostic != "" {
+			t.Fatalf("prune: %v %q", err, diagnostic)
+		}
+	}
+	for _, setting := range []string{"30m", "0"} {
+		if prune(setting); status() != model.StatusAttempting {
+			t.Fatalf("with %s the message changed to %s", setting, status())
+		}
+	}
+	if prune("10m"); status() != model.StatusUnknownTimeout {
+		t.Fatalf("with 10m the message is %s", status())
+	}
+}

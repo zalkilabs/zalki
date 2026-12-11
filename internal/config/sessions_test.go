@@ -78,3 +78,28 @@ func TestHideIdleAfterDefaultFileAndBadValues(t *testing.T) {
 		}
 	}
 }
+
+func TestUnconfirmedAfterDefaultFileAndBadValues(t *testing.T) {
+	input := fixtureInput(t, nil)
+	snapshot, err := Load(input)
+	grace := snapshot.Settings.UnconfirmedAfter
+	if err != nil || grace.Value != 30*time.Minute || grace.Source != "default" || grace.Origin != "default messages.unconfirmed_after" {
+		t.Fatalf("default: %+v, %v", grace, err)
+	}
+	path := fixtureFile(t, input, `{"messages":{"unconfirmed_after":"0"}}`)
+	snapshot, err = Load(input)
+	grace = snapshot.Settings.UnconfirmedAfter
+	if err != nil || grace.Value != 0 || grace.Source != "file" || grace.Origin != path+"#messages.unconfirmed_after" {
+		t.Fatalf("file: %+v, %v", grace, err)
+	}
+	fixtureFile(t, input, `{"messages":{"unconfirmed_after":"2h"}}`)
+	if snapshot, err = Load(input); err != nil || snapshot.Settings.UnconfirmedAfter.Value != 2*time.Hour {
+		t.Fatalf("2h: %+v, %v", snapshot.Settings.UnconfirmedAfter, err)
+	}
+	for _, raw := range []string{`{"messages":{"unconfirmed_after":"-1h"}}`, `{"messages":{"unconfirmed_after":"soon"}}`} {
+		fixtureFile(t, input, raw)
+		if _, err := Load(input); err == nil || !strings.Contains(err.Error(), `key "messages.unconfirmed_after": invalid time`) {
+			t.Errorf("%s: error %v", raw, err)
+		}
+	}
+}

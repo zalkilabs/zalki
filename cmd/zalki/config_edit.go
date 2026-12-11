@@ -87,6 +87,8 @@ func configEditOutput(snapshot config.Snapshot, key string) configEditResult {
 		result = editResult(key, output.Settings.Codex.DaemonCheckWait)
 	case "messages.max_body_bytes":
 		result = editResult(key, output.Settings.Messages.MaxBodyBytes)
+	case "messages.unconfirmed_after":
+		result = editResult(key, output.Settings.Messages.UnconfirmedAfter)
 	case "logging.level":
 		result = editResult(key, output.Settings.Logging.Level)
 	case "logging.file":

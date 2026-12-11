@@ -85,6 +85,11 @@ const defaultConfigShow = `{
         "value": 16384,
         "source": "default",
         "origin": "default messages.max_body_bytes"
+      },
+      "unconfirmed_after": {
+        "value": "30m0s",
+        "source": "default",
+        "origin": "default messages.unconfirmed_after"
       }
     },
     "logging": {

@@ -102,9 +102,7 @@ func discoveryRows(service Bus, args toolArgs) []bus.AgentInfo {
 	return rows
 }
 
-// agentNames maps the ID of each listed agent to its current name. It is a
-// best-effort view: if discovery fails, or an agent has no name or is gone,
-// the name is simply missing.
+// agentNames maps the ID of each listed agent with a name to its current name.
 func agentNames(rows []bus.AgentInfo) map[string]string {
 	names := make(map[string]string, len(rows))
 	for _, row := range rows {
@@ -170,11 +168,14 @@ func deliveryView(view MessageView, msg model.Message, actor string, names map[s
 	if msg.From != actor {
 		return DeliveryView{MessageView: view}
 	}
-	return DeliveryView{MessageView: view, State: deliveryState(msg), ToName: names[msg.To], History: historyObjects(msg), HeldFor: heldFor(msg)}
+	state := deliveryState(msg)
+	if msg.RecipientClosed && state == stateQueued && view.Error == "" {
+		view.Error = model.ClosedChatNote
+	}
+	return DeliveryView{MessageView: view, State: state, ToName: names[msg.To], History: historyObjects(msg), HeldFor: heldFor(msg)}
 }
 
-// sentNames returns the names for the receivers of the messages the caller
-// sent, or nil when the page has none (no discovery call is made then).
+// sentNames returns the names of visible recipients when the page has a sent message.
 func sentNames(service Bus, args toolArgs, messages []model.Message) map[string]string {
 	for _, msg := range messages {
 		if msg.From == args.Actor {

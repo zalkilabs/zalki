@@ -34,14 +34,16 @@ const DefaultRetiredRetention = 7 * 24 * time.Hour
 // pruneRun holds cleanup decisions separately from the human-readable report.
 // All phases run under the journal lock; dry runs use the same typed decisions.
 type pruneRun struct {
-	store     Store
-	dryRun    bool
-	report    PruneReport
-	selected  map[string]bool
-	retired   map[string]bool
-	deleted   map[string]bool
-	now       time.Time
-	retention time.Duration
+	store          Store
+	dryRun         bool
+	report         PruneReport
+	selected       map[string]bool
+	retired        map[string]bool
+	deleted        map[string]bool
+	messages       messageIterator
+	messageReadErr error
+	now            time.Time
+	retention      time.Duration
 	// idle retires sessions of unknown liveness with no activity for longer than
 	// this. Zero turns it off.
 	idle time.Duration
@@ -116,12 +118,8 @@ func (r *pruneRun) execute() error {
 		r.report.Sessions = append(r.report.Sessions, PruneItem(issue))
 	}
 	r.now = time.Now()
-	if !r.dryRun {
-		// Repair the open-message markers first, so every later step that
-		// settles approvals finds every held message; see message_open.go.
-		if err := markers(r.store).repair(); err != nil {
-			return err
-		}
+	if err := preparePruneMessages(r); err != nil {
+		return err
 	}
 	if err := r.sweepSessions(sessions); err != nil {
 		return err
@@ -144,13 +142,18 @@ func (r *pruneRun) execute() error {
 	return r.deleteExitedRuntimes(runtimes)
 }
 
-// sweepSessions handles each session in ID order: retired records are deleted
-// or have a leftover lease released, and live sessions are retired when they
-// were selected or their owner exited.
+// sweepSessions retires due sessions and releases leftover leases in ID order.
+// It settles messages before deleting expired records, so an interrupted
+// settlement can still use those records to prove a generation change.
 func (r *pruneRun) sweepSessions(sessions []model.Session) error {
+	var expired []model.Session
 	for _, v := range sessions {
 		var err error
 		if v.Retired {
+			if model.RetiredLongEnough(v.UpdatedAt, r.now, r.retention) {
+				expired = append(expired, v)
+				continue
+			}
 			err = r.sweepRetired(v)
 		} else {
 			err = r.retireIfDue(v)
@@ -159,17 +162,30 @@ func (r *pruneRun) sweepSessions(sessions []model.Session) error {
 			return err
 		}
 	}
+	if err := settleWaitingMessages(r, sessions); err != nil {
+		return err
+	}
+	if r.messageReadErr != nil {
+		return r.messageReadErr
+	}
+	// A prior attempt can leave a settled record visible after its directory
+	// sync fails. Make those writes durable before removing replacement proof.
+	if len(expired) != 0 && !r.dryRun {
+		if err := syncOpenMarkers(filepath.Join(r.store.dir, "messages")); err != nil {
+			return err
+		}
+	}
+	for _, v := range expired {
+		if err := r.deleteRetired(v); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// sweepRetired deletes a retired record that is old enough. Otherwise, old
-// retired records can retain a lease: it is released without changing the
-// retirement. Releasing sets UpdatedAt to now, which also restarts the
-// retention window (characterized, not endorsed).
+// sweepRetired releases a leftover lease on a retained record. Releasing sets
+// UpdatedAt to now, which also restarts the retention window.
 func (r *pruneRun) sweepRetired(v model.Session) error {
-	if model.RetiredLongEnough(v.UpdatedAt, r.now, r.retention) {
-		return r.deleteRetired(v)
-	}
 	if v.Listener == nil {
 		return nil
 	}
