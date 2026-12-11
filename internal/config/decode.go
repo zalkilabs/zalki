@@ -19,7 +19,8 @@ type fileSettings struct {
 		DaemonRestartWait  *string `json:"daemon_restart_wait"`
 	} `json:"codex"`
 	Messages struct {
-		MaxBodyBytes *int `json:"max_body_bytes"`
+		MaxBodyBytes     *int    `json:"max_body_bytes"`
+		UnconfirmedAfter *string `json:"unconfirmed_after"`
 	} `json:"messages"`
 	Logging struct {
 		Level *string `json:"level"`
@@ -47,7 +48,7 @@ var objectKeys = map[string][]string{
 	"codex":       {"allow_queue_fallback", "daemon_check_wait", "daemon_restart_wait"},
 	"list":        {"hide_idle_after"},
 	"logging":     {"file", "level"},
-	"messages":    {"max_body_bytes"},
+	"messages":    {"max_body_bytes", "unconfirmed_after"},
 	"prune":       {"retired_older_than"},
 	"sessions":    {"busy_stale_after", "inactive_warning_after"},
 	"wakes":       {"per_pair_per_hour", "per_receiver_per_hour"},

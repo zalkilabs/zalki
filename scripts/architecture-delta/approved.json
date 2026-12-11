@@ -10472,5 +10472,193 @@
       }
     },
     "reason": "Grok Build can offer idle wake once per chat process. The helper binds its output to the exact message, so a reply or an acknowledgement followed by a turn boundary can re-arm it after a successful write. Each offer has its own listener cycle and the helper takes its code after acquiring the lifetime lock. Separate listener history preserves existing session identities."
+  },
+  {
+    "base_commit": "aacab8d093e16e34d795c759e538a82a26bb4aa1",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.DefaultUnconfirmedAfter",
+          "internal/bus.WaitingMessageCounts",
+          "internal/bus.WithUnconfirmedAfter",
+          "internal/model.ClosedChatNote",
+          "internal/model.Message.AttemptStart",
+          "internal/model.Message.IsOpenAttempt",
+          "internal/model.Message.SettleReplaced",
+          "internal/model.Message.SettleUnconfirmed",
+          "internal/model.Message.UnconfirmedFor",
+          "internal/model.Message.WaitsForHook",
+          "internal/model.RestartedChatNote",
+          "internal/model.UnconfirmedNote"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/bus.DefaultUnconfirmedAfter": "const DefaultUnconfirmedAfter = 30 * time.Minute",
+          "const:internal/model.ClosedChatNote": "const ClosedChatNote = \"Queued. The chat is closed.\"",
+          "const:internal/model.RestartedChatNote": "const RestartedChatNote = \"This chat restarted. The message may have arrived. Check with the recipient before sending it again.\"",
+          "const:internal/model.UnconfirmedNote": "const UnconfirmedNote = \"Zalki could not confirm delivery. The message may have arrived.\"",
+          "function:internal/bus.WithUnconfirmedAfter": "func(d time.Duration) StoreOption",
+          "function:internal/model.Message.AttemptStart": "func(Message) func() (time.Time, bool)",
+          "function:internal/model.Message.IsOpenAttempt": "func(Message) func() bool",
+          "function:internal/model.Message.SettleReplaced": "func(*Message) func() error",
+          "function:internal/model.Message.SettleUnconfirmed": "func(*Message) func() error",
+          "function:internal/model.Message.UnconfirmedFor": "func(Message) func(grace time.Duration, now time.Time) bool",
+          "function:internal/model.Message.WaitsForHook": "func(Message) func() bool",
+          "type:internal/bus.WaitingMessageCounts": "WaitingMessageCounts struct{ Closed, Earlier, Unconfirmed int }"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.DiagnosticReport": {
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n}",
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n\tWaitingMessages\t\tWaitingMessageCounts\t\t`json:\"-\"`\n}"
+          },
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\tunconfirmedAfter\t\ttime.Duration\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          },
+          "type:internal/model.Message": {
+            "before": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tWakeNote\t\tstring\t\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}",
+            "after": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tRecipientClosed\t\tbool\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tWakeNote\t\tstring\t\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.inboxReader": {
+            "before": {
+              "Methods": 7,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 8,
+              "Files": 1
+            }
+          },
+          "internal/model.Message": {
+            "before": {
+              "Methods": 9,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 16,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Report uncertain message outcomes after a chat restarts and count deliveries that can be settled."
+  },
+  {
+    "base_commit": "aacab8d093e16e34d795c759e538a82a26bb4aa1",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.DefaultUnconfirmedAfter",
+          "internal/bus.WaitingMessageCounts",
+          "internal/bus.WithUnconfirmedAfter",
+          "internal/model.ClosedChatNote",
+          "internal/model.Message.AttemptStart",
+          "internal/model.Message.IsOpenAttempt",
+          "internal/model.Message.SettleReplaced",
+          "internal/model.Message.SettleUnconfirmed",
+          "internal/model.Message.UnconfirmedFor",
+          "internal/model.Message.WaitsForHook",
+          "internal/model.RestartedChatNote",
+          "internal/model.UnconfirmedNote"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/bus.DefaultUnconfirmedAfter": "const DefaultUnconfirmedAfter = 30 * time.Minute",
+          "const:internal/model.ClosedChatNote": "const ClosedChatNote = \"Queued. The chat is closed.\"",
+          "const:internal/model.RestartedChatNote": "const RestartedChatNote = \"This chat restarted. The message may have arrived. Check with the recipient before sending it again.\"",
+          "const:internal/model.UnconfirmedNote": "const UnconfirmedNote = \"Zalki could not confirm delivery. The message may have arrived.\"",
+          "function:internal/bus.WithUnconfirmedAfter": "func(d time.Duration) StoreOption",
+          "function:internal/model.Message.AttemptStart": "func(Message) func() (time.Time, bool)",
+          "function:internal/model.Message.IsOpenAttempt": "func(Message) func() bool",
+          "function:internal/model.Message.SettleReplaced": "func(*Message) func() error",
+          "function:internal/model.Message.SettleUnconfirmed": "func(*Message) func() error",
+          "function:internal/model.Message.UnconfirmedFor": "func(Message) func(grace time.Duration, now time.Time) bool",
+          "function:internal/model.Message.WaitsForHook": "func(Message) func() bool",
+          "type:internal/bus.WaitingMessageCounts": "WaitingMessageCounts struct{ Closed, Earlier, Unconfirmed int }"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.DiagnosticReport": {
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n}",
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n\tWaitingMessages\t\tWaitingMessageCounts\t\t`json:\"-\"`\n}"
+          },
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\tunconfirmedAfter\t\ttime.Duration\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}"
+          },
+          "type:internal/model.Message": {
+            "before": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tWakeNote\t\tstring\t\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}",
+            "after": "Message struct {\n\tPluginBinding\t\tstring\t\t`json:\"-\"`\n\tRecipientClosed\t\tbool\t\t`json:\"-\"`\n\tBusyDelivery\t\tDeliveryTiming\t`json:\"-\"`\n\tWake\t\t\tWakeState\t`json:\"-\"`\n\tWakeNote\t\tstring\t\t`json:\"-\"`\n\tBodyPreview\t\tstring\t\t`json:\"-\"`\n\tSchema\t\t\tint\t\t`json:\"schema\"`\n\tID\t\t\tstring\t\t`json:\"id\"`\n\tFrom\t\t\tstring\t\t`json:\"from\"`\n\tKind\t\t\tstring\t\t`json:\"kind,omitempty\"`\n\tFromName\t\tstring\t\t`json:\"from_name,omitempty\"`\n\tFromLabel\t\tstring\t\t`json:\"from_label,omitempty\"`\n\tTo\t\t\tstring\t\t`json:\"to\"`\n\tRequestedTo\t\tstring\t\t`json:\"requested_to,omitempty\"`\n\tBody\t\t\tstring\t\t`json:\"body\"`\n\tBodyOmitted\t\tbool\t\t`json:\"body_omitted,omitempty\"`\n\tBodyDeferred\t\tbool\t\t`json:\"body_deferred,omitempty\"`\n\tReplyTo\t\t\tstring\t\t`json:\"reply_to,omitempty\"`\n\tTargetGeneration\tstring\t\t`json:\"target_generation\"`\n\tCreatedAt\t\tstring\t\t`json:\"created_at\"`\n\tStatus\t\t\tDeliveryStatus\t`json:\"status\"`\n\tHeld\t\t\tbool\t\t`json:\"held,omitempty\"`\n\tReceipt\t\t\t*Receipt\t`json:\"receipt,omitempty\"`\n\tAcknowledgedAt\t\tstring\t\t`json:\"acknowledged_at,omitempty\"`\n\tHistory\t\t\t[]HistoryEntry\t`json:\"history,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.inboxReader": {
+            "before": {
+              "Methods": 7,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 8,
+              "Files": 1
+            }
+          },
+          "internal/model.Message": {
+            "before": {
+              "Methods": 9,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 16,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Report uncertain message outcomes after a chat restarts and count deliveries that can be settled."
   }
 ]

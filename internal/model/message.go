@@ -9,6 +9,8 @@ const NoticeKind = "notice"
 type Message struct {
 	// PluginBinding is persisted by bus only; it never enters a public JSON projection.
 	PluginBinding string `json:"-"`
+	// RecipientClosed reports an exact retired destination in the sender's view.
+	RecipientClosed bool `json:"-"`
 	// BusyDelivery describes the target at this delivery attempt, not the
 	// current state of a historical message. It is never persisted.
 	BusyDelivery DeliveryTiming `json:"-"`

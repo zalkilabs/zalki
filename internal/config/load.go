@@ -75,6 +75,7 @@ func fileValues(file fileSettings) map[string]string {
 		"logging.level": file.Logging.Level, "logging.file": file.Logging.File,
 		"codex.daemon_check_wait":         file.Codex.DaemonCheckWait,
 		"codex.daemon_restart_wait":       file.Codex.DaemonRestartWait,
+		"messages.unconfirmed_after":      file.Messages.UnconfirmedAfter,
 		"prune.retired_older_than":        file.Prune.RetiredOlderThan,
 		"list.hide_idle_after":            file.List.HideIdleAfter,
 		"sessions.busy_stale_after":       file.Sessions.BusyStaleAfter,
@@ -151,6 +152,10 @@ func resolveSettings(input Inputs, paths Paths, content fileContent, file map[st
 		return result, err
 	}
 	result.HideIdleAfter, err = sessionLimit(content, file, "list.hide_idle_after", "72h")
+	if err != nil {
+		return result, err
+	}
+	result.UnconfirmedAfter, err = sessionLimit(content, file, "messages.unconfirmed_after", "30m")
 	if err != nil {
 		return result, err
 	}

@@ -20,6 +20,12 @@ type uncertainNotes func(kind string) (receiver, acknowledged string)
 // uncertaintyText derives display text only. It never changes a delivery record
 // or treats a later ACK as confirmation of the earlier native attempt.
 func uncertaintyText(msg model.Message, actor string, history bool, notes uncertainNotes) string {
+	if msg.Status == model.StatusUnknownTimeout && msg.Receipt != nil {
+		switch msg.Receipt.Error {
+		case model.UnconfirmedNote, model.RestartedChatNote:
+			return msg.Receipt.Error
+		}
+	}
 	receiver, acknowledged, ok := uncertainSentences(msg, notes)
 	if !ok {
 		return ""
