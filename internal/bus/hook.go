@@ -289,15 +289,18 @@ func (s *Service) startSession(kind string, hooks agent.HookAdapter, event agent
 	if err != nil {
 		return err
 	}
-	session, key, preserved, err := registerSession(s.Store, kind, event.SessionID, event.CWD, registration.Endpoint, registrationRule(registration), event)
+	change := registrationChange{rule: registrationRule(registration), owner: registration.Owner}
+	session, key, preserved, err := registerSessionWith(s.Store, kind, event.SessionID, event.CWD, registration.Endpoint, change, event)
 	if err != nil {
 		return err
 	}
 	runtime := hookRuntime{store: s.Store, actor: id, kind: kind, event: event.Event, generation: session.Generation, generationBound: true}
 	fence := fenceOf(runtime)
 	trace.stage = "owner"
-	if err := s.Store.rememberOwnerFor(id, kind, registration.Owner, fence); err != nil {
-		return err
+	if change.rule != keepWithCredential {
+		if err := s.Store.rememberOwnerFor(id, kind, registration.Owner, fence); err != nil {
+			return err
+		}
 	}
 	recordActiveChat(s.Store, kind, id, event.Event)
 	// A start of a chat that is kept as it is does not rename it.

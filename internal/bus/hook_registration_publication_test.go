@@ -132,12 +132,19 @@ func normalizeRegistrationEvent(event model.Event) model.Event {
 }
 
 func TestPromptRegistrationConstructorPublicationGuard(t *testing.T) {
-	for file, function := range map[string]string{"session.go": "registerSession", "hook_registration.go": "registerPromptAbsent"} {
-		fn := registrationFunction(t, file, function)
-		constructor, publish := registrationCall(fn, "newRegistration"), registrationCall(fn, "saveSessionFor")
+	for _, route := range []struct{ file, function, publish string }{
+		{"session.go", "registerSessionWith", "publishRegistration"},
+		{"hook_registration.go", "registerPromptAbsent", "saveSessionFor"},
+	} {
+		fn := registrationFunction(t, route.file, route.function)
+		constructor, publish := registrationCall(fn, "newRegistration"), registrationCall(fn, route.publish)
 		if !constructor.IsValid() || !publish.IsValid() || constructor >= publish {
-			t.Fatal("C16_SHARED_CONSTRUCTOR_BEFORE_PUBLICATION", function)
+			t.Fatal("C16_SHARED_CONSTRUCTOR_BEFORE_PUBLICATION", route.function)
 		}
+	}
+	writer := registrationFunction(t, "session.go", "publishRegistration")
+	if !registrationCall(writer, "saveSessionFor").IsValid() {
+		t.Fatal("the registration writer must publish the session")
 	}
 	constructor := registrationFunction(t, "session.go", "newRegistration")
 	if !registrationCall(constructor, "initializeHookRegistration").IsValid() {

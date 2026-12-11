@@ -94,6 +94,15 @@ const (
 // is not known to run. Explicit registration creates a new generation. The
 // result says whether the registration was kept.
 func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, rule keepRule, initialization ...agent.HookInput) (model.Session, string, bool, error) {
+	return registerSessionWith(s, kind, id, cwd, endpoint, registrationChange{rule: rule}, initialization...)
+}
+
+type registrationChange struct {
+	rule  keepRule
+	owner *model.ProcessRef
+}
+
+func registerSessionWith(s Store, kind, id, cwd string, endpoint *model.Endpoint, change registrationChange, initialization ...agent.HookInput) (model.Session, string, bool, error) {
 	session, key, err := newRegistration(s, kind, id, cwd, endpoint, initialization...)
 	if err != nil {
 		return session, "", false, err
@@ -106,8 +115,8 @@ func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, ru
 		if err := registrationReadError(current, native, err); err != nil {
 			return err
 		}
-		compact := keepsRegistration(s, rule, exists, current, session)
-		if err := checkRegistrationAllowed(s, current, session, exists, rule.keepsAlways() && exists, len(initialization) > 0); err != nil {
+		compact := keepsRegistration(s, change.rule, exists, current, session)
+		if err := checkRegistrationAllowed(s, current, session, exists, change.rule.keepsAlways() && exists, len(initialization) > 0); err != nil {
 			return err
 		}
 		if err := retainSessionPluginPolicy(s, current, &session, compact, exists); err != nil {
@@ -115,24 +124,58 @@ func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, ru
 		}
 		if compact && exists && !current.Retired {
 			preserved = true
-			keepRegistrationFor(rule, &session, current)
+			keepRegistrationFor(change.rule, &session, current)
 		}
 		if !preserved && exists {
 			if session.ApprovalHeld, err = settleReplaced(s, current); err != nil {
 				return err
 			}
 		}
-		if err := saveSessionFor(s, session, model.CauseRegister); err != nil {
-			return err
-		}
-		settleRegisteredMessages(s, session, preserved)
-		s.logEvent(slog.LevelInfo, "session.registered", eventData{Actor: session.ID, Agent: kind, Generation: session.Generation, State: session.State, Reused: preserved})
-		return nil
+		return publishRegistration(s, &session, current, preserved, change)
 	})
 	if err != nil {
 		return session, "", false, err
 	}
 	return session, key, preserved, nil
+}
+
+// publishRegistration binds the owner and listener of a credential-keeping
+// chat in one session write. An earlier helper cannot arm using the new record.
+func publishRegistration(s Store, session *model.Session, previous model.Session, preserved bool, change registrationChange) error {
+	if change.rule == keepWithCredential {
+		session.Owner = credentialRegistrationOwner(s, session.Kind, change.owner)
+		if preserved {
+			session.Listener = retainedRegistrationListener(s, previous, session.Owner)
+			if err := prepareCredentialListenerCycle(s, previous, *session); err != nil {
+				return err
+			}
+		}
+	}
+	if err := saveSessionFor(s, *session, model.CauseRegister); err != nil {
+		return err
+	}
+	if change.rule == keepWithCredential && !preserved {
+		initializeListenerCycle(s, previous, *session, true)
+	}
+	settleRegisteredMessages(s, *session, preserved)
+	s.logEvent(slog.LevelInfo, "session.registered", eventData{Actor: session.ID, Agent: session.Kind, Generation: session.Generation, State: session.State, Reused: preserved})
+	return nil
+}
+
+func credentialRegistrationOwner(s Store, kind string, named *model.ProcessRef) *model.ProcessRef {
+	if owner := s.acceptedOwner(kind, named); owner != nil {
+		return owner
+	}
+	return s.acceptedOwner(kind, observeCallerOwner(s, kind))
+}
+
+// retainedRegistrationListener checks the live lease of this registration
+// against the verified incoming owner. The caller holds the journal lock.
+func retainedRegistrationListener(s Store, current model.Session, owner *model.ProcessRef) *model.ListenerLease {
+	if current.Listener == nil || !isOwnerProcess(current.Owner, owner) || listeners(s).listenerStatus(current) != model.ListenerRunning {
+		return nil
+	}
+	return current.Listener
 }
 
 // keepsRegistration says whether a start with this rule keeps the registration

@@ -140,6 +140,50 @@ func saveListenerCycle(s Store, v model.Session, r listenerCycleRecord) error {
 	return fsutil.WriteAtomic(path, raw)
 }
 
+// prepareCredentialListenerCycle fences a preserved registration before
+// transferring it to a verified owner. Owner loss itself is published by the
+// caller with no lease; the old files cannot bind again before this cleanup.
+func prepareCredentialListenerCycle(s Store, previous, current model.Session) error {
+	policy := cyclePolicy(s, current.Kind)
+	if policy == nil || current.Owner == nil || isOwnerProcess(previous.Owner, current.Owner) {
+		return nil
+	}
+	hadBoundCycle := boundListenerCycle(s, previous).CycleID != ""
+	if previous.Owner != nil {
+		previous.Owner = nil
+		releaseListenerLease(&previous)
+		if err := s.saveSession(previous); err != nil {
+			return err
+		}
+	}
+	if err := removeListenerRecord(listenOfferPath(s.dir, current.ID)); err != nil {
+		return err
+	}
+	if err := removeListenerRecord(cyclePath(s, current.ID)); err != nil {
+		return err
+	}
+	if hadBoundCycle {
+		return saveInitialListenerCycle(s, current, policy)
+	}
+	return nil
+}
+
+// removeListenerRecord makes the removal durable before the session changes.
+// An absent file in an existing directory may be a previously unsynced removal.
+func removeListenerRecord(path string) error {
+	dir := filepath.Dir(path)
+	if err := fsutil.CheckPrivateDir(dir); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return fsutil.SyncDir(dir)
+}
+
 // initializeListenerCycle runs during the fenced startup write. A load of a
 // preserved registration in the same process cannot recreate lost history.
 func initializeListenerCycle(s Store, previous, current model.Session, fresh bool) {
@@ -159,8 +203,12 @@ func initializeListenerCycle(s Store, previous, current model.Session, fresh boo
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return
 	}
+	leaveDeliveryAvailable(s, current.ID, saveInitialListenerCycle(s, current, policy))
+}
+
+func saveInitialListenerCycle(s Store, current model.Session, policy agent.ListenerCycleAdapter) error {
 	initial := listenerCycleRecord{CycleID: newID(), State: policy.InitialListenerState()}
-	leaveDeliveryAvailable(s, current.ID, saveListenerCycle(s, current, initial))
+	return saveListenerCycle(s, current, initial)
 }
 
 // The journal lock also protects registration and new history. Remove the
