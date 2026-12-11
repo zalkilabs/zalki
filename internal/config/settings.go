@@ -40,8 +40,11 @@ type Settings struct {
 	CodexDaemonRestartWait Value[time.Duration]
 	CodexDaemonCheckWait   Value[time.Duration]
 	MaxBodyBytes           Value[int]
-	LogLevel               Value[string]
-	LogFile                Value[string]
+	// UnconfirmedAfter is how long a message may stay an attempt with no outcome, for a chat that is
+	// gone, before it gets the outcome "unknown". Zero turns it off.
+	UnconfirmedAfter Value[time.Duration]
+	LogLevel         Value[string]
+	LogFile          Value[string]
 	// LogFileFromState preserves lazy initialization of the default state sink,
 	// including an explicitly empty log-file override.
 	LogFileFromState bool

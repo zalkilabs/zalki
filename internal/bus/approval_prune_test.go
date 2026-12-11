@@ -175,21 +175,7 @@ func TestPruneReportsUnreadableMessagesAndContinues(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(path, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0600) })
-
-	preview, err := store.Prune(true, nil)
-	if err != nil || !pruneReported(preview, id, "message_unreadable") {
-		t.Fatalf("dry-run: %+v %v", preview.Sessions, err)
-	}
-	if current, err := store.session(live.ID); err != nil || current.ApprovalHeld != 0 {
-		t.Fatalf("dry-run changed the live count: %v %v", current.ApprovalHeld, err)
-	}
-	if still, err := store.message(retiredMsg.ID); err != nil || !still.Held {
-		t.Fatalf("dry-run settled a retired queue: %+v %v", still, err)
-	}
+	assertPruneCorruptPreview(t, store, id, live.ID, retiredMsg.ID)
 
 	report, err := store.Prune(false, nil)
 	if err != nil || !pruneReported(report, id, "message_unreadable") {
@@ -209,6 +195,20 @@ func TestPruneReportsUnreadableMessagesAndContinues(t *testing.T) {
 	}
 	if _, err := store.session(old.ID); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("an unreadable message blocked retention", err)
+	}
+}
+
+func assertPruneCorruptPreview(t *testing.T, store Store, id, liveID, retiredMsgID string) {
+	t.Helper()
+	preview, err := store.Prune(true, nil)
+	if err != nil || !pruneReported(preview, id, "message_unreadable") {
+		t.Fatalf("dry-run: %+v %v", preview.Sessions, err)
+	}
+	if current, err := store.session(liveID); err != nil || current.ApprovalHeld != 0 {
+		t.Fatalf("dry-run changed the live count: %v %v", current.ApprovalHeld, err)
+	}
+	if still, err := store.message(retiredMsgID); err != nil || !still.Held {
+		t.Fatalf("dry-run settled a retired queue: %+v %v", still, err)
 	}
 }
 

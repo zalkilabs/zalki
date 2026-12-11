@@ -125,6 +125,7 @@ func registerSession(s Store, kind, id, cwd string, endpoint *model.Endpoint, ru
 		if err := saveSessionFor(s, session, model.CauseRegister); err != nil {
 			return err
 		}
+		settleRegisteredMessages(s, session, preserved)
 		s.logEvent(slog.LevelInfo, "session.registered", eventData{Actor: session.ID, Agent: kind, Generation: session.Generation, State: session.State, Reused: preserved})
 		return nil
 	})

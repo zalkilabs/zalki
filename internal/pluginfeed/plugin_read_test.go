@@ -119,6 +119,45 @@ func TestPluginReadExactOldInboxIsNonConsumingAndAudited(t *testing.T) {
 	}
 }
 
+func TestPluginReadLeavesPendingBodyForItsChat(t *testing.T) {
+	x := newPluginReadFixture(t, "cursor")
+	from, key := register(t, x.f.store, "codex")
+	id := model.NewUUID()
+	request := bus.SendRequest{Actor: from.ID, Capability: key, To: x.target.ID, MessageID: id, Body: "read by a plugin"}
+	if _, _, _, err := x.f.store.ReserveMessage(request); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := x.f.store.Finish(id, model.Receipt{Status: model.StatusPendingActivity})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.message = msg
+	query := bus.MessageQuery{Actor: from.ID, Capability: key, Sent: true, MessageID: id}
+	assertPluginReadSenderStatus(t, x.f.store, query, model.StatusPendingActivity)
+
+	raw, err := x.f.ReadPluginMessage(x.target.ID, id)
+	assertPluginReadExactResult(t, raw, err, &x)
+	assertPluginReadSenderStatus(t, x.f.store, query, model.StatusPendingActivity)
+
+	out, err := x.f.store.EmitPending(x.target.ID)
+	if err != nil || strings.Count(out, "[zalki message "+id+"]") != 1 || !strings.Contains(out, msg.Body) {
+		t.Fatalf("the chat did not receive the pending message once: %v", err)
+	}
+	out, err = x.f.store.EmitPending(x.target.ID)
+	if err != nil || strings.Contains(out, id) {
+		t.Fatalf("a later hook repeated the body: %v", err)
+	}
+	assertPluginReadSenderStatus(t, x.f.store, query, model.StatusContextEmitted)
+}
+
+func assertPluginReadSenderStatus(t *testing.T, store bus.Store, query bus.MessageQuery, status model.DeliveryStatus) {
+	t.Helper()
+	page, err := store.ReadMessages(query)
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].Status != status || page.Messages[0].AcknowledgedAt != "" {
+		t.Fatalf("sender history did not show %s without an acknowledgement: %v", status, err)
+	}
+}
+
 func TestPluginReadSeparateAuthorityAndFreshBinding(t *testing.T) {
 	cases := []struct {
 		name, outcome string

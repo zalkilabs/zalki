@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
@@ -26,6 +27,17 @@ type DiagnosticReport struct {
 	AdapterStates map[string][]json.RawMessage `json:"-"`
 	// ForeignHooks lists the adapter kinds whose hooks another program ran (see foreign_record.go).
 	ForeignHooks []ForeignHooks `json:"foreign_hooks"`
+	// WaitingMessages counts the messages that wait for a hook of a chat that cannot read them now.
+	// Doctor reads it; it is never printed as JSON.
+	WaitingMessages WaitingMessageCounts `json:"-"`
+}
+
+// WaitingMessageCounts splits the hook-pending messages that no hook can read now: those for a
+// closed chat (its record is retired and kept its generation), and those from
+// an earlier registration of a chat with a current record (a prune settles them).
+// Unconfirmed counts the open attempts that a prune settles as unknown (see settleUnconfirmed).
+type WaitingMessageCounts struct {
+	Closed, Earlier, Unconfirmed int
 }
 
 type AgentDiagnostic struct {
@@ -58,6 +70,13 @@ func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
 		diagnoseSessionIssues(&report, issues)
 		if err != nil {
 			return err
+		}
+		var countErr error
+		if report.WaitingMessages, countErr = countWaitingMessages(s, sessions); countErr == nil {
+			report.WaitingMessages.Unconfirmed, countErr = countUnconfirmed(s, time.Now())
+		}
+		if countErr != nil {
+			report.Notes = append(report.Notes, "Could not count the messages that wait for a chat.")
 		}
 		var skipped int
 		runtimes, skipped, err = s.rawRuntimes()

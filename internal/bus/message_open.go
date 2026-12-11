@@ -145,9 +145,9 @@ func (x openIndex) names() ([]string, error) {
 // repair rebuilds the markers from one full scan for zalki prune: every open
 // record and every unreadable file gets a marker, and a marker whose record is
 // missing or not open is removed. The caller holds the journal lock.
-func (x openIndex) repair() error {
+func (x openIndex) repair(each messageIterator) error {
 	keep := map[string]bool{}
-	if err := x.store.eachMessage(func(id string, msg model.Message, readErr error) error {
+	if err := each(func(id string, msg model.Message, readErr error) error {
 		if markerName(id) && (readErr != nil || openMessage(msg)) {
 			keep[id] = true
 			return x.add(id, false)

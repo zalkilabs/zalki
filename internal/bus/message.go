@@ -13,11 +13,16 @@ import (
 )
 
 func (s Store) message(id string) (model.Message, error) {
-	var msg model.Message
 	id, err := model.UUID(id)
-	if err == nil {
-		err = readRecord(filepath.Join(s.dir, "messages", id+".json"), &msg, &msg.Schema)
+	if err != nil {
+		return model.Message{}, err
 	}
+	return readMessageFile(filepath.Join(s.dir, "messages", id+".json"), id)
+}
+
+func readMessageFile(path, id string) (model.Message, error) {
+	var msg model.Message
+	err := readRecord(path, &msg, &msg.Schema)
 	if err == nil && msg.ID != id {
 		err = model.NewError(model.CodeInvalidIdentity, "message file identity mismatch")
 	}
