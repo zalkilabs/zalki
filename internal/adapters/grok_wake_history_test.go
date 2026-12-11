@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,21 +183,12 @@ func TestTypedRepairAfterHistoryLossRequiresTheConnectExchange(t *testing.T) {
 	requireWakeOffer(t, b.tool(grokChat, "PostToolUse", "zalki__reply_message"), false)
 }
 
-func TestLoadInANewClientProcessGetsOneFreshOffer(t *testing.T) {
-	t.Run("known prior history", func(t *testing.T) { checkOfferInNewProcess(t, false) })
-	t.Run("missing prior history", func(t *testing.T) { checkOfferInNewProcess(t, true) })
-}
-
-func checkOfferInNewProcess(t *testing.T, missing bool) {
-	t.Helper()
+func TestLoadInANewClientProcessWithKnownHistoryGetsOneFreshOffer(t *testing.T) {
 	b := newWakeBed(t, grokChat)
 	grokEvent(t, b.store, grokChat, "SessionStart", nil)
 	key := b.firstKey()
 	requireWakeOffer(t, b.tool(grokChat, "PostToolUse", "read_file"), false)
 	b.tool(grokChat, "PostToolUseFailure", "zalki__listen")
-	if missing {
-		replaceHistory(t, b, "missing")
-	}
 	before := adapterTestSession(t, b.store, b.chat)
 	pid := loadInAnotherGrokProcess(t, b)
 	after := adapterTestSession(t, b.store, b.chat)
@@ -231,19 +223,21 @@ func loadInAnotherGrokProcess(t *testing.T, b *wakeBed) int {
 	return proc.Process.Pid
 }
 
-func TestChangedProcessPreservesUnknownHistoryThroughFallbackAndTypedRepair(t *testing.T) {
-	for _, damage := range []string{"unknown phase", "corrupt", "new version", "foreign binding", "unfenced history"} {
+func TestChangedProcessWithUnprovenHistoryUsesNextHookAndTypedRepair(t *testing.T) {
+	for _, damage := range []string{"missing", "unknown phase", "corrupt", "new version", "foreign binding", "unfenced history"} {
 		t.Run(damage, func(t *testing.T) {
 			b := newWakeBed(t, grokChat)
 			grokEvent(t, b.store, grokChat, "SessionStart", nil)
 			b.firstKey()
-			replaceHistory(t, b, damage)
 			path := historyFile(t, b)
-			before := readHistoryBytes(t, path)
+			replaceHistory(t, b, damage)
 			pid := loadInAnotherGrokProcess(t, b)
 			v := adapterTestSession(t, b.store, b.chat)
-			if v.Owner == nil || v.Owner.PID != pid || !bytes.Equal(before, readHistoryBytes(t, path)) {
-				t.Fatal("a verified process change replaced the unknown history")
+			if v.Owner == nil || v.Owner.PID != pid {
+				t.Fatal("the verified new owner was not published")
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the verified transfer left unproven listener history: %v", err)
 			}
 			if out := b.tool(grokChat, "PostToolUse", "read_file"); out != "" {
 				t.Fatal("the new process made an automatic offer")
