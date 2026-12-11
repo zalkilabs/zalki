@@ -23,7 +23,8 @@ type AgentInfo struct {
 	// prompt started to wait. It is set only while a message is held.
 	ApprovalSince string `json:"approval_since,omitempty"`
 	// ApprovalHeld is how many messages wait for that prompt. It is set with ApprovalSince.
-	ApprovalHeld int `json:"-"`
+	ApprovalHeld int  `json:"-"`
+	Unavailable  bool `json:"unavailable,omitempty"`
 }
 
 func (s Store) Discover() ([]AgentInfo, error) {
@@ -44,6 +45,7 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 	var sessions []model.Session
 	var skipped int
 	approvalSince := map[string]string{}
+	unavailable := map[string]bool{}
 	err := s.readLocked(func() error {
 		if actor != "" {
 			if _, err := s.authenticate(actor, key); err != nil {
@@ -56,6 +58,7 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 			return err
 		}
 		collectHoldStarts(s, sessions, approvalSince)
+		unavailable = admissionUnavailableView(s, sessions)
 		return nil
 	})
 	if err != nil {
@@ -65,7 +68,7 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 	for _, v := range sessions {
 		v = withScreenView(s, v)
 		row := AgentInfo{ID: v.ID, Name: v.Name, Self: v.ID == actor, Task: v.Task, CWD: v.CWD, State: v.State,
-			Liveness: v.Liveness, UpdatedAt: v.UpdatedAt}
+			Liveness: v.Liveness, UpdatedAt: v.UpdatedAt, Unavailable: unavailable[v.ID]}
 		row = withApprovalView(row, v, approvalSince[v.ID])
 		if row.State == model.StateReady {
 			row.State = ""

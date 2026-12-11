@@ -195,18 +195,24 @@ func discoveryOutput(service Bus, value discoveryResult, err error) DiscoveryOut
 func addToolOutput[T, O any](server *mcp.Server, service Bus, tool *mcp.Tool, call func(context.Context, toolArgs) (T, error), wrap func(Bus, T, error) O) {
 	mcp.AddTool(server, tool, func(ctx context.Context, request *mcp.CallToolRequest, args toolArgs) (*mcp.CallToolResult, O, error) {
 		started := time.Now()
-		value, err := call(ctx, withProof(ctx, args))
+		args = withProof(ctx, args)
+		// Activity is observed once at the actual external entry. Its failure
+		// must not prevent an accepted-ID replay from returning its outcome.
+		_ = service.ObserveActivity(args.Actor, args.Capability, toolActivityAttempts(tool.Name, args)...)
+		value, err := call(ctx, args)
 		service.ObserveTool(tool.Name, args.Actor, args.MessageID, time.Since(started), err)
 		output := wrap(service, value, err)
+		var result *mcp.CallToolResult
 		if err != nil {
-			return &mcp.CallToolResult{IsError: true}, output, nil
+			result = &mcp.CallToolResult{IsError: true}
 		}
-		return nil, output, nil
+		return result, output, nil
 	})
 }
 
 // Bus is what the MCP tools need from the message bus. *bus.Service implements it.
 type Bus interface {
+	ObserveActivity(actor, key string, attempts ...bus.ActivityAttempt) error
 	Send(ctx context.Context, request bus.SendRequest) (model.Message, error)
 	Reply(ctx context.Context, request bus.ReplyRequest) (model.Message, error)
 	Watch(actor, key, to string) (bus.WatchResult, error)
@@ -261,4 +267,11 @@ func RunFor(ctx context.Context, service Bus, client string, start StartText, in
 	writer := &stdioFrameWriter{output: output}
 	reader := newStdioFrameReader(input, writer)
 	return newServerFor(service, client, start).Run(ctx, &mcp.IOTransport{Reader: reader, Writer: writer, MaxLineLength: maxStdioFrameBytes})
+}
+
+func toolActivityAttempts(name string, args toolArgs) []bus.ActivityAttempt {
+	if name != "send_message" && name != "reply_message" {
+		return nil
+	}
+	return []bus.ActivityAttempt{{MessageID: args.MessageID, Body: args.Body, Reply: name == "reply_message"}}
 }

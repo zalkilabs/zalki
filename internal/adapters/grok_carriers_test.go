@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -36,11 +37,14 @@ var keyInText = regexp.MustCompile(`(?:its private key|your private capability) 
 func TestAChatGetsItsKeyWithItsFirstMessageAndAnswersAtOnce(t *testing.T) {
 	const other = "11111111-2222-4333-8444-555555555555"
 	grokHome(t, grokChat, other)
+	// These are independent open chats; a shared PID would intentionally hold
+	// the older registration until its own authenticated use.
+	writeGrokFixtureRow(t, os.Getenv("GROK_HOME"), other, os.Getppid())
 	store := grokTestStore(t)
 	service := &bus.Service{Store: store}
 	grokEvent(t, store, grokChat, "SessionStart", map[string]any{"source": "new"})
 	grokEvent(t, store, other, "SessionStart", map[string]any{"source": "new"})
-	peer, peerKey, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, peerKey, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +75,7 @@ func TestTheConnectToolRepairsOnlyAfterTheTypedCommand(t *testing.T) {
 	grokHome(t, grokChat)
 	store := grokTestStore(t)
 	service := &bus.Service{Store: store}
-	peer, _, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, _, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +137,7 @@ func TestAResumedChatRecoversAtItsRefusedCall(t *testing.T) {
 	grokHome(t, grokChat)
 	store := grokTestStore(t)
 	service := &bus.Service{Store: store}
-	peer, peerKey, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, peerKey, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +181,7 @@ func TestAFailedZalkiCallOfAChatWithItsKeyDeliversAndClaimsNothing(t *testing.T)
 	grokHome(t, grokChat)
 	store := grokTestStore(t)
 	service := &bus.Service{Store: store}
-	peer, peerKey, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, peerKey, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +210,7 @@ func TestTheFailureOfAnotherToolLeavesTheMessageWaiting(t *testing.T) {
 	grokHome(t, grokChat)
 	store := grokTestStore(t)
 	service := &bus.Service{Store: store}
-	peer, peerKey, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, peerKey, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +242,7 @@ func TestTheFailureOfAnotherToolLeavesTheMessageWaiting(t *testing.T) {
 func TestANewChatWhoseFirstCallIsRefusedGetsItsKey(t *testing.T) {
 	grokHome(t, grokChat)
 	store := grokTestStore(t)
-	peer, _, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, _, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}

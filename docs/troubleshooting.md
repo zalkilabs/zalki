@@ -124,6 +124,7 @@ Messages about a settings file start with its path, for example
 
 | Message | What to do |
 | --- | --- |
+| `The chat is not available now. Try again after it is used.` | Use a Zalki tool in that chat, then retry. |
 | `... key "KEY" was edited after Zalki wrote it; restore it or delete that entry, then run zalki upgrade again` | You changed a key Zalki owns. Restore it, or delete the entry (in `config.toml`, the table) and upgrade again |
 | `... key "KEY" is already set by you to another value; ...` | Remove that key, or delete the entry or table, then upgrade again |
 | `... key "KEY" was edited after Zalki wrote it; restore it or delete that entry, then run zalki uninstall again` | You changed a key Zalki owns. Restore it, or delete the entry (in `config.toml`, the table) and uninstall again |

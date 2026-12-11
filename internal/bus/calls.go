@@ -243,21 +243,14 @@ type CallGrant struct {
 // callGrants holds the proofs of calls that are running now.
 type callGrants struct {
 	mu     sync.Mutex
-	active map[string]callRecord
+	active map[string]activeCallGrant
 }
 
-func newCallGrants() *callGrants { return &callGrants{active: map[string]callRecord{}} }
+func newCallGrants() *callGrants { return &callGrants{active: map[string]activeCallGrant{}} }
 
+// add remains witnessless: listener leases must not acquire call activity.
 func (g *callGrants) add(record callRecord) (string, func()) {
-	proof := CallProofPrefix + newID() + newID()
-	g.mu.Lock()
-	g.active[proof] = record
-	g.mu.Unlock()
-	return proof, func() {
-		g.mu.Lock()
-		delete(g.active, proof)
-		g.mu.Unlock()
-	}
+	return g.addGrant(record, nil)
 }
 
 // holds reports whether proof is a running call of exactly this session.
@@ -316,15 +309,8 @@ func (s Store) AttestCall(meta map[string]any) (grant CallGrant, attested bool, 
 			return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "the client reports another chat than the hook record")
 		}
 	}
-	current, err := s.session(record.Actor)
-	if err != nil {
-		return CallGrant{}, true, actorLookupError(record.Actor, err)
-	}
-	if current.Generation != record.Generation {
-		return CallGrant{}, true, model.NewError(model.CodeUnauthorized, "the hook record is from an older registration of this session; call the tool again")
-	}
-	proof, release := s.grants.add(record)
-	return CallGrant{Actor: record.Actor, Proof: proof, Release: release}, true, nil
+	grant, err = s.issueAttestedCall(record)
+	return grant, true, err
 }
 
 // subagentText is the refusal of a Zalki call made inside a subagent.
@@ -350,8 +336,8 @@ func (s Store) attestChat(source agent.KindCallSource, meta map[string]any) (Cal
 	if err != nil {
 		return CallGrant{}, true, err
 	}
-	proof, release := s.grants.add(callRecord{Actor: actor, Generation: current.Generation})
-	return CallGrant{Actor: actor, Proof: proof, Release: release}, true, nil
+	grant, issueErr := s.issueAttestedCall(callRecord{Actor: actor, Generation: current.Generation})
+	return grant, true, issueErr
 }
 
 // matchCallSource picks the adapter whose call key the _meta carries. Two

@@ -36,7 +36,7 @@ func TestVerifiedOwnerReturningFromOwnerLossNeedsTypedRepair(t *testing.T) {
 			current := requireGrokLoad(t, store, chat, &returning)
 			assertGrokNeedsRepair(t, store, current, key)
 			assertGrokCodeRefused(t, store, current, oldCode)
-			assertGrokNextHookDelivery(t, store, current)
+			assertGrokNextHookDelivery(t, store, current, key)
 			repaired := repairGrokListener(t, store, current)
 			assertGrokCodeRefused(t, store, repaired, oldCode)
 		})
@@ -170,15 +170,20 @@ func TestGrokOwnerChangeWithMissingHistoryKeepsNextHookDelivery(t *testing.T) {
 	other := recoveryOwner(t, chat, "different owner")
 	current := requireGrokLoad(t, store, chat, &other)
 	assertGrokNeedsRepair(t, store, current, key)
-	assertGrokNextHookDelivery(t, store, current)
+	assertGrokNextHookDelivery(t, store, current, key)
 }
 
 func requireGrokLoad(t *testing.T, store Store, chat model.Session, owner *model.ProcessRef) model.Session {
 	t.Helper()
-	if _, err := loadListenerRegistration(store, chat, owner); err != nil {
+	loaded, err := loadListenerRegistration(store, chat, owner)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return requireGrokOwner(t, store, chat, owner)
+	current := requireGrokOwner(t, store, chat, owner)
+	if loaded.Generation != current.Generation {
+		t.Fatal("returned load generation differs from publication")
+	}
+	return current
 }
 
 func requireGrokOwner(t *testing.T, store Store, chat model.Session, owner *model.ProcessRef) model.Session {
@@ -249,10 +254,13 @@ func assertGrokNeedsRepair(t *testing.T, store Store, chat model.Session, key st
 	}
 }
 
-func assertGrokNextHookDelivery(t *testing.T, store Store, chat model.Session) {
+func assertGrokNextHookDelivery(t *testing.T, store Store, chat model.Session, chatKey string) {
 	t.Helper()
-	peer, key := register(t, store, "grok")
+	peer, key := register(t, store, "codex")
 	service := Service{Store: store}
+	if err := service.ObserveActivity(chat.ID, chatKey); err != nil {
+		t.Fatal("exact activity did not restore admission after owner transfer", err)
+	}
 	body := "delivery without a wake helper"
 	message, err := service.Send(t.Context(), SendRequest{Actor: peer.ID, Capability: key, To: chat.ID, MessageID: newID(), Body: body})
 	if err != nil || !message.WaitsForHook() {

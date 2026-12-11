@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/zalkilabs/zalki/internal/model"
 )
@@ -54,19 +55,7 @@ func (s *Service) SendFromPlugin(ctx context.Context, request PluginSendRequest)
 	var target model.Session
 	var fresh bool
 	err = WithJournalWrite(s.Store, func(view JournalView) error {
-		id := pluginMessageID(request.Installation, request.ClientMessageID)
-		record, revision, err := admit(view, s.Store.dir, request.Installation, request.To, request.ReplyTo, id)
-		if err != nil {
-			return err
-		}
-		if _, lookupErr := s.Store.message(id); lookupErr != nil {
-			// A new message: count it first. A count whose message then fails
-			// is spent; a retry with the same ID is recognised and not counted again.
-			if err := record(); err != nil {
-				return err
-			}
-		}
-		msg, target, fresh, err = reservePluginMessage(s.Store, request, revision)
+		msg, target, fresh, err = reserveAdmittedPluginMessage(s.Store, view, request, admit)
 		return err
 	})
 	if err != nil {
@@ -80,7 +69,7 @@ func (s *Service) SendFromPlugin(ctx context.Context, request PluginSendRequest)
 
 // reservePluginMessage runs under the journal lock after the grant check.
 // fresh reports that the new message is ready for delivery now.
-func reservePluginMessage(s Store, request PluginSendRequest, revision string) (message model.Message, target model.Session, fresh bool, err error) {
+func reservePluginMessage(s Store, request PluginSendRequest, revision string, targetRead *pluginTargetRead) (message model.Message, target model.Session, fresh bool, err error) {
 	from := "plugin:" + request.Installation
 	id := pluginMessageID(request.Installation, request.ClientMessageID)
 	old, err := s.message(id)
@@ -99,16 +88,14 @@ func reservePluginMessage(s Store, request PluginSendRequest, revision string) (
 	if err := model.ValidateSessionAddress(request.To); err != nil {
 		return message, target, false, err
 	}
-	target, err = s.session(request.To) // exact ID only; plugins never resolve names
-	if errors.Is(err, os.ErrNotExist) {
-		return message, target, false, model.NewError(model.CodeUnavailable, "recipient is not registered")
-	}
+	target, err = pluginReservationTarget(targetRead)
 	if err != nil {
 		return message, target, false, err
 	}
-	if err := validateReservationTarget(s, target, from, ""); err != nil {
+	if err := validateReservationTargetState(s, target, from, ""); err != nil {
 		return message, target, false, err
 	}
+
 	at := model.Timestamp()
 	message = model.Message{PluginBinding: revision, Schema: recordSchema, ID: id, From: from, FromName: request.Name, FromLabel: model.PluginLabel, To: target.ID, Body: request.Body, ReplyTo: request.ReplyTo, TargetGeneration: target.Generation, CreatedAt: at, Status: model.StatusAttempting, History: model.OpenHistory(at)}
 	if err := prepareReservation(s, &message, target); err != nil {
@@ -132,4 +119,66 @@ func validClientMessageID(id string) bool {
 		}
 	}
 	return true
+}
+
+// One authoritative result crosses the allowance callback. A later transient
+// read cannot newly discover a held Grok target after the allowance was debited.
+type pluginTargetRead struct {
+	session model.Session
+	err     error
+}
+
+func preflightPluginAdmission(s Store, to string) (pluginTargetRead, error) {
+	target, err := s.session(to)
+	read := pluginTargetRead{target, err}
+	if errors.Is(err, os.ErrNotExist) {
+		return read, nil
+	} // Preserve genuine missing-target reservation semantics.
+	if err != nil {
+		if strings.HasPrefix(to, "grok:") {
+			return read, admissionFailure("evidence_unavailable", err)
+		}
+		return read, err
+	}
+	if target.Kind == "grok" && !target.Retired && s.sessionLiveness(target) != model.LivenessExited {
+		if err := checkDestinationAdmission(s, target); err != nil {
+			return read, err
+		}
+	}
+	return read, nil
+}
+
+func reserveAdmittedPluginMessage(s Store, view JournalView, request PluginSendRequest, admit pluginSendAdmit) (model.Message, model.Session, bool, error) {
+	id := pluginMessageID(request.Installation, request.ClientMessageID)
+	record, revision, err := admit(view, s.dir, request.Installation, request.To, request.ReplyTo, id)
+	if err != nil {
+		return model.Message{}, model.Session{}, false, err
+	}
+	if _, err := s.message(id); err == nil {
+		return reservePluginMessage(s, request, revision, nil)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return model.Message{}, model.Session{}, false, err
+	}
+	target, err := preflightPluginAdmission(s, request.To)
+	if err != nil {
+		return model.Message{}, model.Session{}, false, err
+	}
+	if err := record(); err != nil {
+		return model.Message{}, model.Session{}, false, err
+	}
+	return reservePluginMessage(s, request, revision, &target)
+}
+
+func pluginReservationTarget(targetRead *pluginTargetRead) (model.Session, error) {
+	if targetRead == nil {
+		return model.Session{}, model.NewError(model.CodeUnavailable, "recipient snapshot unavailable")
+	}
+	target := targetRead.session
+	if errors.Is(targetRead.err, os.ErrNotExist) {
+		return target, model.NewError(model.CodeUnavailable, "recipient is not registered")
+	}
+	if targetRead.err != nil {
+		return target, targetRead.err
+	}
+	return target, nil
 }

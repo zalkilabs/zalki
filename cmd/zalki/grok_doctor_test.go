@@ -26,11 +26,19 @@ func TestDoctorShowsAChatWhoseIdentityWasClaimedMoreThanOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	quiet, _, err := store.Register("grok", model.NewUUID(), "/workspace", nil)
+	dir := filepath.Join(home, ".grok")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GROK_HOME", dir)
+	quietID, refusedID := model.NewUUID(), model.NewUUID()
+	writeGrokFixtureRow(t, dir, quietID, os.Getpid())
+	writeGrokFixtureRow(t, dir, refusedID, os.Getpid())
+	quiet, _, err := store.Register("grok", quietID, "/workspace", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	refused, _, err := store.Register("grok", model.NewUUID(), "/workspace", nil)
+	refused, _, err := store.Register("grok", refusedID, "/workspace", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

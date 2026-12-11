@@ -100,6 +100,9 @@ func (r replyFlow) replyParent(actor, id string) (model.Message, error) {
 func (r replyFlow) reserveReply(sender model.Session, request ReplyRequest, parent model.Message) (msg model.Message, target model.Session, fresh bool, err error) {
 	actor, body := request.Actor, request.Body
 	msg, target, fresh, err = r.store.prepareMessage(SendRequest{Actor: actor, Capability: request.Capability, To: parent.From, MessageID: replyID(actor, parent.ID, body), Body: body, ReplyTo: parent.ID}, false)
+	if isAdmissionPreAcceptance(err) {
+		return msg, target, false, err // No failed reply, intent, quota or parent ACK.
+	}
 	if code := model.ErrorCodeOf(err); code == model.CodeUnavailable || code == model.CodeNotFound {
 		return r.refuseReply(sender, actor, parent, body, target, code, err.Error())
 	}

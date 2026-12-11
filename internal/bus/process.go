@@ -67,6 +67,9 @@ func ownerFrom(adapter agent.AdapterDescriptor, pid int, read func(int) (procwat
 // acceptedOwner, that owner is recorded instead of the parent-process lookup; in every other case
 // (no owner named, or one that fails the check) it is exactly rememberOwner.
 func (s Store) rememberOwnerFor(id, kind string, named *model.ProcessRef, fences ...sessionFence) error {
+	if kind == "grok" {
+		return s.rememberOwner(id, kind, true, fences...)
+	}
 	owner := s.acceptedOwner(kind, named)
 	if owner == nil {
 		return s.rememberOwner(id, kind, true, fences...)
@@ -79,6 +82,7 @@ func (s Store) rememberOwnerFor(id, kind string, named *model.ProcessRef, fences
 		if err != nil {
 			return err
 		}
+		previous := v
 		changed := false
 		if v.Owner == nil || *v.Owner != *owner {
 			v.Owner, changed = owner, true
@@ -87,7 +91,7 @@ func (s Store) rememberOwnerFor(id, kind string, named *model.ProcessRef, fences
 			v.HookBuild, changed = build, true
 		}
 		if changed {
-			return s.saveSession(v)
+			return withRememberedAdmission(s, previous, &v, func() error { return s.saveSession(v) })
 		}
 		return nil
 	})
@@ -121,16 +125,25 @@ func (s Store) rememberOwner(id, kind string, refresh bool, fences ...sessionFen
 		if err != nil {
 			return err
 		}
+		previous := v
+		fresh := admissionFreshGuard{}
 		changed := false
 		if !v.Retired || refresh {
-			changed = s.updateOwner(&v, kind, refresh)
+			if kind == "grok" {
+				changed, err = refreshAdmissionHookOwner(s, &v, refresh, &fresh)
+				if err != nil {
+					return err
+				}
+			} else {
+				changed = s.updateOwner(&v, kind, refresh)
+			}
 		}
 		build := currentExecutable.loadedBuild
 		if v.HookBuild != build {
 			v.HookBuild, changed = build, true
 		}
 		if changed {
-			return s.saveSession(v)
+			return withRememberedAdmission(s, previous, &v, func() error { return s.saveSession(v) }, fresh)
 		}
 		return nil
 	})
@@ -155,7 +168,13 @@ func (s Store) updateOwner(v *model.Session, kind string, refresh bool) bool {
 	if keeps && v.Owner != nil && processLiveness(v.Owner) != model.LivenessExited {
 		return false
 	}
-	if owner := observeCallerOwner(s, kind); owner != nil {
+	// Construction is preliminary; only the locked admission entry reads Grok
+	// owner evidence. No guard may be written by this pre-publication constructor.
+	if kind == "grok" {
+		return false
+	}
+	owner := observeCallerOwner(s, kind)
+	if owner != nil {
 		v.Owner = owner
 		return true
 	}

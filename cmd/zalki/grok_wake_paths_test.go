@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,10 +58,8 @@ func newGrokPathFixture(t *testing.T) grokPathFixture {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	rows := fmt.Sprintf(`[{"session_id":%q,"pid":%d,"pid_start":1,"cwd":"/workspace"}]`, f.chat, os.Getpid())
-	if err := os.WriteFile(filepath.Join(dir, "active_sessions.json"), []byte(rows), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeGrokFixtureRow(t, dir, f.chat, os.Getpid())
+	t.Setenv("GROK_HOME", dir)
 	if err := os.WriteFile(f.config, []byte("{}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +177,9 @@ func (f grokPathFixture) requireWake(t *testing.T, command string) {
 	go func() { waitErr = child.Wait(); close(done) }()
 	defer func() { cancel(); <-done }()
 	store := bus.StoreAt(f.state, bus.WithRegistry(adapters.Builtin()))
-	peer, key, err := store.Register("grok", model.NewUUID(), "/workspace", nil)
+	native := model.NewUUID()
+	writeGrokFixtureRow(t, os.Getenv("GROK_HOME"), native, os.Getppid())
+	peer, key, err := store.Register("grok", native, "/workspace", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +187,7 @@ func (f grokPathFixture) requireWake(t *testing.T, command string) {
 	waitForGrokIdle(t, ctx, store, chat, done)
 	msg, err := (&bus.Service{Store: store}).Send(ctx, bus.SendRequest{Actor: peer.ID, Capability: key, To: chat, Body: "path check"})
 	if err != nil || msg.Status != model.StatusWakeWritten {
-		t.Fatal("the selected state did not wake the helper")
+		t.Fatalf("the selected state did not wake the helper: status=%s err=%#v", msg.Status, err)
 	}
 	<-done
 	if waitErr != nil || !strings.HasPrefix(output.String(), "A Zalki message is waiting.") {

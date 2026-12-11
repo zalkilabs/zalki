@@ -178,3 +178,5 @@ func TestToolErrorReachesObserveToolAndOutput(t *testing.T) {
 func (f *fakeBus) AttestCall(map[string]any) (bus.CallGrant, bool, error) {
 	return bus.CallGrant{}, false, nil
 }
+
+func (f *fakeBus) ObserveActivity(string, string, ...bus.ActivityAttempt) error { return nil }

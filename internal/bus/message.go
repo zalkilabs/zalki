@@ -178,6 +178,13 @@ func (s Store) reserveNewMessage(sender model.Session, request SendRequest, pers
 }
 
 func validateReservationTarget(s Store, target model.Session, actor, replyTo string) error {
+	if err := validateReservationTargetState(s, target, actor, replyTo); err != nil {
+		return err
+	}
+	return checkDestinationAdmission(s, target)
+}
+
+func validateReservationTargetState(s Store, target model.Session, actor, replyTo string) error {
 	if target.Retired {
 		return model.NewError(model.CodeUnavailable, "destination has retired")
 	}
