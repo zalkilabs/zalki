@@ -182,6 +182,9 @@ func newSendCommand(opts *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// One external authenticated entry; a failed observation does not
+			// replace an already accepted message's recorded outcome.
+			_ = service.ObserveActivity(args.Actor, key, bus.ActivityAttempt{MessageID: args.MessageID, Body: args.Body})
 			return runSend(cmd, viewOf(service), args, key)
 		},
 	}

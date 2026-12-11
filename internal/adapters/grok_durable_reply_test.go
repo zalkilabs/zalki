@@ -57,7 +57,7 @@ func checkDurableWakeReply(t *testing.T, delayed bool) {
 	}
 	if delayed {
 		for range 35 {
-			_, _, err := b.store.Register("grok", model.NewUUID(), "/workspace", nil)
+			_, _, err := registerGrokFixturePeer(t, b.store, model.NewUUID())
 			if err != nil {
 				t.Fatal(err)
 			}

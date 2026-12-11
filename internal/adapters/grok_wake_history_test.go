@@ -212,13 +212,7 @@ func loadInAnotherGrokProcess(t *testing.T, b *wakeBed) int {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cancel(); _ = proc.Wait() })
-	rows, err := json.Marshal([]map[string]any{{"session_id": grokChat, "pid": proc.Process.Pid, "cwd": "/workspace"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(os.Getenv("GROK_HOME"), "active_sessions.json"), rows, 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeGrokFixtureRow(t, os.Getenv("GROK_HOME"), grokChat, proc.Process.Pid)
 	grokEvent(t, b.store, grokChat, "SessionStart", map[string]any{"source": "load"})
 	return proc.Process.Pid
 }
@@ -228,7 +222,7 @@ func TestChangedProcessWithUnprovenHistoryUsesNextHookAndTypedRepair(t *testing.
 		t.Run(damage, func(t *testing.T) {
 			b := newWakeBed(t, grokChat)
 			grokEvent(t, b.store, grokChat, "SessionStart", nil)
-			b.firstKey()
+			key := b.firstKey()
 			path := historyFile(t, b)
 			replaceHistory(t, b, damage)
 			pid := loadInAnotherGrokProcess(t, b)
@@ -242,6 +236,8 @@ func TestChangedProcessWithUnprovenHistoryUsesNextHookAndTypedRepair(t *testing.
 			if out := b.tool(grokChat, "PostToolUse", "read_file"); out != "" {
 				t.Fatal("the new process made an automatic offer")
 			}
+			requireHeldGrokSendWithoutWrites(t, b)
+			useGrokChatThroughMCP(t, b, key)
 			msg := b.send("queued during the upgrade")
 			if out := b.tool(grokChat, "PostToolUse", "read_file"); strings.Count(out, "[zalki message "+msg.ID+"]") != 1 || strings.Contains(out, "`listen`") {
 				t.Fatal("ordinary delivery did not preserve the queued message")

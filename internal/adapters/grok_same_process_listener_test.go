@@ -24,6 +24,9 @@ func TestSwitchingBackInTheSameProcessKeepsTheGrokListener(t *testing.T) {
 	if out := b.tool(grokChat, "PostToolUse", "read_file"); out != "" {
 		t.Fatal("the first tool after switching produced another offer")
 	}
+	requireHeldGrokSendWithoutWrites(t, b)
+	useGrokChatThroughMCP(t, b, key)
+	checkListenerAfterSwitch(t, b, before, adapterTestSession(t, b.store, b.chat), "")
 	grokEvent(t, b.store, grokChat, "Stop", nil)
 	verifyWakeAndReplyAfterSwitch(t, b, h, key, other)
 }

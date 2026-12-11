@@ -62,6 +62,7 @@ func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
 	s.diagnoseAgents(ctx, &report)
 	var sessions []model.Session
 	var runtimes []RuntimeInfo
+	var unavailable map[string]bool
 	err := s.readLocked(func() error {
 		var err error
 		var issues []sessionIssue
@@ -79,6 +80,7 @@ func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
 			report.Notes = append(report.Notes, "Could not count the messages that wait for a chat.")
 		}
 		var skipped int
+		unavailable = admissionUnavailableView(s, sessions)
 		runtimes, skipped, err = s.rawRuntimes()
 		if skipped > 0 {
 			report.Notes = append(report.Notes, fmt.Sprintf("Skipped %d unsupported runtime records; stop the old clients.", skipped))
@@ -89,7 +91,7 @@ func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
 		return report, err
 	}
 	s.nativeNames(sessions)
-	if err := s.diagnoseSessions(&report, sessions); err != nil {
+	if err := s.diagnoseSessions(&report, sessions, unavailable); err != nil {
 		return report, err
 	}
 	diagnoseRuntimes(&report, runtimes)
@@ -114,7 +116,7 @@ func (s Store) diagnoseAgents(ctx context.Context, report *DiagnosticReport) {
 	}
 }
 
-func (s Store) diagnoseSessions(report *DiagnosticReport, sessions []model.Session) error {
+func (s Store) diagnoseSessions(report *DiagnosticReport, sessions []model.Session, unavailable map[string]bool) error {
 	for _, v := range sessions {
 		d := model.SessionDiagnostic{ID: v.ID, Kind: v.Kind, Name: v.Name, State: v.State, Retired: v.Retired,
 			RetiredReason: v.RetiredReason, Liveness: s.sessionLiveness(v), Owner: v.Owner,
@@ -135,6 +137,9 @@ func (s Store) diagnoseSessions(report *DiagnosticReport, sessions []model.Sessi
 		}
 		d.Receive = adapter.ReceiveCapabilities(v)
 		d.RecoveryHint = recoveryHint(d, adapter)
+		if unavailable[v.ID] && !v.Retired {
+			d.RecoveryHint = "Use a Zalki tool in that chat, then retry."
+		}
 		report.Sessions = append(report.Sessions, d)
 		if !v.Retired && d.Liveness != model.LivenessExited && len(v.AdapterState) > 0 {
 			if report.AdapterStates == nil {

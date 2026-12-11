@@ -37,6 +37,9 @@ type Store struct {
 	wakePerPair, wakePerReceiver int
 	// grants holds the proofs of the tool calls that run now. Copies of a Store share it.
 	grants *callGrants
+	// admissionIO is a per-instance private IO seam for durability/fault checks.
+	// Production stores use the ordinary atomic filesystem implementation.
+	admissionIO *admissionFiles
 }
 
 // StoreOption sets one optional part of a Store.

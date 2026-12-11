@@ -88,7 +88,7 @@ func TestGrokBuildDeliveryCarriesThePeerMarker(t *testing.T) {
 	store := grokTestStore(t)
 	service := &bus.Service{Store: store}
 	grokEvent(t, store, grokChat, "SessionStart", map[string]any{"source": "new"})
-	peer, peerKey, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, peerKey, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}

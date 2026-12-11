@@ -126,12 +126,17 @@ func registerSessionWith(s Store, kind, id, cwd string, endpoint *model.Endpoint
 			preserved = true
 			keepRegistrationFor(change.rule, &session, current)
 		}
-		if !preserved && exists {
-			if session.ApprovalHeld, err = settleReplaced(s, current); err != nil {
-				return err
-			}
+		if change.rule == keepWithCredential {
+			session.Owner = credentialRegistrationOwner(s, session.Kind, change.owner)
 		}
-		return publishRegistration(s, &session, current, preserved, change)
+		admission, err := prepareRegistrationAdmission(s, &session, current, preserved)
+		if err != nil {
+			return err
+		}
+		if err := settleRegistrationApproval(s, &session, current, preserved, exists); err != nil {
+			return err
+		}
+		return publishRegistration(s, &session, current, preserved, change, admission)
 	})
 	if err != nil {
 		return session, "", false, err
@@ -141,14 +146,11 @@ func registerSessionWith(s Store, kind, id, cwd string, endpoint *model.Endpoint
 
 // publishRegistration binds the owner and listener of a credential-keeping
 // chat in one session write. An earlier helper cannot arm using the new record.
-func publishRegistration(s Store, session *model.Session, previous model.Session, preserved bool, change registrationChange) error {
-	if change.rule == keepWithCredential {
-		session.Owner = credentialRegistrationOwner(s, session.Kind, change.owner)
-		if preserved {
-			session.Listener = retainedRegistrationListener(s, previous, session.Owner)
-			if err := prepareCredentialListenerCycle(s, previous, *session); err != nil {
-				return err
-			}
+func publishRegistration(s Store, session *model.Session, previous model.Session, preserved bool, change registrationChange, admission admissionRegistration) error {
+	if change.rule == keepWithCredential && preserved {
+		session.Listener = retainedRegistrationListener(s, previous, session.Owner)
+		if err := prepareCredentialListenerCycle(s, previous, *session); err != nil {
+			return err
 		}
 	}
 	if err := saveSessionFor(s, *session, model.CauseRegister); err != nil {
@@ -158,6 +160,9 @@ func publishRegistration(s Store, session *model.Session, previous model.Session
 		initializeListenerCycle(s, previous, *session, true)
 	}
 	settleRegisteredMessages(s, *session, preserved)
+	if err := completeRegistrationAdmission(s, *session, admission); err != nil {
+		return admissionFailure("registration_completion", err)
+	}
 	s.logEvent(slog.LevelInfo, "session.registered", eventData{Actor: session.ID, Agent: session.Kind, Generation: session.Generation, State: session.State, Reused: preserved})
 	return nil
 }
@@ -413,5 +418,14 @@ func actorLookupError(id string, err error) error {
 	if errors.Is(err, os.ErrNotExist) {
 		return model.NewError(model.CodeNotFound, "unknown actor; %s", sessionStartHint)
 	}
+	return err
+}
+
+func settleRegistrationApproval(s Store, session *model.Session, current model.Session, preserved, exists bool) error {
+	if preserved || !exists {
+		return nil
+	}
+	held, err := settleReplaced(s, current)
+	session.ApprovalHeld = held
 	return err
 }

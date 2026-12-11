@@ -110,6 +110,7 @@ func (w commitWriter) retireOldest(metadata *eventMetadata) ([]wal.Delete, error
 	if metadata.Count < w.eventLimit() {
 		return nil, nil
 	}
+	retainAdmissionCoverage(w.dir, *metadata)
 	path := eventRecordPath(metadata.First)
 	raw, err := statefile.ReadBytes(filepath.Join(w.dir, path), maxEventBytes)
 	if err != nil {

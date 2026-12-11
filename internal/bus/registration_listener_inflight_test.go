@@ -32,6 +32,7 @@ func assertStartingHelperFenced(t *testing.T, replacement model.ProcessRef, veri
 	t.Helper()
 	store, chat, lease := listenerWaitingToArm(t)
 
+	writeAdmissionNativeFixture(t, os.Getenv("GROK_HOME"), chat.NativeID, &replacement)
 	change := registrationChange{rule: keepWithCredential, owner: &replacement}
 	_, _, preserved, err := registerSessionWith(store, chat.Kind, chat.NativeID, chat.CWD, nil, change, agent.HookInput{Event: "SessionStart", Source: "load"})
 	if err != nil || !preserved {
@@ -83,16 +84,18 @@ func listenerWaitingToArm(t *testing.T) (Store, model.Session, *Lease) {
 func newListenerRegistration(t *testing.T) (Store, model.Session, string) {
 	t.Helper()
 	t.Setenv("GROK_HOME", t.TempDir())
-	registry, err := agent.NewRegistry(grok.New())
+	registry, err := agent.NewRegistry(grok.New(), stubCodexAdapter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	store := StoreAt(filepath.Join(t.TempDir(), "state"), WithRegistry(registry))
-	chat, key, err := store.Register("grok", newID(), "/workspace", nil)
+	native := newID()
+	owner := thisProcess(t)
+	writeAdmissionNativeFixture(t, os.Getenv("GROK_HOME"), native, &owner)
+	chat, key, err := store.Register("grok", native, "/workspace", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := thisProcess(t)
 	err = store.locked(func() error {
 		chat.Owner = &owner
 		if err := store.applyAdapterState(&chat, []byte(`{"identity":"issued"}`)); err != nil {
@@ -129,6 +132,9 @@ func assertListenerRecordsRevoked(t *testing.T, store Store, actor string) {
 }
 
 func loadListenerRegistration(store Store, chat model.Session, owner *model.ProcessRef) (model.Session, error) {
+	if err := writeAdmissionNativeOwner(chat.NativeConfigDir, chat.NativeID, owner); err != nil {
+		return model.Session{}, err
+	}
 	change := registrationChange{rule: keepWithCredential, owner: owner}
 	current, _, _, err := registerSessionWith(store, chat.Kind, chat.NativeID, chat.CWD, nil, change,
 		agent.HookInput{Event: "SessionStart", Source: "load"})

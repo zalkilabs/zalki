@@ -56,7 +56,7 @@ func (s Store) resolve(destination string) (model.Session, error) {
 		}
 	}
 	if len(matches) == 1 {
-		return matches[0], nil
+		return resolvedSession(s, matches[0])
 	}
 	if len(matches) > 1 {
 		return model.Session{}, model.NewError(model.CodeConflict, "ambiguous session name %q; use an exact ID: %s", destination, ambiguousList(matches, time.Now()))
@@ -71,6 +71,15 @@ func (s Store) resolve(destination string) (model.Session, error) {
 		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; it has ended (%s) and takes no messages; use list_agents for live sessions", destination, endedList(ended))
 	}
 	return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; use list_agents for names and exact IDs", destination)
+}
+
+// Discovery copies redact Grok native identity and credentials. Reload the
+// exact match under the resolution lock before reservation checks admission.
+func resolvedSession(s Store, target model.Session) (model.Session, error) {
+	if target.Kind == "grok" {
+		return s.session(target.ID)
+	}
+	return target, nil
 }
 
 // endedSessions returns the retired sessions that had this name, and the kind

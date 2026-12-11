@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +15,9 @@ import (
 	"github.com/zalkilabs/zalki/internal/adapters/grok"
 	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/bus"
+	"github.com/zalkilabs/zalki/internal/fsutil"
+	"github.com/zalkilabs/zalki/internal/model"
+	"github.com/zalkilabs/zalki/internal/procwatch"
 )
 
 // grokTestStore is a store whose registry holds the Grok Build adapter: the built-in registry does not
@@ -39,9 +43,10 @@ func grokHome(t *testing.T, listed ...string) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("GROK_HOME", dir)
+	start := grokFixtureStart(t, os.Getpid())
 	rows := make([]map[string]any, 0, len(listed))
 	for _, id := range listed {
-		rows = append(rows, map[string]any{"session_id": id, "pid": os.Getpid(), "pid_start": 1, "cwd": "/workspace"})
+		rows = append(rows, map[string]any{"session_id": id, "pid": os.Getpid(), "pid_start": start, "cwd": "/workspace"})
 	}
 	raw, _ := json.Marshal(rows)
 	if err := os.WriteFile(filepath.Join(dir, "active_sessions.json"), raw, 0o600); err != nil {
@@ -128,9 +133,10 @@ func TestAStartIsRefusedWhenTheClientListHasAnUnknownShape(t *testing.T) {
 func TestAStartWaitsForARowThatComesLate(t *testing.T) {
 	grokHome(t)
 	dir := os.Getenv("GROK_HOME")
+	start := grokFixtureStart(t, os.Getpid())
 	go func() {
 		time.Sleep(150 * time.Millisecond)
-		raw, _ := json.Marshal([]map[string]any{{"session_id": grokChat, "pid": os.Getpid(), "pid_start": 1, "cwd": "/workspace"}})
+		raw, _ := json.Marshal([]map[string]any{{"session_id": grokChat, "pid": os.Getpid(), "pid_start": start, "cwd": "/workspace"}})
 		_ = os.WriteFile(filepath.Join(dir, "active_sessions.json.new"), raw, 0o600)
 		_ = os.Rename(filepath.Join(dir, "active_sessions.json.new"), filepath.Join(dir, "active_sessions.json"))
 	}()
@@ -253,4 +259,71 @@ func TestAPromptWhoseChatIdIsNotTheClientsRegistersNothing(t *testing.T) {
 	if sessions, err := store.List(); err != nil || len(sessions) != 0 {
 		t.Fatalf("a prompt under another chat's variables registered a chat: %v %v", sessions, err)
 	}
+}
+
+// grokFixtureStart uses a real JSON microsecond number on macOS, as Grok
+// writes it. Other platforms retain the exactly comparable kernel string.
+func grokFixtureStart(t *testing.T, pid int) any {
+	t.Helper()
+	info, err := procwatch.Read(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "darwin" {
+		return info.Start
+	}
+	seconds, micros, ok := strings.Cut(info.Start, ".")
+	whole, wholeErr := strconv.ParseUint(seconds, 10, 64)
+	fraction, fractionErr := strconv.ParseUint(micros, 10, 64)
+	if !ok || len(micros) != 6 || wholeErr != nil || fractionErr != nil {
+		t.Fatal("invalid fixture kernel start", info.Start)
+	}
+	return whole*1000000 + fraction
+}
+
+// Add only the explicitly named fixture chat, retaining the other native rows.
+func writeGrokFixtureRow(t *testing.T, dir, native string, pid int) {
+	t.Helper()
+	path := filepath.Join(dir, "active_sessions.json")
+	var rows []map[string]json.RawMessage
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		if err := json.Unmarshal(raw, &rows); err != nil {
+			t.Fatal(err)
+		}
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	kept := rows[:0]
+	for _, row := range rows {
+		var id string
+		if err := json.Unmarshal(row["session_id"], &id); err != nil {
+			t.Fatal(err)
+		}
+		if id != native {
+			kept = append(kept, row)
+		}
+	}
+	next, err := json.Marshal(map[string]any{"session_id": native, "pid": pid, "pid_start": grokFixtureStart(t, pid), "cwd": "/workspace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row map[string]json.RawMessage
+	if err := json.Unmarshal(next, &row); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = json.Marshal(append(kept, row))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fsutil.WriteAtomic(path, raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A fixture sender is a separate open chat, proved by a different live process.
+func registerGrokFixturePeer(t *testing.T, store bus.Store, native string) (model.Session, string, error) {
+	t.Helper()
+	writeGrokFixtureRow(t, os.Getenv("GROK_HOME"), native, os.Getppid())
+	return store.Register("grok", native, "/workspace", nil)
 }

@@ -44,7 +44,7 @@ func newWakeBed(t *testing.T, chats ...string) *wakeBed {
 	t.Helper()
 	grokHome(t, chats...)
 	store := grokTestStore(t)
-	peer, peerKey, err := store.Register("grok", "22222222-3333-4444-8555-666666666666", "/workspace", nil)
+	peer, peerKey, err := registerGrokFixturePeer(t, store, "22222222-3333-4444-8555-666666666666")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,6 +265,8 @@ func TestTheTypedCommandReplacesARunningHelperAndOnlyTheNewOneWakesTheChat(t *te
 	if _, err := bed.store.IssueListenNonce(bed.chat, oldKey); err == nil {
 		t.Fatal("the old key still works")
 	}
+	requireHeldGrokSendWithoutWrites(t, bed)
+	useGrokChatThroughMCP(t, bed, newKey)
 	// A message that comes before the old helper looks again is not delivered by it.
 	bed.send("after the repair")
 	if got := bed.end(first, "the old helper"); got != "Zalki ended this wake helper because its lease is no longer active.\n" {
