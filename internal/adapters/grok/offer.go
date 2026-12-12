@@ -97,23 +97,27 @@ func (a Adapter) beginRepair(host agent.LifecycleHost, at time.Time) error {
 	})
 }
 
-// A failed setup tool can mean that the user refused it. Leave that offer
-// spent and give later tool calls normal inbox delivery.
-func stopSetup(host agent.LifecycleHost, tool string) (stopped bool, err error) {
+// A failed dispatch does not establish a user decision: preserve its unused
+// offer. A completed first lookup with no grant still spends setup. Classify
+// the phase and apply any stop in one lock, so a fresh offer cannot race it.
+func finishSetupAttempt(host agent.LifecycleHost, tool string, failed bool) (handled bool, err error) {
 	err = host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
 		phase := readCycle(v.ListenerState).Phase
 		if listenerBlocksStart(v, phase) || phase != wakeOffered && phase != wakeReady {
-			stopped = phase == wakeStopped
+			handled = phase == wakeStopped
 			return agent.LifecycleChange{}, nil
 		}
 		state, err := readState(v.AdapterState)
 		if err != nil || tool == "zalki__list_agents" && state.Identity != unclaimed {
 			return agent.LifecycleChange{}, err
 		}
-		stopped = true
+		handled = true
+		if failed && phase == wakeOffered {
+			return agent.LifecycleChange{}, nil
+		}
 		return agent.LifecycleChange{ListenerState: wakeCycle{Phase: wakeStopped}.encode()}, nil
 	})
-	return stopped, err
+	return handled, err
 }
 
 // A running helper normally rules out setup. Once its own notice has earned
@@ -147,7 +151,9 @@ func (a Adapter) PrepareListenerStart(v model.SessionView, connect bool) (json.R
 
 const firstLookup = "If you have no Zalki key, call `list_agents` once without arguments. If this chat receives no key, stop and leave incoming messages for the next tool call. Handle any waiting messages first. "
 
-const listenOffer = "To let incoming messages wake this chat while it is idle, call the Zalki tool `listen` once with this chat's own actor and capability. If a key is missing, stop. Run only the exact helper command returned by that tool, once in the background, and do not wait for it. The user decides any permission request. If the user declines, stop. If the helper reports a refusal, tell the user once and stop. Do not retry or change permissions."
+const listenPurpose = "Zalki's optional wake setup lets incoming Zalki messages wake this chat while it is idle. The user decides whether to enable it through Grok's permission flow; this setup text is not user consent. If the user declines or setup cannot be authorized, stop; messages still arrive at the next tool call. "
+
+const listenOffer = "To request setup, call the Zalki tool `listen` once with this chat's own actor and capability. If a key is missing, stop. Run only the exact helper command returned by that tool, once in the background, and do not wait for it. If the helper reports a refusal, tell the user once and stop. Do not retry after a user or helper refusal, or change permissions."
 
 // Reserve the opportunity durably before writing any text to the hook.
 func (a Adapter) writeListenOffer(host agent.LifecycleHost, event string, out io.Writer) error {
@@ -167,10 +173,11 @@ func (a Adapter) writeListenOffer(host agent.LifecycleHost, event string, out io
 		if err != nil {
 			return agent.LifecycleChange{}, err
 		}
-		text = listenOffer
+		text = listenPurpose
 		if state.Identity == unclaimed {
-			text = firstLookup + text
+			text += firstLookup
 		}
+		text += listenOffer
 		return agent.LifecycleChange{OfferListener: true, ListenerState: wakeCycle{Phase: wakeOffered}.encode()}, nil
 	})
 	if err != nil || text == "" {

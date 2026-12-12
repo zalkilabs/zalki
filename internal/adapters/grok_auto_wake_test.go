@@ -127,13 +127,11 @@ func checkFailedSetup(t *testing.T, tool string) {
 	if got := bed.tool(grokChat, "PostToolUseFailure", tool); got != "" {
 		t.Fatal("the failed setup produced more instructions or took the waiting message")
 	}
-	if health := listenerHealth(t, bed.store, bed.chat); health != "setup_incomplete" {
-		t.Fatal("doctor did not report an incomplete setup")
+	if health := listenerHealth(t, bed.store, bed.chat); health != "not_armed" {
+		t.Fatal("doctor did not report the absent helper")
 	}
-	if key != "" {
-		if _, err := bed.service.IssueListenNonce(bed.chat, key); model.ErrorCodeOf(err) != model.CodeConflict {
-			t.Fatal("setup repeated after the failed listen")
-		}
+	if after := adapterTestSession(t, bed.store, bed.chat); after.Receive.IdleWake || after.Receive.Delivery != "next_hook" {
+		t.Fatal("the unissued setup offer advertised idle wake instead of next-tool delivery")
 	}
 	text := bed.tool(grokChat, "PostToolUse", "read_file")
 	if strings.Count(text, "[zalki message "+id+"]") != 1 || strings.Contains(text, "`listen`") {
