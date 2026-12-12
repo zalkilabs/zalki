@@ -25,7 +25,7 @@ func TestFirstOfferNeedsKnownHistoryAndIsSpentOnce(t *testing.T) {
 		t.Fatal("a chat with no known process received a setup offer")
 	}
 	host.listenerState = adapter.InitialListenerState()
-	if got := write(); !strings.Contains(got, "`list_agents`") {
+	if got := write(); !strings.Contains(got, "`list_agents`") || !strings.Contains(got, "The user decides") || strings.Index(got, "The user decides") > strings.Index(got, "`list_agents`") {
 		t.Fatal("the first process did not get the keyless setup offer")
 	}
 	if got := write(); got != "" {
@@ -71,5 +71,78 @@ func TestAFirstLookupWithoutAKeyStopsAndLeavesIncomingBodiesAvailable(t *testing
 	out.Reset()
 	if err := New().afterToolCall(h, toolEvent("read_file"), "grok:x", &out); err != nil || out.Len() != 0 {
 		t.Fatal("the next empty tool repeated setup", err)
+	}
+}
+
+func TestSetupFailuresDoNotReopenAnAlreadyStoppedCycle(t *testing.T) {
+	h := &fakeHost{state: encodeState(chatState{Identity: issued}), listenerState: wakeCycle{Phase: wakeStopped}.encode()}
+	before := append([]byte(nil), h.listenerState...)
+	for _, tool := range []string{listenTool, "zalki__list_agents"} {
+		event := toolEvent(tool)
+		event.NativeEvent = toolFailed
+		var out bytes.Buffer
+		if err := New().afterToolCall(h, event, "grok:x", &out); err != nil || out.Len() != 0 || !bytes.Equal(before, h.listenerState) {
+			t.Fatal("a failed setup call revived an already stopped cycle", err)
+		}
+	}
+	if _, err := New().PrepareListenerStart(model.SessionView{AdapterState: h.state, ListenerState: h.listenerState}, false); model.ErrorCodeOf(err) != model.CodeConflict {
+		t.Fatal("automatic Listen revived an already stopped cycle")
+	}
+	if h.claims != 0 || h.offers != 0 {
+		t.Fatal("a stopped cycle claimed credentials or repeated setup")
+	}
+}
+
+type offerBetweenSetupDecisions struct {
+	*fakeHost
+	passes int
+}
+
+func (h *offerBetweenSetupDecisions) ApplyLifecycle(policy func(model.SessionView) (agent.LifecycleChange, error)) error {
+	h.passes++
+	if h.passes == 2 {
+		// Another successful post-tool hook can publish its offer after the
+		// first decision unlocks, before a second decision takes the lock.
+		h.listenerState = wakeCycle{Phase: wakeOffered}.encode()
+	}
+	return h.fakeHost.ApplyLifecycle(policy)
+}
+
+func TestFailedSetupDecisionUsesOneLifecyclePass(t *testing.T) {
+	for _, tool := range []string{listenTool, "zalki__list_agents"} {
+		t.Run(tool, func(t *testing.T) {
+			h := &offerBetweenSetupDecisions{fakeHost: &fakeHost{listenerState: New().InitialListenerState()}}
+			event := toolEvent(tool)
+			event.NativeEvent = toolFailed
+			var out bytes.Buffer
+			if err := New().afterToolCall(h, event, "grok:x", &out); err != nil {
+				t.Fatal(err)
+			}
+			if h.passes != 1 || readCycle(h.listenerState).Phase == wakeStopped {
+				t.Fatal("a second setup decision could spend an intervening fresh offer")
+			}
+		})
+	}
+}
+
+type offerDuringFailedClaim struct{ *offerBetweenSetupDecisions }
+
+func (h offerDuringFailedClaim) ClaimRecovery(func(model.SessionView) (agent.RecoveryDecision, error)) (agent.RecoveryGrant, error) {
+	// A successful ordinary hook publishes an offer before this failed
+	// exchange learns that no credential was granted.
+	h.listenerState = wakeCycle{Phase: wakeOffered}.encode()
+	return agent.RecoveryGrant{}, nil
+}
+
+func TestFailedLookupFallthroughWithNoGrantKeepsANewOffer(t *testing.T) {
+	h := offerDuringFailedClaim{&offerBetweenSetupDecisions{fakeHost: &fakeHost{listenerState: New().InitialListenerState()}}}
+	event := toolEvent("zalki__list_agents")
+	event.NativeEvent = toolFailed
+	var out bytes.Buffer
+	if err := New().afterToolCall(h, event, "grok:x", &out); err != nil || out.Len() != 0 {
+		t.Fatal("failed no-grant lookup emitted unexpected context", err)
+	}
+	if h.passes != 1 || readCycle(h.listenerState).Phase != wakeOffered {
+		t.Fatal("failed lookup re-entered the completed lookup policy and spent a fresh offer")
 	}
 }

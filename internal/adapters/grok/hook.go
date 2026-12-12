@@ -111,8 +111,8 @@ func (a Adapter) afterToolCall(host agent.LifecycleHost, event agent.HookInput, 
 		return nil
 	}
 	if reply == toolFailed && (tool == listenTool || tool == "zalki__list_agents") {
-		stopped, err := stopSetup(host, tool)
-		if err != nil || stopped {
+		handled, err := finishSetupAttempt(host, tool, true)
+		if err != nil || handled {
 			return err
 		}
 	}
@@ -208,10 +208,10 @@ func (a Adapter) deliver(host agent.LifecycleHost, id, tool, event string, outpu
 	var claimErr error
 	if text != "" || strings.HasPrefix(tool, zalkiToolPrefix) {
 		credentials, claimErr = claimIfNew(host)
-		if tool == "zalki__list_agents" && credentials == "" {
+		if event == toolDone && tool == "zalki__list_agents" && credentials == "" {
 			// A successful first lookup can still return no grant. Spend that setup
 			// attempt, while the ordinary hook below can deliver its pending bodies.
-			_, stopErr := stopSetup(host, tool)
+			_, stopErr := finishSetupAttempt(host, tool, false)
 			claimErr = errors.Join(claimErr, stopErr)
 		}
 	}
