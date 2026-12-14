@@ -30,8 +30,20 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
-      - name: Install scanner
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+      # Retried so that a short network error from the module proxy does not fail the scan.
+      - name: Download scanner and modules
+        run: |
+          for attempt in 1 2 3; do
+            if go install golang.org/x/vuln/cmd/govulncheck@v1.9.0 && go mod download; then
+              exit 0
+            fi
+            echo "Download failed (attempt $attempt of 3)."
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 15))
+            fi
+          done
+          echo "::error::Could not download the scanner and Go modules. The vulnerability scan did not run."
+          exit 1
       - run: make vulncheck
         env:
           GOOS: darwin
