@@ -123,7 +123,7 @@ func checkUncertainNativeLifecycle(t *testing.T, f *uncertainNativeFixture, want
 	if _, err := f.service.Send(t.Context(), changed); err == nil {
 		t.Fatal("same-ID lookup accepted changed payload")
 	}
-	history, err := f.service.Store.QueryMessages(bus.MessageQuery{Actor: f.request.Actor, Capability: f.request.Capability, MessageID: msg.ID, History: true})
+	history, err := rowsForQueryTest(f.service.Store, bus.MessageQuery{Actor: f.request.Actor, Capability: f.request.Capability, MessageID: msg.ID, History: true})
 	if err != nil || len(history) != 1 || history[0].Status != want || history[0].AcknowledgedAt != "" {
 		t.Fatal("compaction lost original uncertain record", err)
 	}

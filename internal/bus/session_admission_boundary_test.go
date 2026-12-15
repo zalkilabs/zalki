@@ -281,7 +281,7 @@ func TestAdmissionKnownPartialRestoreInvalidatesAllExemptionsBeforeUse(t *testin
 
 func assertAdmissionNoInheritedBody(t *testing.T, b admissionBed, newChat model.Session, newKey string, old model.Message) {
 	t.Helper()
-	batch, err := b.store.ReadMessages(MessageQuery{Actor: newChat.ID, Capability: newKey, History: true})
+	batch, err := inboxReads(b.store).readMessages(MessageQuery{Actor: newChat.ID, Capability: newKey, History: true})
 	if err != nil {
 		t.Fatal(err)
 	}

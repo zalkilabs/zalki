@@ -34,7 +34,7 @@ func TestSentHistoryFiltersPaginatesAndKeepsReceipts(t *testing.T) {
 	seen := map[string]bool{}
 	previous := "9999"
 	for {
-		page, err := store.ReadMessages(query)
+		page, err := inboxReads(store).readMessages(query)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,24 +54,24 @@ func TestSentHistoryFiltersPaginatesAndKeepsReceipts(t *testing.T) {
 		t.Fatal("sent pagination lost records")
 	}
 	query.Cursor, query.IncludeBody = "", true
-	page, err := store.ReadMessages(query)
+	page, err := inboxReads(store).readMessages(query)
 	if err != nil || len(page.Messages) != 2 || page.Messages[0].Body != "history" {
 		t.Fatal("sent bodies were not opt-in", err)
 	}
 	query.MessageID = incoming
-	if _, err := store.ReadMessages(query); model.ErrorCodeOf(err) != model.CodeNotFound {
+	if _, err := inboxReads(store).readMessages(query); model.ErrorCodeOf(err) != model.CodeNotFound {
 		t.Fatal("sent-only exact lookup returned an incoming message", err)
 	}
 	for id := range want {
 		query.Actor, query.Capability, query.MessageID = other.ID, otherKey, id
-		if _, err := store.ReadMessages(query); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+		if _, err := inboxReads(store).readMessages(query); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 			t.Fatal("another session could read sent receipts", err)
 		}
 		break
 	}
 	query = MessageQuery{Actor: actor.ID, Capability: key, Sent: true}
 	query.Capability = "invalid"
-	if _, err := store.ReadMessages(query); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, err := inboxReads(store).readMessages(query); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatal("sent listing bypassed authentication", err)
 	}
 }

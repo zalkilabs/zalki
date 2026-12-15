@@ -20,11 +20,6 @@ type inboxReader struct{ store Store }
 // inboxReads returns the inbox work for s.
 func inboxReads(s Store) inboxReader { return inboxReader{s} }
 
-// Messages returns full history for local diagnostics and integrations.
-func (s Store) Messages(actor, key string) ([]model.Message, error) {
-	return s.QueryMessages(MessageQuery{Actor: actor, Capability: key, History: true, Limit: 100, IncludeBody: true})
-}
-
 type MessageQuery struct {
 	Actor, Capability string
 	History           bool
@@ -47,16 +42,10 @@ type MessageBatch struct {
 	Unreadable int
 }
 
-// QueryMessages filters before applying the limit so read history cannot hide
-// older unread work. Inbox order is oldest first; history is newest first.
-func (s Store) QueryMessages(query MessageQuery) ([]model.Message, error) {
-	batch, err := s.ReadMessages(query)
-	return batch.Messages, err
-}
-
-// ReadMessages supports exact lookup without scanning the journal. History
+// readMessages supports exact lookup without scanning the journal. History
 // summaries omit bodies unless requested; canonical records are never changed.
-func (s Store) ReadMessages(query MessageQuery) (MessageBatch, error) {
+func (q inboxReader) readMessages(query MessageQuery) (MessageBatch, error) {
+	s := q.store
 	limit := query.Limit
 	if limit == 0 {
 		limit = 5

@@ -137,7 +137,7 @@ func TestCodexCompactionPreservesQueuedMessageRegistration(t *testing.T) {
 		if current.Generation != to.Generation || current.State != "busy" {
 			t.Fatal("compaction replaced the active receiving registration")
 		}
-		if _, err := store.Messages(to.ID, oldKey); err == nil {
+		if err := checkHistoryForQueryTest(store, to.ID, oldKey); err == nil {
 			t.Fatal("the capability of the first registration remained valid")
 		}
 		checkCodexPrompt(t, &service, to.ID, model.Envelope(msg), false)
@@ -164,10 +164,10 @@ func TestCodexStartupAndResumeKeepTheRegistrationOfAKnownThread(t *testing.T) {
 			if (current.Generation == to.Generation) != keep {
 				t.Fatalf("source %q: generation kept %v, want %v", source, current.Generation == to.Generation, keep)
 			}
-			if _, err := store.Messages(to.ID, oldKey); err == nil {
+			if err := checkHistoryForQueryTest(store, to.ID, oldKey); err == nil {
 				t.Fatal("previous registration's capability remained valid")
 			}
-			if _, err := store.Messages(to.ID, callProof(t, store, current)); err != nil {
+			if err := checkHistoryForQueryTest(store, to.ID, callProof(t, store, current)); err != nil {
 				t.Fatal(err)
 			}
 		})

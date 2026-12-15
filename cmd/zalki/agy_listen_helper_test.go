@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,9 +19,6 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/zalkilabs/zalki/internal/adapters"
-	"github.com/zalkilabs/zalki/internal/bus"
 )
 
 // The test binary plays the Antigravity command, as the Antigravity test of the
@@ -31,11 +30,8 @@ const agyRoleEnv = "ZALKI_AGY_ROLE"
 // runAgyTestRole runs one of the roles of the test binary. It reports whether
 // this process was started for a role.
 func runAgyTestRole() (code int, handled bool) {
-	switch os.Getenv(agyRoleEnv) {
-	case "client":
+	if os.Getenv(agyRoleEnv) == "client" {
 		return runFakeAgyClient(), true
-	case "offer":
-		return runFakeAgyOffer(), true
 	}
 	if len(os.Args) > 2 && os.Args[1] == "agentapi" && filepath.Base(os.Args[0]) == "agy" {
 		return runFakeAgentAPI(), true
@@ -78,17 +74,6 @@ func runFakeAgyClient() int {
 		}
 		raw, _ := json.Marshal(agyCommandResult{Code: code, Out: out.String()})
 		fmt.Println(string(raw))
-	}
-	return 0
-}
-
-// runFakeAgyOffer is the hook of a chat that offers its helper: it runs under the
-// client process, as a hook does.
-func runFakeAgyOffer() int {
-	store := bus.StoreAt(os.Getenv("ZALKI_AGY_STATE"), bus.WithRegistry(adapters.Builtin()))
-	if err := store.RecordListenOffer(os.Getenv("ZALKI_AGY_ACTOR")); err != nil {
-		fmt.Print(err)
-		return 1
 	}
 	return 0
 }
@@ -257,10 +242,42 @@ func (w *agyWorld) hook(t *testing.T, a *fakeAgy, event, conversation string) {
 	}
 }
 
-func (w *agyWorld) offer(t *testing.T, a *fakeAgy, conversation string) agyCommandResult {
+func (w *agyWorld) offer(t *testing.T, a *fakeAgy, conversation string) {
 	t.Helper()
-	env := []string{agyRoleEnv + "=offer", "ZALKI_AGY_STATE=" + w.state, "ZALKI_AGY_ACTOR=antigravity:" + conversation, "HOME=" + w.home}
-	return a.run(t, env, "", a.exe)
+	actor := "antigravity:" + conversation
+	sum := sha256.Sum256([]byte(actor))
+	path := filepath.Join(w.state, "listen-records", hex.EncodeToString(sum[:16])+".json")
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the first model call must create a fresh offer: %v", err)
+	}
+	started := time.Now()
+	w.hook(t, a, "PreInvocation", conversation)
+	w.hook(t, a, "Stop", conversation)
+	requireAgyHookOffer(t, w, conversation, path, started)
+}
+
+func requireAgyHookOffer(t *testing.T, w *agyWorld, conversation, path string, started time.Time) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var offer struct {
+		Actor      string `json:"actor"`
+		Generation string `json:"generation"`
+		OwnerPID   int    `json:"owner_pid"`
+		OwnerStart string `json:"owner_start"`
+		SecretHash string `json:"secret_hash"`
+		ExpiresAt  string `json:"expires_at"`
+	}
+	if err := json.Unmarshal(raw, &offer); err != nil {
+		t.Fatal(err)
+	}
+	current := sessionOf(t, w.state, conversation)
+	expiry, err := time.Parse(time.RFC3339Nano, offer.ExpiresAt)
+	if err != nil || !expiry.After(started) || current.Owner == nil || offer.Actor != current.ID || offer.Generation != current.Generation || offer.OwnerPID != current.Owner.PID || offer.OwnerStart != current.Owner.Start || offer.SecretHash != "" {
+		t.Fatal("the real model-call hook did not write the exact current uncoded offer")
+	}
 }
 
 // shellEnv is the environment of the chat's tool shell.

@@ -84,7 +84,7 @@ func TestPluginInboxAuthorKeepsOwnHistory(t *testing.T) {
 			checkInboxAuthorMode(t, x, message, body, mode)
 		})
 	}
-	if _, err := store.QueryMessages(bus.MessageQuery{Actor: x.author.ID, Capability: x.author.Key, Sent: true, To: x.to}); err == nil {
+	if _, err := rowsForQueryTest(store, bus.MessageQuery{Actor: x.author.ID, Capability: x.author.Key, Sent: true, To: x.to}); err == nil {
 		t.Fatal("cut1 unexpectedly added plugin sent-history To-filter support")
 	}
 }
@@ -128,7 +128,7 @@ func TestPluginInboxCannotBorrowNativeCapability(t *testing.T) {
 	store := x.service.Store
 	before := snapshot(t, store.Dir())
 	forged := bus.MessageQuery{Actor: x.to, Capability: x.author.Key, MessageID: message.ID, IncludeBody: true}
-	if rows, err := store.QueryMessages(forged); err == nil || len(rows) != 0 {
+	if rows, err := rowsForQueryTest(store, forged); err == nil || len(rows) != 0 {
 		t.Fatal("plugin actor borrowed native read authority")
 	}
 	if result, err := store.Ack(x.to, x.author.Key, message.ID); err == nil || !reflect.DeepEqual(result, model.Message{}) {
@@ -167,7 +167,7 @@ func checkInboxAuthorMode(t *testing.T, x inboxPublicFixture, message model.Mess
 	store := x.service.Store
 
 	q := inboxAuthorQuery(x, message.ID, mode)
-	rows, err := store.QueryMessages(q)
+	rows, err := rowsForQueryTest(store, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func checkInboxNonAuthorQueries(t *testing.T, x inboxPublicFixture, who agent, i
 			q.Sent = true
 			q.Preview = true
 		}
-		rows, err := store.QueryMessages(q)
+		rows, err := rowsForQueryTest(store, q)
 		if mode == "exact" && err == nil {
 			t.Fatal("non-author exact read accepted")
 		}

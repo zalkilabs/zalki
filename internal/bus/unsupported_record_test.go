@@ -42,7 +42,7 @@ func TestHookSkipsAndCountsAMessageWithAnUnsupportedSchema(t *testing.T) {
 		t.Fatalf("EmitPending = %q, %v", text, err)
 	}
 	requireOneSkipRecord(t, output, f.target.ID, bad, 1)
-	batch, err := f.store.ReadMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey})
+	batch, err := inboxReads(f.store).readMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey})
 	if err != nil || batch.Unreadable != 1 {
 		t.Fatalf("inbox unreadable = %d, %v", batch.Unreadable, err)
 	}
@@ -57,7 +57,7 @@ func TestAMessageWithoutASchemaIsUnreadable(t *testing.T) {
 	if _, err := f.store.message(bad); err == nil {
 		t.Fatal("a message without a schema was read")
 	}
-	batch, err := f.store.ReadMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey})
+	batch, err := inboxReads(f.store).readMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey})
 	if err != nil || batch.Unreadable != 1 {
 		t.Fatalf("inbox unreadable = %d, %v", batch.Unreadable, err)
 	}

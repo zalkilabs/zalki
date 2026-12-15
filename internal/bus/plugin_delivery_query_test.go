@@ -64,12 +64,12 @@ func TestSessionPluginBlockedCursorCannotOrderVisibleRows(t *testing.T) {
 			s, to, key, anchor := deliveryQueryFixture(t, mode)
 			addNativeCursorNeighbors(t, s, anchor)
 			query := MessageQuery{Actor: to.ID, Capability: key, History: true, IncludeBody: true, Cursor: anchor.ID}
-			page, err := s.ReadMessages(query)
+			page, err := inboxReads(s).readMessages(query)
 			if err == nil || len(page.Messages) != 0 {
 				t.Fatal("Z6_BLOCKED_CURSOR_NO_ORDERING_OR_ROWS", err)
 			}
 			query.Cursor = ""
-			page, err = s.ReadMessages(query)
+			page, err = inboxReads(s).readMessages(query)
 			if err != nil || len(page.Messages) != 2 {
 				t.Fatal("Z6_CURSOR_REFUSAL_DOES_NOT_HIDE_ALLOWED_ROWS", err)
 			}
@@ -80,7 +80,7 @@ func TestSessionPluginBlockedCursorCannotOrderVisibleRows(t *testing.T) {
 func TestSessionPluginAllowedAndNativeCursorRemainUsable(t *testing.T) {
 	for _, mode := range []string{"allowed", "native"} {
 		s, to, key, anchor := deliveryQueryFixture(t, mode)
-		_, err := s.ReadMessages(MessageQuery{Actor: to.ID, Capability: key, History: true, Cursor: anchor.ID})
+		_, err := inboxReads(s).readMessages(MessageQuery{Actor: to.ID, Capability: key, History: true, Cursor: anchor.ID})
 		if err != nil {
 			t.Fatal("Z6_ALLOWED_AND_NATIVE_CURSOR_UNCHANGED", mode, err)
 		}

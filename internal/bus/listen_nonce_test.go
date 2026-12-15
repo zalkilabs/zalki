@@ -25,13 +25,13 @@ func keyedSession(t *testing.T, store Store) (model.Session, string) {
 }
 
 func acquireByNonce(store Store, session model.Session, nonce string) (*Lease, error) {
-	return store.AcquireListenerLeaseByNonce("cursor", nativeOf(session), nonce)
+	return listeners(store).acquireByNonce("cursor", nativeOf(session), nonce)
 }
 
 func TestAStartCodeGivesALeaseOnceAndNoAncestryIsNeeded(t *testing.T) {
 	store := callStore(t)
 	session, key := keyedSession(t, store)
-	nonce, err := store.IssueListenNonce(session.ID, key)
+	nonce, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil || !validCallID(nonce) {
 		t.Fatalf("issue: %q %v", nonce, err)
 	}
@@ -57,7 +57,7 @@ func TestAStartCodeGivesALeaseOnceAndNoAncestryIsNeeded(t *testing.T) {
 func TestAWrongStartCodeDoesNotUseTheOfferUp(t *testing.T) {
 	store := callStore(t)
 	session, key := keyedSession(t, store)
-	nonce, err := store.IssueListenNonce(session.ID, key)
+	nonce, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestAWrongStartCodeDoesNotUseTheOfferUp(t *testing.T) {
 func TestAnOfferWithAStartCodeIsNotForTheConversationPathAndTheOtherWayRound(t *testing.T) {
 	store := callStore(t)
 	session, key := keyedSession(t, store)
-	nonce, err := store.IssueListenNonce(session.ID, key)
+	nonce, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestAnOfferWithAStartCodeIsNotForTheConversationPathAndTheOtherWayRound(t *
 func TestAStartCodeIsIssuedOnlyToAChatThatProvesItself(t *testing.T) {
 	store := callStore(t)
 	session, key := keyedSession(t, store)
-	if _, err := store.IssueListenNonce(session.ID, "wrong-"+key); err == nil {
+	if _, err := listeners(store).issueNonce(session.ID, "wrong-"+key); err == nil {
 		t.Fatal("a start code was issued for a wrong capability")
 	}
 	if _, err := os.Stat(listenOfferPath(store.dir, session.ID)); err == nil {
@@ -118,13 +118,13 @@ func TestAStartCodeIsIssuedOnlyToAChatThatProvesItself(t *testing.T) {
 	}
 	codex := codexSession(t, store) // a client that takes no listener
 	_, codexKey, _ := store.Register("codex", newID(), "/workspace", nil)
-	if _, err := store.IssueListenNonce(codex.ID, codexKey); err == nil {
+	if _, err := listeners(store).issueNonce(codex.ID, codexKey); err == nil {
 		t.Fatal("a start code was issued for a client that takes no listener")
 	}
 	if err := store.Update(session.ID, model.StateRetired, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.IssueListenNonce(session.ID, key); err == nil {
+	if _, err := listeners(store).issueNonce(session.ID, key); err == nil {
 		t.Fatal("a start code was issued for a retired chat")
 	}
 }
@@ -140,7 +140,7 @@ func TestAChatWithNoRecordedProcessGetsNoStartCode(t *testing.T) {
 	if current.Owner != nil {
 		t.Skip("the fixture chat has an owner")
 	}
-	if _, err := store.IssueListenNonce(session.ID, key); err == nil {
+	if _, err := listeners(store).issueNonce(session.ID, key); err == nil {
 		t.Fatal("a start code was issued for a chat with no recorded process")
 	}
 }
@@ -148,11 +148,11 @@ func TestAChatWithNoRecordedProcessGetsNoStartCode(t *testing.T) {
 func TestANewStartCodeReplacesTheOldOneAndTheCodeIsNeverStored(t *testing.T) {
 	store := callStore(t)
 	session, key := keyedSession(t, store)
-	first, err := store.IssueListenNonce(session.ID, key)
+	first, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := store.IssueListenNonce(session.ID, key)
+	second, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil || second == first {
 		t.Fatalf("second issue: %q %v", second, err)
 	}
@@ -197,7 +197,7 @@ func TestTheStartCodeIsNeverLoggedOrInAnError(t *testing.T) {
 	var logged bytes.Buffer
 	store.logger = slog.New(slog.NewJSONHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	session, key := keyedSession(t, store)
-	nonce, err := store.IssueListenNonce(session.ID, key)
+	nonce, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}

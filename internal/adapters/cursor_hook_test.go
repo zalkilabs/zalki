@@ -81,7 +81,7 @@ func TestCursorStartupUsesNativeHookSchema(t *testing.T) {
 	if err != nil || len(sessions) != 1 || sessions[0].ID != "cursor:"+id {
 		t.Fatalf("%+v %v", sessions, err)
 	}
-	if _, err := store.Messages(sessions[0].ID, env["ZALKI_CAPABILITY"].(string)); err != nil {
+	if err := checkHistoryForQueryTest(store, sessions[0].ID, env["ZALKI_CAPABILITY"].(string)); err != nil {
 		t.Fatal(err)
 	}
 }

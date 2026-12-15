@@ -28,7 +28,7 @@ func TestReplacementHidesEarlierBodiesAndKeepsSenderHistory(t *testing.T) {
 	}
 	assertOldBodiesUnavailable(t, f, key, pending, delivered)
 	query := MessageQuery{Actor: f.sender.ID, Capability: f.key, Sent: true, History: true, IncludeBody: true}
-	page, err := f.store.ReadMessages(query)
+	page, err := inboxReads(f.store).readMessages(query)
 	if err != nil || len(page.Messages) != 2 {
 		t.Fatalf("sender history without exact ID: %+v, %v", page, err)
 	}
@@ -41,11 +41,11 @@ func TestReplacementHidesEarlierBodiesAndKeepsSenderHistory(t *testing.T) {
 func assertOldBodiesUnavailable(t *testing.T, f emitFixture, key string, old ...model.Message) {
 	t.Helper()
 	query := MessageQuery{Actor: f.target.ID, Capability: key}
-	if batch, err := f.store.ReadMessages(query); err != nil || len(batch.Messages) != 0 {
+	if batch, err := inboxReads(f.store).readMessages(query); err != nil || len(batch.Messages) != 0 {
 		t.Fatalf("replacement inbox: %+v, %v", batch, err)
 	}
 	query.History, query.IncludeBody = true, true
-	batch, err := f.store.ReadMessages(query)
+	batch, err := inboxReads(f.store).readMessages(query)
 	if err != nil || len(batch.Messages) != len(old) {
 		t.Fatalf("replacement history: %+v, %v", batch, err)
 	}
@@ -56,7 +56,7 @@ func assertOldBodiesUnavailable(t *testing.T, f emitFixture, key string, old ...
 	}
 	for _, msg := range old {
 		query.MessageID = msg.ID
-		batch, err := f.store.ReadMessages(query)
+		batch, err := inboxReads(f.store).readMessages(query)
 		if model.ErrorCodeOf(err) != model.CodeUnavailable || len(batch.Messages) != 0 {
 			t.Fatalf("replacement exact read: %+v, %v", batch, err)
 		}

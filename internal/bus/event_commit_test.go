@@ -92,8 +92,14 @@ func TestEventRetentionNeverBlocksHealthyFullLog(t *testing.T) {
 
 func stagedLiveCommit(t *testing.T) (Store, model.Session, wal.Batch) {
 	t.Helper()
+	store, session, batch, _ := stagedLiveCommitWithKey(t)
+	return store, session, batch
+}
+
+func stagedLiveCommitWithKey(t *testing.T) (Store, model.Session, wal.Batch, string) {
+	t.Helper()
 	store := fixtureStore(t)
-	session, _ := register(t, store, "codex")
+	session, key := register(t, store, "codex")
 	path, err := store.sessionPath(session.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +117,7 @@ func stagedLiveCommit(t *testing.T) (Store, model.Session, wal.Batch) {
 		t.Fatal(err)
 	}
 	stageCommit(t, commitFixture{writer: commitWriter{dir: store.dir}}, batch)
-	return store, session, batch
+	return store, session, batch, key
 }
 
 func TestEventRecoveryPrecedesReadAndLegacyWrite(t *testing.T) {

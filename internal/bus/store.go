@@ -35,7 +35,8 @@ type Store struct {
 	unconfirmedAfter time.Duration
 	// wakePerPair and wakePerReceiver are the wake limits per hour; zero is off.
 	wakePerPair, wakePerReceiver int
-	// grants holds the proofs of the tool calls that run now. Copies of a Store share it.
+	// grants is the shared live table used only by the private call owner.
+	// Copies of a Store share it; their options remain independent.
 	grants *callGrants
 	// admissionIO is a per-instance private IO seam for durability/fault checks.
 	// Production stores use the ordinary atomic filesystem implementation.

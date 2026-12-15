@@ -54,10 +54,10 @@ func codexSession(t *testing.T, store Store) model.Session {
 func TestAHookRecordGivesOneCallAProofThatEndsWithTheCall(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	if err := store.RecordCall(session.ID, "call-1"); err != nil {
+	if err := calls(store).record(session.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	grant, attested, err := store.AttestCall(codexMeta("call-1", session))
+	grant, attested, err := calls(store).attest(codexMeta("call-1", session))
 	if err != nil || !attested || grant.Actor != session.ID {
 		t.Fatalf("grant %+v attested %v err %v", grant, attested, err)
 	}
@@ -73,10 +73,10 @@ func TestAHookRecordGivesOneCallAProofThatEndsWithTheCall(t *testing.T) {
 func TestACallProofIsForItsOwnSessionOnly(t *testing.T) {
 	store := callStore(t)
 	first, other := codexSession(t, store), codexSession(t, store)
-	if err := store.RecordCall(first.ID, "call-1"); err != nil {
+	if err := calls(store).record(first.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := store.AttestCall(codexMeta("call-1", first))
+	grant, _, err := calls(store).attest(codexMeta("call-1", first))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,15 +89,15 @@ func TestACallProofIsForItsOwnSessionOnly(t *testing.T) {
 func TestACallRecordCanBeReadOnce(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	if err := store.RecordCall(session.ID, "call-1"); err != nil {
+	if err := calls(store).record(session.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := store.AttestCall(codexMeta("call-1", session))
+	grant, _, err := calls(store).attest(codexMeta("call-1", session))
 	if err != nil {
 		t.Fatal(err)
 	}
 	grant.Release()
-	if _, attested, err := store.AttestCall(codexMeta("call-1", session)); !attested || err == nil {
+	if _, attested, err := calls(store).attest(codexMeta("call-1", session)); !attested || err == nil {
 		t.Fatalf("a replay must be refused: attested %v err %v", attested, err)
 	}
 }
@@ -105,7 +105,7 @@ func TestACallRecordCanBeReadOnce(t *testing.T) {
 func TestACallWithoutARecordIsRefusedAndNeverFallsBack(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	_, attested, err := store.AttestCall(codexMeta("call-none", session))
+	_, attested, err := calls(store).attest(codexMeta("call-none", session))
 	if !attested || model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("attested %v err %v", attested, err)
 	}
@@ -117,7 +117,7 @@ func TestACallWithoutARecordIsRefusedAndNeverFallsBack(t *testing.T) {
 func TestACallWithNoDeclaredKeyIsNotAttested(t *testing.T) {
 	store := callStore(t)
 	for _, meta := range []map[string]any{nil, {}, {"progressToken": 7}, {"threadId": "x"}, {"callId": 5}, {"callId": ""}} {
-		if _, attested, err := store.AttestCall(meta); attested || err != nil {
+		if _, attested, err := calls(store).attest(meta); attested || err != nil {
 			t.Fatalf("meta %v: attested %v err %v", meta, attested, err)
 		}
 	}
@@ -128,13 +128,13 @@ func TestTwoClientKeysInOneCallAreRefused(t *testing.T) {
 	session := codexSession(t, store)
 	claude, _ := register(t, store, "claude")
 	for id, actor := range map[string]string{"a": session.ID, "b": claude.ID} {
-		if err := store.RecordCall(actor, id); err != nil {
+		if err := calls(store).record(actor, id, false); err != nil {
 			t.Fatal(err)
 		}
 	}
 	meta := codexMeta("a", session)
 	meta["claudecode/toolUseId"] = "b"
-	grant, attested, err := store.AttestCall(meta)
+	grant, attested, err := calls(store).attest(meta)
 	if !attested || err == nil || grant.Proof != "" {
 		t.Fatalf("a call with two client keys was accepted: attested %v err %v", attested, err)
 	}
@@ -145,7 +145,7 @@ func TestAnExpiredRecordIsRefused(t *testing.T) {
 	session := codexSession(t, store)
 	old := `{"actor":"` + session.ID + `","generation":"` + session.Generation + `","expires_at":"2020-01-01T00:00:00Z"}` + "\n"
 	writeCall(t, store, "call-1", old)
-	if _, _, err := store.AttestCall(codexMeta("call-1", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(codexMeta("call-1", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("an expired record was accepted: %v", err)
 	}
 }
@@ -156,13 +156,13 @@ func TestARecordWithAnUnknownFieldIsRefused(t *testing.T) {
 	soon := time.Now().Add(callTTL / 2).UTC().Format(time.RFC3339Nano)
 	valid := `{"actor":"` + session.ID + `","generation":"` + session.Generation + `","expires_at":"` + soon + `"`
 	writeCall(t, store, "good", valid+"}\n")
-	grant, _, err := store.AttestCall(codexMeta("good", session))
+	grant, _, err := calls(store).attest(codexMeta("good", session))
 	if err != nil {
 		t.Fatalf("the control record was refused: %v", err)
 	}
 	grant.Release()
 	writeCall(t, store, "call-1", valid+`,"schema":1}`+"\n")
-	if _, _, err := store.AttestCall(codexMeta("call-1", session)); err == nil {
+	if _, _, err := calls(store).attest(codexMeta("call-1", session)); err == nil {
 		t.Fatal("a record with an unknown field was accepted")
 	}
 }
@@ -170,7 +170,7 @@ func TestARecordWithAnUnknownFieldIsRefused(t *testing.T) {
 func TestARecordFromAnOlderRegistrationIsRefused(t *testing.T) {
 	store := callStore(t)
 	first := codexSession(t, store)
-	if err := store.RecordCall(first.ID, "call-1"); err != nil {
+	if err := calls(store).record(first.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
 	// The same chat registers again (resume): it has a new generation.
@@ -178,7 +178,7 @@ func TestARecordFromAnOlderRegistrationIsRefused(t *testing.T) {
 	if err != nil || again.Generation == first.Generation {
 		t.Fatalf("register again: %v", err)
 	}
-	if _, _, err := store.AttestCall(codexMeta("call-1", first)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(codexMeta("call-1", first)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a record of an old generation was accepted: %v", err)
 	}
 }
@@ -186,10 +186,10 @@ func TestARecordFromAnOlderRegistrationIsRefused(t *testing.T) {
 func TestTheClientsChatMustMatchTheRecord(t *testing.T) {
 	store := callStore(t)
 	session, other := codexSession(t, store), codexSession(t, store)
-	if err := store.RecordCall(session.ID, "call-1"); err != nil {
+	if err := calls(store).record(session.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.AttestCall(codexMeta("call-1", other)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(codexMeta("call-1", other)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a call from another chat was accepted: %v", err)
 	}
 }
@@ -197,10 +197,10 @@ func TestTheClientsChatMustMatchTheRecord(t *testing.T) {
 func TestARecordOfAnotherClientIsRefused(t *testing.T) {
 	store := callStore(t)
 	claude, _ := register(t, store, "claude")
-	if err := store.RecordCall(claude.ID, "call-1"); err != nil {
+	if err := calls(store).record(claude.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.AttestCall(map[string]any{"callId": "call-1", "threadId": nativeOf(claude)}); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(map[string]any{"callId": "call-1", "threadId": nativeOf(claude)}); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a Claude record was accepted for a Codex call: %v", err)
 	}
 }
@@ -208,24 +208,24 @@ func TestARecordOfAnotherClientIsRefused(t *testing.T) {
 func TestTheHookCannotRecordForAnEndedOrUnknownSession(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	if err := store.RecordCall("codex:"+newID(), "call-1"); err == nil {
+	if err := calls(store).record("codex:"+newID(), "call-1", false); err == nil {
 		t.Fatal("recorded a call for an unknown session")
 	}
 	for _, id := range []string{"", strings.Repeat("a", maxCallIDBytes+1), "a\nb", "a\x7fb"} {
-		if err := store.RecordCall(session.ID, id); err == nil {
+		if err := calls(store).record(session.ID, id, false); err == nil {
 			t.Fatalf("accepted call id %q", id)
 		}
-		if _, attested, err := store.AttestCall(codexMeta(id, session)); err == nil && attested {
+		if _, attested, err := calls(store).attest(codexMeta(id, session)); err == nil && attested {
 			t.Fatalf("attested call id %q", id)
 		}
 	}
-	if err := store.RecordCall(session.ID, strings.Repeat("a", maxCallIDBytes)); err != nil {
+	if err := calls(store).record(session.ID, strings.Repeat("a", maxCallIDBytes), false); err != nil {
 		t.Fatalf("refused the longest call id: %v", err)
 	}
 	if err := store.Update(session.ID, model.StateRetired, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RecordCall(session.ID, "call-2"); err == nil {
+	if err := calls(store).record(session.ID, "call-2", false); err == nil {
 		t.Fatal("recorded a call for a retired session")
 	}
 }
@@ -233,10 +233,10 @@ func TestTheHookCannotRecordForAnEndedOrUnknownSession(t *testing.T) {
 func TestACallProofIsRefusedForAnEndedSession(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	if err := store.RecordCall(session.ID, "call-1"); err != nil {
+	if err := calls(store).record(session.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := store.AttestCall(codexMeta("call-1", session))
+	grant, _, err := calls(store).attest(codexMeta("call-1", session))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestCallRecordsStayUnderTheLimitAndOldOnesGo(t *testing.T) {
 	session := codexSession(t, store)
 	dir := filepath.Join(store.dir, callsDir)
 	for i := range 3 {
-		if err := store.RecordCall(session.ID, "old-"+string(rune('a'+i))); err != nil {
+		if err := calls(store).record(session.ID, "old-"+string(rune('a'+i)), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -291,7 +291,7 @@ func TestCallRecordsStayUnderTheLimitAndOldOnesGo(t *testing.T) {
 		}
 	}
 	for i := range maxCallFiles + 10 {
-		if err := store.RecordCall(session.ID, "new-"+string(rune('A'+i%26))+string(rune('a'+i/26))); err != nil {
+		if err := calls(store).record(session.ID, "new-"+string(rune('A'+i%26))+string(rune('a'+i/26)), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -299,7 +299,7 @@ func TestCallRecordsStayUnderTheLimitAndOldOnesGo(t *testing.T) {
 	if err != nil || len(entries) > maxCallFiles {
 		t.Fatalf("%d records, err %v", len(entries), err)
 	}
-	if _, _, err := store.AttestCall(codexMeta("old-a", session)); err == nil {
+	if _, _, err := calls(store).attest(codexMeta("old-a", session)); err == nil {
 		t.Fatal("an expired record was still there")
 	}
 }
@@ -307,7 +307,7 @@ func TestCallRecordsStayUnderTheLimitAndOldOnesGo(t *testing.T) {
 func TestACallRecordHasNoCallIDAndIsPrivate(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	if err := store.RecordCall(session.ID, "toolu-visible-id"); err != nil {
+	if err := calls(store).record(session.ID, "toolu-visible-id", false); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(store.dir, callsDir)
@@ -338,10 +338,10 @@ func writeCall(t *testing.T, store Store, callID, text string) {
 func TestAProofEndsWhenTheSessionRegistersAgain(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	if err := store.RecordCall(session.ID, "call-1"); err != nil {
+	if err := calls(store).record(session.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := store.AttestCall(codexMeta("call-1", session))
+	grant, _, err := calls(store).attest(codexMeta("call-1", session))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,10 +375,10 @@ func TestAProofIsForTheSessionNamedInTheGrant(t *testing.T) {
 func TestACallOfAnotherClientIsRefusedWithoutASessionKey(t *testing.T) {
 	store := callStore(t)
 	codex := codexSession(t, store)
-	if err := store.RecordCall(codex.ID, "call-1"); err != nil {
+	if err := calls(store).record(codex.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.AttestCall(map[string]any{"claudecode/toolUseId": "call-1"}); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(map[string]any{"claudecode/toolUseId": "call-1"}); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a Codex record was accepted for a Claude call: %v", err)
 	}
 }
@@ -390,10 +390,10 @@ func TestAStoreWithoutAProofTableRefusesCalls(t *testing.T) {
 	}
 	store := Store{dir: filepath.Join(t.TempDir(), "state"), registry: registry}
 	session := codexSession(t, store)
-	if err := store.RecordCall(session.ID, "call-1"); err != nil {
+	if err := calls(store).record(session.ID, "call-1", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, attested, err := store.AttestCall(codexMeta("call-1", session)); !attested || err == nil {
+	if _, attested, err := calls(store).attest(codexMeta("call-1", session)); !attested || err == nil {
 		t.Fatalf("attested %v err %v", attested, err)
 	}
 }
@@ -403,7 +403,7 @@ func TestRecordingACallRemovesExpiredRecordsAndKeepsOtherEntries(t *testing.T) {
 	session := codexSession(t, store)
 	dir := filepath.Join(store.dir, callsDir)
 	for _, id := range []string{"old-1", "old-2"} {
-		if err := store.RecordCall(session.ID, id); err != nil {
+		if err := calls(store).record(session.ID, id, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -417,7 +417,7 @@ func TestRecordingACallRemovesExpiredRecordsAndKeepsOtherEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := store.RecordCall(session.ID, "new-1"); err != nil {
+	if err := calls(store).record(session.ID, "new-1", false); err != nil {
 		t.Fatal(err)
 	}
 	entries, _ = os.ReadDir(dir)
@@ -438,7 +438,7 @@ func TestARecordLivesNoLongerThanTheTimeToLiveAfterItWasWritten(t *testing.T) {
 	session := codexSession(t, store)
 	far := `{"actor":"` + session.ID + `","generation":"` + session.Generation + `","expires_at":"2099-01-01T00:00:00Z"}` + "\n"
 	writeCall(t, store, "far", far)
-	if _, _, err := store.AttestCall(codexMeta("far", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(codexMeta("far", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a record with a far expiry was accepted: %v", err)
 	}
 	soon := time.Now().Add(callTTL).UTC().Format(time.RFC3339Nano)
@@ -447,7 +447,7 @@ func TestARecordLivesNoLongerThanTheTimeToLiveAfterItWasWritten(t *testing.T) {
 	if err := os.Chtimes(callPath(store.dir, "old"), past, past); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.AttestCall(codexMeta("old", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(codexMeta("old", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a record written long ago was accepted: %v", err)
 	}
 }
@@ -474,7 +474,7 @@ func TestTrimmingNeitherCountsNorRemovesFreshTemporaryFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range maxCallFiles {
-		if err := store.RecordCall(session.ID, "r-"+string(rune('A'+i%26))+string(rune('a'+i/26))); err != nil {
+		if err := calls(store).record(session.ID, "r-"+string(rune('A'+i%26))+string(rune('a'+i/26)), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -502,7 +502,7 @@ func TestOnlyOneOfManyCallsTakesARecord(t *testing.T) {
 	session := codexSession(t, store)
 	for round := range 5 {
 		callID := "call-race-" + string(rune('a'+round))
-		if err := store.RecordCall(session.ID, callID); err != nil {
+		if err := calls(store).record(session.ID, callID, false); err != nil {
 			t.Fatal(err)
 		}
 		const callers = 32
@@ -514,7 +514,7 @@ func TestOnlyOneOfManyCallsTakesARecord(t *testing.T) {
 			go func() {
 				defer group.Done()
 				<-start
-				grant, _, err := store.AttestCall(codexMeta(callID, session))
+				grant, _, err := calls(store).attest(codexMeta(callID, session))
 				if err == nil {
 					wins.Add(1)
 					grant.Release()
@@ -550,10 +550,10 @@ func TestAnExpiredCallRecordSaysSo(t *testing.T) {
 	if err := os.WriteFile(callPath(store.dir, "call-old"), append(raw, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.takeCall("call-old", callTTL); model.ErrorCodeOf(err) != model.CodeUnauthorized || !strings.Contains(err.Error(), "expired") {
+	if _, err := calls(store).takeCall("call-old", callTTL); model.ErrorCodeOf(err) != model.CodeUnauthorized || !strings.Contains(err.Error(), "expired") {
 		t.Fatalf("an expired record: %v", err)
 	}
-	if _, err := store.takeCall("call-never", callTTL); model.ErrorCodeOf(err) != model.CodeUnauthorized || strings.Contains(err.Error(), "expired") || !strings.Contains(err.Error(), "left no record") {
+	if _, err := calls(store).takeCall("call-never", callTTL); model.ErrorCodeOf(err) != model.CodeUnauthorized || strings.Contains(err.Error(), "expired") || !strings.Contains(err.Error(), "left no record") {
 		t.Fatalf("a call with no record: %v", err)
 	}
 }

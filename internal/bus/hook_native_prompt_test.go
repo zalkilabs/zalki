@@ -22,7 +22,7 @@ func TestReceiptReadDoesNotCreateSecondNativeInbox(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			incoming, err := store.QueryMessages(MessageQuery{Actor: to.ID, Capability: toKey, History: false, Limit: 0})
+			incoming, err := rowsForQueryTest(store, MessageQuery{Actor: to.ID, Capability: toKey, History: false, Limit: 0})
 			if err != nil || len(incoming) != 1 {
 				t.Fatalf("%+v %v", incoming, err)
 			}
@@ -33,7 +33,7 @@ func TestReceiptReadDoesNotCreateSecondNativeInbox(t *testing.T) {
 			} else if incoming[0].Body != "" || !incoming[0].BodyDeferred {
 				t.Fatal("receipt read exposed a native message before its queued delivery")
 			}
-			outgoing, err := store.Messages(from.ID, key)
+			outgoing, err := historyForQueryTest(store, from.ID, key)
 			if err != nil || len(outgoing) != 1 || outgoing[0].Body != msg.Body || outgoing[0].BodyDeferred {
 				t.Fatalf("sender lost its receipt/body: %+v %v", outgoing, err)
 			}
@@ -44,7 +44,7 @@ func TestReceiptReadDoesNotCreateSecondNativeInbox(t *testing.T) {
 			if _, err := store.Ack(to.ID, toKey, msg.ID); err != nil {
 				t.Fatal(err)
 			}
-			history, err := store.Messages(to.ID, toKey)
+			history, err := historyForQueryTest(store, to.ID, toKey)
 			if err != nil || len(history) != 1 || history[0].Body != msg.Body || history[0].BodyDeferred {
 				t.Fatalf("acknowledged history lost content: %+v %v", history, err)
 			}

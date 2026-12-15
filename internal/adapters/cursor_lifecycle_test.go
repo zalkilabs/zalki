@@ -41,7 +41,7 @@ func TestCursorOnlyAnActualPromptReactivatesARetiredConversation(t *testing.T) {
 	if current.Retired || current.RetiredReason != "" || current.State != model.StateBusy || current.Generation != to.Generation {
 		t.Fatalf("prompt did not resume the same registration: %+v", current)
 	}
-	if _, err := store.Messages(to.ID, key); err != nil {
+	if err := checkHistoryForQueryTest(store, to.ID, key); err != nil {
 		t.Fatal("resumed conversation lost its capability", err)
 	}
 
@@ -110,7 +110,7 @@ func TestCursorReplacementRegistrationFencesARunningListener(t *testing.T) {
 	if current.Generation != replacement.Generation || current.Receive.IdleWake {
 		t.Fatalf("previous listener shutdown changed the replacement registration: %+v", current)
 	}
-	if _, err := store.Messages(old.ID, key); err != nil {
+	if err := checkHistoryForQueryTest(store, old.ID, key); err != nil {
 		t.Fatal("previous listener shutdown invalidated the replacement capability", err)
 	}
 

@@ -93,8 +93,7 @@ func chatUnder(ctx context.Context, t *testing.T, w *agyWorld, exe string) *fake
 	t.Helper()
 	a := startFakeAgy(ctx, t, exe)
 	w.hook(t, a, "SessionStart", agyTestChat)
-	w.hook(t, a, "PreInvocation", agyTestChat)
-	w.hook(t, a, "Stop", agyTestChat) // the turn ended: the chat is idle on screen
+	w.offer(t, a, agyTestChat) // real model-call and stop hooks, empty inbox
 	return a
 }
 
@@ -115,9 +114,6 @@ func TestBinaryAgyListenWakesTheChatOnScreenOnlyAndEndsWithItsClient(t *testing.
 	exe := copyAsAgy(t)
 	address := filepath.Join(t.TempDir(), "ls")
 	a := chatUnder(ctx, t, w, exe)
-	if r := w.offer(t, a, agyTestChat); r.Code != 0 {
-		t.Fatalf("offer: %+v", r)
-	}
 	started := w.start(t, a, w.shellEnv(a, address, agyToken))
 	if started.Code != 0 || started.Out != "ZALKI_AGY_WAKE_READY\n" {
 		t.Fatalf("start: %+v", started)
@@ -335,9 +331,6 @@ func checkAgyRefusal(t *testing.T, test agyRefusal) {
 	exe := copyAsAgy(t)
 	address := filepath.Join(t.TempDir(), "ls")
 	a := chatUnder(ctx, t, w, exe)
-	if r := w.offer(t, a, agyTestChat); r.Code != 0 {
-		t.Fatalf("offer: %+v", r)
-	}
 	result := test.act(t, w, a, address)
 	if want := agyFailedLine + " " + test.reason + "\n"; result.Code != 1 || result.Out != want {
 		t.Fatalf("result %+v, want exit 1 and %q", result, want)
@@ -437,9 +430,6 @@ func TestBinaryAgyListenNeedsAClientProcessAboveIt(t *testing.T) {
 	exe := copyAsAgy(t)
 	address := filepath.Join(t.TempDir(), "ls")
 	a := chatUnder(ctx, t, w, exe)
-	if r := w.offer(t, a, agyTestChat); r.Code != 0 {
-		t.Fatalf("offer: %+v", r)
-	}
 	// The same command run by a program that has no agy above it, as a forged call
 	// from outside the chat, is refused and does not use the offer up.
 	cmd := exec.CommandContext(ctx, w.zalki("agy-listen", "--start")[0], w.zalki("agy-listen", "--start")[1:]...)

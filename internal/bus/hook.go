@@ -348,9 +348,9 @@ func (s *Service) recordToolCall(kind, id string, event agent.HookInput) error {
 		return model.NewError(model.CodeInvalidIdentity, "lifecycle hook does not match the session's agent")
 	}
 	if event.AgentID != "" {
-		return recordCall(s.Store, id, event.ToolUseID, true)
+		return calls(s.Store).record(id, event.ToolUseID, true)
 	}
-	return s.Store.RecordCall(id, event.ToolUseID)
+	return calls(s.Store).record(id, event.ToolUseID, false)
 }
 
 // startupInstructions is the text a chat gets at the start. A chat whose client

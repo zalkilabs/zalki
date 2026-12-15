@@ -329,7 +329,7 @@ func runAgyServe(opts *commandOptions, cmd *cobra.Command) error {
 		defer runtime.Close() //nolint:errcheck // Stale runtime records can be pruned after shutdown.
 	}
 	acquire := func() (agent.WakeLease, error) {
-		lease, err := service.Store.AcquireListenerLeaseByConversation(agyKind, checked.env.conversationID)
+		lease, err := service.AcquireListenerLeaseByConversation(agyKind, checked.env.conversationID)
 		if err != nil {
 			return nil, err
 		}

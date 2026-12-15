@@ -203,7 +203,7 @@ func TestCursorPromptReactivatesResumedConversation(t *testing.T) {
 	if err != nil || len(sessions) != 1 || sessions[0].ID != target.ID || sessions[0].Generation != target.Generation || sessions[0].State != "busy" {
 		t.Fatalf("resumed conversation identity was not retained: %+v %v", sessions, err)
 	}
-	if _, err := store.Messages(target.ID, key); err != nil {
+	if _, err := historyForQueryTest(store, target.ID, key); err != nil {
 		t.Fatalf("resumed conversation lost its original capability: %v", err)
 	}
 	callHook("cursor:"+newID(), "beforeSubmitPrompt")

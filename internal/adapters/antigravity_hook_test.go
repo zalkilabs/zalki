@@ -289,7 +289,7 @@ func requireNoCapability(t *testing.T, reply string) {
 // server does: the call's _meta names the conversation. It ends with the test.
 func chatProof(t *testing.T, store bus.Store, native string) string {
 	t.Helper()
-	grant, attested, err := store.AttestCall(map[string]any{"antigravity.google/conversation_id": native})
+	grant, attested, err := attestAdapterCall(store, map[string]any{"antigravity.google/conversation_id": native})
 	if err != nil || !attested {
 		t.Fatalf("no proof for the conversation: attested %v err %v", attested, err)
 	}

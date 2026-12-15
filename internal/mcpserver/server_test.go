@@ -383,7 +383,7 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 		t.Fatalf("%+v %v", result, err)
 	}
 	assertBinarySendWaitNote(t, result)
-	items, err := store.Messages(to.ID, toKey)
+	items, err := historyForQueryTest(store, to.ID, toKey)
 	if err != nil || len(items) != 1 || items[0].Status != "pending_next_activity" || items[0].To != to.ID || items[0].RequestedTo != "cursor:fixture receiver" {
 		t.Fatalf("%+v %v", items, err)
 	}
@@ -441,7 +441,7 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 	if err != nil || result.IsError {
 		t.Fatalf("%+v %v", result, err)
 	}
-	items, err = store.Messages(to.ID, toKey)
+	items, err = historyForQueryTest(store, to.ID, toKey)
 	if err != nil || len(items) != 1 || items[0].AcknowledgedAt == "" {
 		t.Fatalf("ACK lost receipt or generated another message: %+v %v", items, err)
 	}
@@ -488,7 +488,7 @@ func TestBinarySTDIOAndCursorHook(t *testing.T) {
 		}
 		replyID = currentID
 	}
-	history, err := store.Messages(from.ID, key)
+	history, err := historyForQueryTest(store, from.ID, key)
 	if err != nil || len(history) != 2 {
 		t.Fatalf("reply retry duplicated the outgoing message: %+v %v", history, err)
 	}

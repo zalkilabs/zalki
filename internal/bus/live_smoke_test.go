@@ -239,7 +239,7 @@ func TestLiveClients(t *testing.T) {
 			var reply model.Message
 			select {
 			case replyID := <-signals.messages:
-				batch, err := store.ReadMessages(bus.MessageQuery{Actor: source.ID, Capability: key, MessageID: replyID})
+				batch, err := (&bus.Service{Store: store}).ReadMessages(bus.MessageQuery{Actor: source.ID, Capability: key, MessageID: replyID})
 				if err != nil || len(batch.Messages) != 1 {
 					t.Fatal("could not read smoke reply", err)
 				}
@@ -254,7 +254,7 @@ func TestLiveClients(t *testing.T) {
 			if reply.From != id || reply.ReplyTo != request.ID || !strings.HasPrefix(reply.Body, challenge+":") || len(strings.TrimSpace(strings.TrimPrefix(reply.Body, challenge+":"))) < 10 {
 				t.Fatal("reply failed exact routing, correlation, or substantive-content check")
 			}
-			original, err := store.ReadMessages(bus.MessageQuery{Actor: source.ID, Capability: key, MessageID: request.ID})
+			original, err := (&bus.Service{Store: store}).ReadMessages(bus.MessageQuery{Actor: source.ID, Capability: key, MessageID: request.ID})
 			if err != nil || len(original.Messages) != 1 || original.Messages[0].AcknowledgedAt == "" {
 				t.Fatal("model reply did not acknowledge the request", err)
 			}

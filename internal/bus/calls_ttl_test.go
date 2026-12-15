@@ -49,10 +49,10 @@ func TestARecordLivesTheTimeOfItsClientsCallSource(t *testing.T) {
 	store := slowStore(t)
 	slow, _ := register(t, store, "claude")
 	fast := codexSession(t, store)
-	if err := store.RecordCall(slow.ID, "slow-1"); err != nil {
+	if err := calls(store).record(slow.ID, "slow-1", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RecordCall(fast.ID, "fast-1"); err != nil {
+	if err := calls(store).record(fast.ID, "fast-1", false); err != nil {
 		t.Fatal(err)
 	}
 	if left := time.Until(recordedExpiry(t, store, "slow-1")); left < 14*time.Minute || left > 15*time.Minute+time.Second {
@@ -77,7 +77,7 @@ func TestARecordOfTheSlowClientIsReadAfterTenMinutesButNotAfterTwenty(t *testing
 		if err := os.Chtimes(callPath(store.dir, name), past, past); err != nil {
 			t.Fatal(err)
 		}
-		grant, _, err := store.AttestCall(map[string]any{"claudecode/toolUseId": name})
+		grant, _, err := calls(store).attest(map[string]any{"claudecode/toolUseId": name})
 		if (err == nil) != test.ok {
 			t.Fatalf("%s: err %v, want accepted %v", name, err, test.ok)
 		}
@@ -93,7 +93,7 @@ func TestARecordIsNotCutAtTwoMinutesWhenTheSourceNeedsMore(t *testing.T) {
 	session := codexSession(t, store)
 	expires := time.Now().Add(10 * time.Minute).UTC().Format(time.RFC3339Nano)
 	writeCall(t, store, "long-claim", `{"actor":"`+session.ID+`","generation":"`+session.Generation+`","expires_at":"`+expires+`"}`+"\n")
-	if _, _, err := store.AttestCall(codexMeta("long-claim", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if _, _, err := calls(store).attest(codexMeta("long-claim", session)); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a record of a two-minute source claimed ten minutes and was accepted: %v", err)
 	}
 }
@@ -102,10 +102,10 @@ func TestTrimmingKeepsARecordOfTheSlowClientLongerThanTwoMinutes(t *testing.T) {
 	store := slowStore(t)
 	session, _ := register(t, store, "claude")
 	dir := filepath.Join(store.dir, callsDir)
-	if err := store.RecordCall(session.ID, "ten"); err != nil {
+	if err := calls(store).record(session.ID, "ten", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RecordCall(session.ID, "twenty"); err != nil {
+	if err := calls(store).record(session.ID, "twenty", false); err != nil {
 		t.Fatal(err)
 	}
 	for name, age := range map[string]time.Duration{"ten": 10 * time.Minute, "twenty": 20 * time.Minute} {
@@ -114,7 +114,7 @@ func TestTrimmingKeepsARecordOfTheSlowClientLongerThanTwoMinutes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := store.RecordCall(session.ID, "new"); err != nil {
+	if err := calls(store).record(session.ID, "new", false); err != nil {
 		t.Fatal(err)
 	}
 	entries, _ := os.ReadDir(dir)

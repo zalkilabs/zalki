@@ -148,7 +148,7 @@ func TestHookReadsOnlyMarkedMessages(t *testing.T) {
 		t.Fatalf("the hook read unmarked files: %v", records)
 	}
 	// The list still scans every file and counts them.
-	batch, err := f.store.ReadMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey, History: true})
+	batch, err := inboxReads(f.store).readMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey, History: true})
 	if err != nil || batch.Unreadable != 50 {
 		t.Fatalf("history unreadable = %d, %v; want 50", batch.Unreadable, err)
 	}
@@ -211,7 +211,7 @@ func TestPruneMarksAnUnreadableFileAndKeepsEveryCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireMarkers(t, f.store, pending.ID, bad)
-	batch, err := f.store.ReadMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey})
+	batch, err := inboxReads(f.store).readMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey})
 	if err != nil || batch.Unreadable != 1 || len(batch.Messages) != 1 {
 		t.Fatalf("inbox = %d messages, unreadable %d, %v", len(batch.Messages), batch.Unreadable, err)
 	}

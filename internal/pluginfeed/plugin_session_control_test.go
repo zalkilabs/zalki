@@ -256,12 +256,12 @@ func TestSessionControlPendingQueriesFenceReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	query := bus.MessageQuery{Actor: current.ID, Capability: key, History: true, IncludeBody: true}
-	page, err := x.store.ReadMessages(query)
+	page, err := (&bus.Service{Store: x.store}).ReadMessages(query)
 	if err != nil || len(page.Messages) != 0 {
 		t.Fatal("Z6_REPLACED_PENDING_PLUGIN_NOT_NEW_EXPOSURE", err)
 	}
 	query.MessageID = m.ID
-	if _, err := x.store.ReadMessages(query); err == nil {
+	if _, err := (&bus.Service{Store: x.store}).ReadMessages(query); err == nil {
 		t.Fatal("Z6_REPLACED_PENDING_EXACT_NOT_NEW_EXPOSURE")
 	}
 }

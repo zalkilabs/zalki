@@ -71,7 +71,7 @@ func TestMCPAliasesBeforeValidationAndWithoutSideEffectsOnConflict(t *testing.T)
 		}
 	}
 	// A rejected reply must not acknowledge its parent.
-	page, err := store.ReadMessages(bus.MessageQuery{Actor: from.ID, Capability: key, Sent: true})
+	page, err := (&bus.Service{Store: store}).ReadMessages(bus.MessageQuery{Actor: from.ID, Capability: key, Sent: true})
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].AcknowledgedAt != "" {
 		t.Fatal("invalid aliases changed delivery or acknowledgement state", err)
 	}

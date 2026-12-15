@@ -16,7 +16,7 @@ import (
 func TestBusyListenerLeavesItsCodeForAnotherAttempt(t *testing.T) {
 	handoffTimes(t, 100*time.Millisecond)
 	s, session, key, previous := holder(t, false)
-	code, err := s.IssueListenNonce(session.ID, key)
+	code, err := listeners(s).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestBusyListenerLeavesItsCodeForAnotherAttempt(t *testing.T) {
 func TestListenerRechecksTheOfferAfterGettingTheLock(t *testing.T) {
 	s := callStore(t)
 	session, key := keyedSession(t, s)
-	old, err := s.IssueListenNonce(session.ID, key)
+	old, err := listeners(s).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +74,11 @@ func TestListenerRechecksTheOfferAfterGettingTheLock(t *testing.T) {
 	if err != nil || !nonceMatches(o, old) {
 		t.Fatal("the initial offer was missing")
 	}
-	fresh, err := s.IssueListenNonce(session.ID, key)
+	fresh, err := listeners(s).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l, err := leaseFromOffer(s, session.ID, o); l != nil || model.ErrorCodeOf(err) != model.CodeConflict {
+	if l, err := listeners(s).leaseFromOffer(session.ID, o); l != nil || model.ErrorCodeOf(err) != model.CodeConflict {
 		t.Fatal("a start that saw the old offer used the replacement", err)
 	}
 	l, err := acquireByNonce(s, session, fresh)

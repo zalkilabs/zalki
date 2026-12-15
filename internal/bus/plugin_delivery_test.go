@@ -78,12 +78,12 @@ func TestSessionPluginFinalNativeQueries(t *testing.T) {
 	s, to, key, m := pendingPluginFixture(t)
 	s.pluginDelivery = denyPluginDelivery
 	for _, query := range []MessageQuery{{Actor: to.ID, Capability: key}, {Actor: to.ID, Capability: key, History: true, IncludeBody: true}} {
-		page, err := s.ReadMessages(query)
+		page, err := inboxReads(s).readMessages(query)
 		if err != nil || len(page.Messages) != 0 {
 			t.Fatal("Z6_FINAL_NATIVE_LIST_CHECK", err)
 		}
 		query.MessageID = m.ID
-		if page, err := s.ReadMessages(query); err == nil || len(page.Messages) != 0 {
+		if page, err := inboxReads(s).readMessages(query); err == nil || len(page.Messages) != 0 {
 			t.Fatal("Z6_FINAL_NATIVE_EXACT_CHECK")
 		}
 	}
@@ -165,12 +165,12 @@ func TestSessionPluginRefusedAndAcknowledgedHistoryCannotBypass(t *testing.T) {
 			t.Fatal(err)
 		}
 		query := MessageQuery{Actor: to.ID, Capability: key, History: true, IncludeBody: true}
-		page, err := s.ReadMessages(query)
+		page, err := inboxReads(s).readMessages(query)
 		if err != nil || len(page.Messages) != 0 {
 			t.Fatal("Z6_HISTORY_CANNOT_BYPASS_CURRENT_PLUGIN_POLICY", status, err)
 		}
 		query.MessageID = m.ID
-		if _, err := s.ReadMessages(query); err == nil {
+		if _, err := inboxReads(s).readMessages(query); err == nil {
 			t.Fatal("Z6_ACK_CANNOT_BYPASS_CURRENT_PLUGIN_POLICY", status)
 		}
 	}

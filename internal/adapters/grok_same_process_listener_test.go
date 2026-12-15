@@ -85,7 +85,7 @@ func checkReturningChatReply(t *testing.T, b *wakeBed, key, id string) {
 			t.Fatal("reply did not link to the original message", err)
 		}
 	}
-	batch, err := b.store.ReadMessages(bus.MessageQuery{Actor: b.peerID, Capability: b.peerKey, History: true})
+	batch, err := (&bus.Service{Store: b.store}).ReadMessages(bus.MessageQuery{Actor: b.peerID, Capability: b.peerKey, History: true})
 	if err != nil {
 		t.Fatal(err)
 	}

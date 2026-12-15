@@ -103,7 +103,7 @@ func TestCodexSessionEndKeepsListedAndQueues(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCodexEndReady(t, store, target)
-	if _, err := store.Messages(target.ID, targetKey); err != nil {
+	if err := checkHistoryForQueryTest(store, target.ID, targetKey); err != nil {
 		t.Fatal("CODEX_END_CHANGED_CAPABILITY")
 	}
 	msg, err := service.Send(t.Context(), bus.SendRequest{Actor: sender.ID, Capability: key, To: target.ID, MessageID: model.NewUUID(), Body: "bounded queued end fixture"})
@@ -211,7 +211,7 @@ func TestCodexSessionStartAfterEndKeepsActorID(t *testing.T) {
 	if current.Generation != target.Generation {
 		t.Fatal("CODEX_RESTART_LOST_REGISTRATION")
 	}
-	if _, err := store.Messages(target.ID, oldKey); err == nil {
+	if err := checkHistoryForQueryTest(store, target.ID, oldKey); err == nil {
 		t.Fatal("CODEX_RESTART_KEPT_THE_OLD_CAPABILITY")
 	}
 }

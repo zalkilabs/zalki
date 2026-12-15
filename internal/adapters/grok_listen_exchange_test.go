@@ -46,7 +46,7 @@ func TestListenKeepsMessagesQueuedUntilTheNextToolCall(t *testing.T) {
 func requireMessageStatus(t *testing.T, bed *wakeBed, want model.DeliveryStatus, ids ...string) {
 	t.Helper()
 	for _, id := range ids {
-		batch, err := bed.store.ReadMessages(bus.MessageQuery{Actor: bed.peerID, Capability: bed.peerKey, MessageID: id})
+		batch, err := (&bus.Service{Store: bed.store}).ReadMessages(bus.MessageQuery{Actor: bed.peerID, Capability: bed.peerKey, MessageID: id})
 		if err != nil || len(batch.Messages) != 1 || batch.Messages[0].Status != want || batch.Messages[0].AcknowledgedAt != "" {
 			t.Fatalf("message %s did not have expected status %s: %v", id, want, err)
 		}

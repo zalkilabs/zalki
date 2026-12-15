@@ -17,7 +17,7 @@ func (s Store) observeAdmissionActivity(actor, key string, attempts ...ActivityA
 	if strings.HasPrefix(key, CallProofPrefix) {
 		// Retrieve the sealed issue-time value, never a fresh snapshot for an
 		// old proof. Current attested clients have no Grok admission state.
-		w, ok := s.grants.attestedWitness(key)
+		w, ok := calls(s).attestedWitness(key)
 		if !ok || w.subject.Actor != actor || w.subject.Kind == "grok" {
 			return admissionFailure("evidence_unavailable", nil)
 		}

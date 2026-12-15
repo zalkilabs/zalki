@@ -96,7 +96,7 @@ func TestExternalAdapterUsesTrustedLifecycleHost(t *testing.T) {
 			t.Fatal("external hook emitted the same context twice")
 		}
 	}
-	page, err := store.QueryMessages(bus.MessageQuery{Actor: to.ID, Capability: toKey, MessageID: msg.ID})
+	page, err := rowsForQueryTest(store, bus.MessageQuery{Actor: to.ID, Capability: toKey, MessageID: msg.ID})
 	if err != nil || len(page) != 1 || page[0].Status != model.StatusContextEmitted || page[0].AcknowledgedAt != "" {
 		t.Fatal("lifecycle delivery forged acknowledgement or lost the receipt", err)
 	}

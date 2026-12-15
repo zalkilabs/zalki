@@ -38,12 +38,12 @@ func TestAClaudePreToolUseHookRecordsTheCallForItsChat(t *testing.T) {
 	if after.State != before.State || after.UpdatedAt != before.UpdatedAt || after.Generation != before.Generation {
 		t.Fatalf("a PreToolUse hook changed the session: %+v -> %+v", before, after)
 	}
-	grant, attested, err := store.AttestCall(map[string]any{"claudecode/toolUseId": "toolu_abc123"})
+	grant, attested, err := attestAdapterCall(store, map[string]any{"claudecode/toolUseId": "toolu_abc123"})
 	if err != nil || !attested || grant.Actor != session.ID {
 		t.Fatalf("grant %+v attested %v err %v", grant, attested, err)
 	}
 	grant.Release()
-	if _, _, err := store.AttestCall(map[string]any{"claudecode/toolUseId": "toolu_abc123"}); err == nil {
+	if _, _, err := attestAdapterCall(store, map[string]any{"claudecode/toolUseId": "toolu_abc123"}); err == nil {
 		t.Fatal("the record of a Claude call was read twice")
 	}
 }
@@ -61,7 +61,7 @@ func TestAClaudePreToolUseHookOfAnUnknownChatLeavesNothing(t *testing.T) {
 
 func TestAClaudeCallWithoutAHookRecordSaysWhatToDo(t *testing.T) {
 	store := adapterTestStore(t)
-	_, attested, err := store.AttestCall(map[string]any{"claudecode/toolUseId": "toolu_none"})
+	_, attested, err := attestAdapterCall(store, map[string]any{"claudecode/toolUseId": "toolu_none"})
 	if !attested || err == nil || !strings.Contains(err.Error(), "restart this session") || strings.Contains(err.Error(), "toolu_none") {
 		t.Fatalf("attested %v err %v", attested, err)
 	}
@@ -105,10 +105,8 @@ func TestClientsThatPromptAfterTheHookKeepTheirRecordsLonger(t *testing.T) {
 func claudeCallProof(t *testing.T, store bus.Store, session model.Session) string {
 	t.Helper()
 	callID := "toolu_" + model.NewUUID()
-	if err := store.RecordCall(session.ID, callID); err != nil {
-		t.Fatal(err)
-	}
-	grant, attested, err := store.AttestCall(map[string]any{"claudecode/toolUseId": callID})
+	recordAdapterCall(t, store, session, callID)
+	grant, attested, err := attestAdapterCall(store, map[string]any{"claudecode/toolUseId": callID})
 	if err != nil || !attested {
 		t.Fatalf("no proof for the call: attested %v err %v", attested, err)
 	}
@@ -149,15 +147,15 @@ func TestAToolCallInsideASubagentIsRefusedForBothClients(t *testing.T) {
 			return callID
 		}
 		child := payload("call_child", "agent-123")
-		_, attested, err := store.AttestCall(test.meta(child, "00000000-0000-4000-8000-0000000000aa"))
+		_, attested, err := attestAdapterCall(store, test.meta(child, "00000000-0000-4000-8000-0000000000aa"))
 		if !attested || err == nil || !strings.Contains(err.Error(), "Zalki tools work only in the main chat; hand the result to the main chat to send it.") || strings.Contains(err.Error(), "agent-123") || strings.Contains(err.Error(), child) {
 			t.Fatalf("%s: a subagent call: attested %v err %v", test.kind, attested, err)
 		}
-		if _, _, err := store.AttestCall(test.meta(child, native)); err == nil {
+		if _, _, err := attestAdapterCall(store, test.meta(child, native)); err == nil {
 			t.Fatalf("%s: the record of a refused subagent call was read again", test.kind)
 		}
 		main := payload("call_main", "")
-		grant, _, err := store.AttestCall(test.meta(main, native))
+		grant, _, err := attestAdapterCall(store, test.meta(main, native))
 		if err != nil || grant.Actor != session.ID {
 			t.Fatalf("%s: the main chat after a subagent call: %+v %v", test.kind, grant, err)
 		}

@@ -6,7 +6,7 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
-// These tests read through Store.ReadMessages only. They name none of the
+// These tests read through Service.ReadMessages only. They name none of the
 // private helpers of the inbox code, so they hold when those helpers move.
 // A message from a plugin whose delivery is refused now is hidden from native
 // reads (plugin_delivery_test.go); these tests pin the other side: when the
@@ -27,7 +27,7 @@ func TestAnAllowedPluginMessageIsListedByTheInboxAndHistoryScans(t *testing.T) {
 	store, to, key, msg := pendingPluginFixture(t)
 	store.pluginDelivery = allowPluginDelivery
 	for _, history := range []bool{false, true} {
-		batch, err := store.ReadMessages(MessageQuery{Actor: to.ID, Capability: key, History: history})
+		batch, err := (&Service{Store: store}).ReadMessages(MessageQuery{Actor: to.ID, Capability: key, History: history})
 		requireOnlyMessage(t, batch, err, msg.ID)
 	}
 }
@@ -35,6 +35,6 @@ func TestAnAllowedPluginMessageIsListedByTheInboxAndHistoryScans(t *testing.T) {
 func TestAnAllowedPluginMessageCanBeReadByID(t *testing.T) {
 	store, to, key, msg := pendingPluginFixture(t)
 	store.pluginDelivery = allowPluginDelivery
-	batch, err := store.ReadMessages(MessageQuery{Actor: to.ID, Capability: key, MessageID: msg.ID})
+	batch, err := (&Service{Store: store}).ReadMessages(MessageQuery{Actor: to.ID, Capability: key, MessageID: msg.ID})
 	requireOnlyMessage(t, batch, err, msg.ID)
 }

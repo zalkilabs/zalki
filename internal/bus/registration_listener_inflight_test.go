@@ -70,7 +70,7 @@ func assertReplacementListenerCycle(t *testing.T, store Store, current model.Ses
 func listenerWaitingToArm(t *testing.T) (Store, model.Session, *Lease) {
 	t.Helper()
 	store, chat, key := newListenerRegistration(t)
-	lease, err := store.AcquireListenerLeaseByNonce("grok", chat.NativeID, listenerStartCode(t, store, chat.ID, key))
+	lease, err := listeners(store).acquireByNonce("grok", chat.NativeID, listenerStartCode(t, store, chat.ID, key))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func newListenerRegistration(t *testing.T) (Store, model.Session, string) {
 
 func listenerStartCode(t *testing.T, store Store, actor, key string) string {
 	t.Helper()
-	nonce, err := store.IssueListenNonce(actor, key)
+	nonce, err := listeners(store).issueNonce(actor, key)
 	if err != nil {
 		t.Fatal(err)
 	}
