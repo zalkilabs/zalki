@@ -10942,5 +10942,229 @@
       }
     },
     "reason": "Grok admission adds exact native-owner observations, authenticated activity checks, an optional unavailable roster flag, and private durable records for conservative recovery. Receiver growth implements the record codec and pending-operation handling; bounded native reads add the statefile import."
+  },
+  {
+    "base_commit": "06e9a110050aa3c3b3946051117df3a321c4611b",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.Service.AcquireListenerLeaseByConversation",
+          "internal/bus.Service.AcquireListenerLeaseByNonce"
+        ],
+        "removed": [
+          "internal/bus.Store.AcquireListenerLeaseByConversation",
+          "internal/bus.Store.AcquireListenerLeaseByNonce",
+          "internal/bus.Store.AttestCall",
+          "internal/bus.Store.IssueListenNonce",
+          "internal/bus.Store.Messages",
+          "internal/bus.Store.QueryMessages",
+          "internal/bus.Store.ReadMessages",
+          "internal/bus.Store.RecordCall",
+          "internal/bus.Store.RecordListenOffer"
+        ]
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Service.AcquireListenerLeaseByConversation": "func(*Service) func(kind, conversationID string) (lease *Lease, err error)",
+          "function:internal/bus.Service.AcquireListenerLeaseByNonce": "func(*Service) func(kind, conversationID, nonce string) (lease *Lease, err error)"
+        },
+        "removed": {
+          "function:internal/bus.Store.AcquireListenerLeaseByConversation": "func(Store) func(kind, conversationID string) (lease *Lease, err error)",
+          "function:internal/bus.Store.AcquireListenerLeaseByNonce": "func(Store) func(kind, conversationID, nonce string) (lease *Lease, err error)",
+          "function:internal/bus.Store.AttestCall": "func(Store) func(meta map[string]any) (grant CallGrant, attested bool, err error)",
+          "function:internal/bus.Store.IssueListenNonce": "func(Store) func(actor, key string) (nonce string, err error)",
+          "function:internal/bus.Store.Messages": "func(Store) func(actor, key string) ([]model.Message, error)",
+          "function:internal/bus.Store.QueryMessages": "func(Store) func(query MessageQuery) ([]model.Message, error)",
+          "function:internal/bus.Store.ReadMessages": "func(Store) func(query MessageQuery) (MessageBatch, error)",
+          "function:internal/bus.Store.RecordCall": "func(Store) func(actor, callID string) error",
+          "function:internal/bus.Store.RecordListenOffer": "func(Store) func(actor string) error"
+        },
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.callIdentity": {
+            "Methods": 9,
+            "Files": 3
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 38,
+              "Files": 16
+            },
+            "after": {
+              "Methods": 40,
+              "Files": 16
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 99,
+              "Files": 31
+            },
+            "after": {
+              "Methods": 86,
+              "Files": 28
+            }
+          },
+          "internal/bus.callGrants": {
+            "before": {
+              "Methods": 5,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 5,
+              "Files": 1
+            }
+          },
+          "internal/bus.inboxReader": {
+            "before": {
+              "Methods": 8,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 9,
+              "Files": 1
+            }
+          },
+          "internal/bus.listenerLeases": {
+            "before": {
+              "Methods": 4,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 10,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Move call identity, listener offers and inbox queries from Store into private policy owners, and route listener acquisition through Service."
+  },
+  {
+    "base_commit": "06e9a110050aa3c3b3946051117df3a321c4611b",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.Service.AcquireListenerLeaseByConversation",
+          "internal/bus.Service.AcquireListenerLeaseByNonce"
+        ],
+        "removed": [
+          "internal/bus.Store.AcquireListenerLeaseByConversation",
+          "internal/bus.Store.AcquireListenerLeaseByNonce",
+          "internal/bus.Store.AttestCall",
+          "internal/bus.Store.IssueListenNonce",
+          "internal/bus.Store.Messages",
+          "internal/bus.Store.QueryMessages",
+          "internal/bus.Store.ReadMessages",
+          "internal/bus.Store.RecordCall",
+          "internal/bus.Store.RecordListenOffer"
+        ]
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Service.AcquireListenerLeaseByConversation": "func(*Service) func(kind, conversationID string) (lease *Lease, err error)",
+          "function:internal/bus.Service.AcquireListenerLeaseByNonce": "func(*Service) func(kind, conversationID, nonce string) (lease *Lease, err error)"
+        },
+        "removed": {
+          "function:internal/bus.Store.AcquireListenerLeaseByConversation": "func(Store) func(kind, conversationID string) (lease *Lease, err error)",
+          "function:internal/bus.Store.AcquireListenerLeaseByNonce": "func(Store) func(kind, conversationID, nonce string) (lease *Lease, err error)",
+          "function:internal/bus.Store.AttestCall": "func(Store) func(meta map[string]any) (grant CallGrant, attested bool, err error)",
+          "function:internal/bus.Store.IssueListenNonce": "func(Store) func(actor, key string) (nonce string, err error)",
+          "function:internal/bus.Store.Messages": "func(Store) func(actor, key string) ([]model.Message, error)",
+          "function:internal/bus.Store.QueryMessages": "func(Store) func(query MessageQuery) ([]model.Message, error)",
+          "function:internal/bus.Store.ReadMessages": "func(Store) func(query MessageQuery) (MessageBatch, error)",
+          "function:internal/bus.Store.RecordCall": "func(Store) func(actor, callID string) error",
+          "function:internal/bus.Store.RecordListenOffer": "func(Store) func(actor string) error"
+        },
+        "changed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.callIdentity": {
+            "Methods": 9,
+            "Files": 3
+          }
+        },
+        "removed": {},
+        "changed": {
+          "internal/bus.Service": {
+            "before": {
+              "Methods": 38,
+              "Files": 16
+            },
+            "after": {
+              "Methods": 40,
+              "Files": 16
+            }
+          },
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 99,
+              "Files": 31
+            },
+            "after": {
+              "Methods": 86,
+              "Files": 28
+            }
+          },
+          "internal/bus.callGrants": {
+            "before": {
+              "Methods": 5,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 5,
+              "Files": 1
+            }
+          },
+          "internal/bus.inboxReader": {
+            "before": {
+              "Methods": 8,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 9,
+              "Files": 1
+            }
+          },
+          "internal/bus.listenerLeases": {
+            "before": {
+              "Methods": 4,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 10,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Move call identity, listener offers and inbox queries from Store into private policy owners, and route listener acquisition through Service."
   }
 ]

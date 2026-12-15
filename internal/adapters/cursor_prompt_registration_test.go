@@ -77,7 +77,7 @@ func assertResumedCursorSetupLeavesMessagesPending(t *testing.T, fixture *resume
 	if msg.Status != fixture.message.Status || msg.AcknowledgedAt != "" {
 		t.Fatal("C12_SETUP_DID_NOT_CONSUME_PENDING_MESSAGE", msg)
 	}
-	if _, err := fixture.service.Store.Messages(fixture.actor.ID, fixture.key); err != nil {
+	if err := checkHistoryForQueryTest(fixture.service.Store, fixture.actor.ID, fixture.key); err != nil {
 		t.Fatal("C11_RECOVERY_KEY_IS_OWN_VALID_KEY", err)
 	}
 }

@@ -112,7 +112,7 @@ func TestPruneDeletesOnlyOldRetiredSessions(t *testing.T) {
 	if _, err := os.Stat(messagePath); err != nil {
 		t.Fatal("deleted message history", err)
 	}
-	history, err := store.ReadMessages(MessageQuery{Actor: to.ID, Capability: toKey, History: true, Limit: 10, IncludeBody: true})
+	history, err := inboxReads(store).readMessages(MessageQuery{Actor: to.ID, Capability: toKey, History: true, Limit: 10, IncludeBody: true})
 	if err != nil || len(history.Messages) != 1 || history.Messages[0].Body != "keep this history" || history.Messages[0].From != from.ID || history.Messages[0].FromLabel != "Codex" {
 		t.Fatalf("recipient could not read the deleted sender's message: %+v %v", history.Messages, err)
 	}

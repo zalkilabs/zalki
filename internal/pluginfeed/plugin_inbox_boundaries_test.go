@@ -166,7 +166,7 @@ func runNativePathsAgainstPluginRecord(t *testing.T, x inboxStorageFixture, r bu
 	} else {
 		key = grant.Capability
 	}
-	if _, err = x.f.store.QueryMessages(bus.MessageQuery{Actor: b.ID, Capability: key, History: true, IncludeBody: true}); err != nil {
+	if _, err = rowsForQueryTest(x.f.store, bus.MessageQuery{Actor: b.ID, Capability: key, History: true, IncludeBody: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = x.service.Watch(b.ID, key, r.To); err == nil {

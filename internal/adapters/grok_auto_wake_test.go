@@ -188,7 +188,7 @@ func TestTwoIdleMessagesGetOneLinkedReplyEachBeforeRearm(t *testing.T) {
 
 func checkLinkedReplies(t *testing.T, bed *wakeBed, key string, parents map[string]int) {
 	t.Helper()
-	batch, err := bed.store.ReadMessages(bus.MessageQuery{Actor: bed.chat, Capability: key, Sent: true, To: bed.peerID, Limit: 100})
+	batch, err := (&bus.Service{Store: bed.store}).ReadMessages(bus.MessageQuery{Actor: bed.chat, Capability: key, Sent: true, To: bed.peerID, Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

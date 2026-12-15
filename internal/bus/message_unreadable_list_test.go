@@ -37,7 +37,7 @@ func newListFixture(t *testing.T) listFixture {
 
 func readList(t *testing.T, store Store, query MessageQuery) MessageBatch {
 	t.Helper()
-	batch, err := store.ReadMessages(query)
+	batch, err := inboxReads(store).readMessages(query)
 	if err != nil {
 		t.Fatalf("list failed on an unreadable file: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestListSkipsAnotherRecipientsUnreadableFile(t *testing.T) {
 			if len(batch.Messages) != 0 || batch.Unreadable != 1 || strings.Contains(batchJSON(t, batch), toC.ID) {
 				t.Fatalf("C's list = %+v", batch)
 			}
-			if _, err := l.store.ReadMessages(MessageQuery{Actor: c.target.ID, Capability: keyC, MessageID: toC.ID}); err == nil {
+			if _, err := inboxReads(l.store).readMessages(MessageQuery{Actor: c.target.ID, Capability: keyC, MessageID: toC.ID}); err == nil {
 				t.Fatal("exact read of an unreadable message succeeded")
 			}
 		})
@@ -152,10 +152,10 @@ func TestListCursorAnchorAndExactReadOfAnUnreadableFileStillFail(t *testing.T) {
 	b, key := l.recipient(t)
 	msg := b.queue(t, "anchor", time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC))
 	writeUnreadableMessage(t, l.store, msg.ID, truncatedMessage)
-	if _, err := l.store.ReadMessages(MessageQuery{Actor: b.target.ID, Capability: key, Cursor: msg.ID}); err == nil {
+	if _, err := inboxReads(l.store).readMessages(MessageQuery{Actor: b.target.ID, Capability: key, Cursor: msg.ID}); err == nil {
 		t.Fatal("an unreadable cursor anchor was accepted")
 	}
-	if _, err := l.store.ReadMessages(MessageQuery{Actor: b.target.ID, Capability: key, MessageID: msg.ID}); err == nil {
+	if _, err := inboxReads(l.store).readMessages(MessageQuery{Actor: b.target.ID, Capability: key, MessageID: msg.ID}); err == nil {
 		t.Fatal("an exact read of an unreadable file succeeded")
 	}
 }

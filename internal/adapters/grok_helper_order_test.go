@@ -20,7 +20,7 @@ func TestAnInterruptedStartCannotArmAfterTheNextCodeIsIssued(t *testing.T) {
 	grokEvent(t, b.store, grokChat, "SessionStart", nil)
 	key := b.firstKey()
 	old := b.code(key)
-	lease, err := b.store.AcquireListenerLeaseByNonce("grok", grokChat, old)
+	lease, err := adapterListenerService(b.store).AcquireListenerLeaseByNonce("grok", grokChat, old)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestAnInterruptExpiresAnUnredeemedCode(t *testing.T) {
 	if b.tool(grokChat, "PostToolUse", "read_file") != "" {
 		t.Fatal("a later interrupt repeated an unstarted command")
 	}
-	if lease, err := b.store.AcquireListenerLeaseByNonce("grok", grokChat, old); err == nil {
+	if lease, err := adapterListenerService(b.store).AcquireListenerLeaseByNonce("grok", grokChat, old); err == nil {
 		lease.Close(nil)
 		t.Fatal("an interrupted code was redeemable after another offer")
 	}
@@ -136,7 +136,7 @@ func (b *wakeBed) messageWhileHelperCloses(key string) (model.Message, string, f
 	resume := sync.OnceFunc(func() { close(proceed) })
 	t.Cleanup(resume)
 	acquire := func(id, code string) (agent.ListenerHandle, error) {
-		l, err := b.store.AcquireListenerLeaseByNonce("grok", id, code)
+		l, err := adapterListenerService(b.store).AcquireListenerLeaseByNonce("grok", id, code)
 		if err != nil {
 			return nil, err
 		}

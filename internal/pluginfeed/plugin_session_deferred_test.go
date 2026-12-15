@@ -84,7 +84,7 @@ func assertSessionApprovalRelease(t *testing.T, muted bool) {
 func assertApprovalHistoryAndQuota(t *testing.T, store bus.Store, native model.Session, key string, muted bool, quota map[string]string) {
 	t.Helper()
 	if muted {
-		page, err := store.ReadMessages(bus.MessageQuery{Actor: native.ID, Capability: key, History: true, IncludeBody: true})
+		page, err := (&bus.Service{Store: store}).ReadMessages(bus.MessageQuery{Actor: native.ID, Capability: key, History: true, IncludeBody: true})
 		if err != nil || len(page.Messages) != 0 {
 			t.Fatal("Z6_REFUSED_APPROVAL_CANNOT_LEAK_VIA_HISTORY", err)
 		}

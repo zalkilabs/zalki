@@ -85,7 +85,7 @@ type helper struct {
 // start runs the wake helper command of the chat with a start code.
 func (b *wakeBed) start(startCode string) helper {
 	acquire := func(id, code string) (agent.ListenerHandle, error) {
-		lease, err := b.store.AcquireListenerLeaseByNonce("grok", id, code)
+		lease, err := adapterListenerService(b.store).AcquireListenerLeaseByNonce("grok", id, code)
 		if err != nil {
 			return nil, err
 		}
@@ -143,7 +143,7 @@ func TestAHelperWithTheStartCodeWakesTheChatOnceAndTheNextCodeNeedsTheKey(t *tes
 	if strings.Count(answer, "grok-listen") != 1 {
 		t.Fatalf("the connect answer must hold one command: %q", answer)
 	}
-	if _, err := bed.store.AcquireListenerLeaseByNonce("grok", grokChat, "00000000-0000-4000-8000-000000000000"); err == nil {
+	if _, err := adapterListenerService(bed.store).AcquireListenerLeaseByNonce("grok", grokChat, "00000000-0000-4000-8000-000000000000"); err == nil {
 		t.Fatal("a wrong start code gave a lease")
 	}
 	h := bed.start(code)
@@ -152,7 +152,7 @@ func TestAHelperWithTheStartCodeWakesTheChatOnceAndTheNextCodeNeedsTheKey(t *tes
 		t.Fatalf("a running helper shows idle_wake=%t delivery=%q", d.Receive.IdleWake, d.Receive.Delivery)
 	}
 	// A second helper with the same code is refused: the code was used.
-	if _, err := bed.store.AcquireListenerLeaseByNonce("grok", grokChat, code); err == nil {
+	if _, err := adapterListenerService(bed.store).AcquireListenerLeaseByNonce("grok", grokChat, code); err == nil {
 		t.Fatal("a used start code gave a second lease")
 	}
 	message := bed.send("wake up")
@@ -178,13 +178,13 @@ func checkTheNextCodeNeedsTheKey(t *testing.T, bed *wakeBed, key string) {
 	if health := listenerHealth(t, bed.store, bed.chat); health != "not_armed" {
 		t.Fatalf("a helper that ended must show not_armed, shows %q", health)
 	}
-	if _, err := bed.store.IssueListenNonce(bed.chat, strings.Repeat("0", 72)); err == nil {
+	if _, err := adapterListenerService(bed.store).IssueListenNonce(bed.chat, strings.Repeat("0", 72)); err == nil {
 		t.Fatal("a wrong key got a start code")
 	}
 	if health := listenerHealth(t, bed.store, bed.chat); health == "running" {
 		t.Fatal("a code without a helper shows a running helper")
 	}
-	next, err := bed.store.IssueListenNonce(bed.chat, key)
+	next, err := adapterListenerService(bed.store).IssueListenNonce(bed.chat, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestTheTypedCommandReplacesARunningHelperAndOnlyTheNewOneWakesTheChat(t *te
 	if newKey == oldKey || newCode == oldCode {
 		t.Fatal("the repair did not give a new key and a new code")
 	}
-	if _, err := bed.store.IssueListenNonce(bed.chat, oldKey); err == nil {
+	if _, err := adapterListenerService(bed.store).IssueListenNonce(bed.chat, oldKey); err == nil {
 		t.Fatal("the old key still works")
 	}
 	requireHeldGrokSendWithoutWrites(t, bed)

@@ -226,9 +226,9 @@ func (s *Service) Ack(actor, key, id string) (model.Message, error) {
 	return s.Store.Ack(actor, key, id)
 }
 
-// ReadMessages returns a page of the caller's messages. It calls the Store.
+// ReadMessages returns a page of the caller's messages.
 func (s *Service) ReadMessages(query MessageQuery) (MessageBatch, error) {
-	return s.Store.ReadMessages(query)
+	return inboxReads(s.Store).readMessages(query)
 }
 
 // DiscoverWithWarnings lists the sessions the caller may see. It calls the Store.
@@ -236,7 +236,11 @@ func (s *Service) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, err
 	return s.Store.DiscoverWithWarnings(actor, key)
 }
 
-// AttestCall finds the session that makes a tool call; see Store.AttestCall.
+// AttestCall finds the session that makes a tool call from the call's _meta.
+// attested is false when the _meta has no call key that an adapter declares:
+// the call then has no host identity and the capability rules apply. When it is
+// true and err is nil, the grant is the proof for this call; the caller must
+// Release it when the call ends.
 func (s *Service) AttestCall(meta map[string]any) (CallGrant, bool, error) {
-	return s.Store.AttestCall(meta)
+	return calls(s.Store).attest(meta)
 }

@@ -13,7 +13,7 @@ func armedOfferLease(t *testing.T, store Store) (*Lease, model.Session, model.Pr
 	owner := thisProcess(t)
 	session := ownedBy(t, store, cursorSession(t, store), owner)
 	callerUnder(t, &owner)
-	if err := store.RecordListenOffer(session.ID); err != nil {
+	if err := listeners(store).recordOffer(session.ID); err != nil {
 		t.Fatal(err)
 	}
 	lease, err := acquireByConversation(store, session)

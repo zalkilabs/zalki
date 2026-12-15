@@ -70,7 +70,7 @@ func TestClaudeCompactionKeepsTheGenerationAndHeldMessages(t *testing.T) {
 	if after.Generation != before.Generation || after.ApprovalHeld != 1 || !held.Held || held.Status == model.StatusNotSent || *calls != 0 {
 		t.Fatalf("compaction changed the registration: same generation %v, held count %d, message held %v status %s, calls %d", after.Generation == before.Generation, after.ApprovalHeld, held.Held, held.Status, *calls)
 	}
-	if _, err := service.Store.Messages(target.ID, claudeCallProof(t, service.Store, after)); err != nil {
+	if err := checkHistoryForQueryTest(service.Store, target.ID, claudeCallProof(t, service.Store, after)); err != nil {
 		t.Fatalf("a call proof of the chat does not work after the compaction: %v", err)
 	}
 	permissionLifecycleHook(t, service, target, "Stop", "")

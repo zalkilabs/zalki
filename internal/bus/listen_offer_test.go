@@ -39,13 +39,13 @@ func callerUnder(t *testing.T, owner *model.ProcessRef) {
 
 func offerFor(t *testing.T, store Store, session model.Session) {
 	t.Helper()
-	if err := store.RecordListenOffer(session.ID); err != nil {
+	if err := listeners(store).recordOffer(session.ID); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func acquireByConversation(store Store, session model.Session) (*Lease, error) {
-	return store.AcquireListenerLeaseByConversation("cursor", nativeOf(session))
+	return listeners(store).acquireByConversation("cursor", nativeOf(session))
 }
 
 // offerOf is a record for a chat, under this test process as its client.
@@ -196,7 +196,7 @@ func TestAnOfferIsRefusedForARetiredChat(t *testing.T) {
 	if _, err := acquireByConversation(store, session); model.ErrorCodeOf(err) != model.CodeUnavailable {
 		t.Fatalf("a retired chat took a listener: %v", err)
 	}
-	if err := store.RecordListenOffer(session.ID); model.ErrorCodeOf(err) != model.CodeUnavailable {
+	if err := listeners(store).recordOffer(session.ID); model.ErrorCodeOf(err) != model.CodeUnavailable {
 		t.Fatalf("a retired chat was offered a listener: %v", err)
 	}
 }
@@ -224,14 +224,14 @@ func TestAnOfferLivesNoLongerThanTheTimeToLiveAfterItWasWritten(t *testing.T) {
 func TestOnlyAClientWithAListenerGetsAnOffer(t *testing.T) {
 	store := callStore(t)
 	codex := codexSession(t, store)
-	if err := store.RecordListenOffer(codex.ID); model.ErrorCodeOf(err) != model.CodeInvalidInput {
+	if err := listeners(store).recordOffer(codex.ID); model.ErrorCodeOf(err) != model.CodeInvalidInput {
 		t.Fatalf("a client without a listener was offered one: %v", err)
 	}
 	plantOffer(t, store, codex.ID, offerOf(codex, callRecord{Actor: codex.ID, Generation: codex.Generation, ExpiresAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano)}))
-	if _, err := store.AcquireListenerLeaseByConversation("codex", nativeOf(codex)); model.ErrorCodeOf(err) != model.CodeInvalidInput {
+	if _, err := listeners(store).acquireByConversation("codex", nativeOf(codex)); model.ErrorCodeOf(err) != model.CodeInvalidInput {
 		t.Fatalf("a client without a listener took one: %v", err)
 	}
-	if err := store.RecordListenOffer("cursor:" + newID()); err == nil {
+	if err := listeners(store).recordOffer("cursor:" + newID()); err == nil {
 		t.Fatal("an unknown chat was offered a listener")
 	}
 }
@@ -239,7 +239,7 @@ func TestOnlyAClientWithAListenerGetsAnOffer(t *testing.T) {
 func TestABadConversationIdIsRefused(t *testing.T) {
 	store := callStore(t)
 	for _, id := range []string{"", "a\nb", strings.Repeat("x", maxCallIDBytes+1)} {
-		if _, err := store.AcquireListenerLeaseByConversation("cursor", id); model.ErrorCodeOf(err) != model.CodeInvalidInput {
+		if _, err := listeners(store).acquireByConversation("cursor", id); model.ErrorCodeOf(err) != model.CodeInvalidInput {
 			t.Fatalf("conversation id %q: %v", id, err)
 		}
 	}
@@ -300,7 +300,7 @@ func TestAnOfferComesOnlyFromAHookUnderTheChatsOwner(t *testing.T) {
 	other := model.ProcessRef{PID: owner.PID, Start: owner.Start + "-other", Role: "client"}
 	for name, caller := range map[string]*model.ProcessRef{"no client above the hook": nil, "another client process": &other} {
 		callerUnder(t, caller)
-		if err := store.RecordListenOffer(session.ID); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+		if err := listeners(store).recordOffer(session.ID); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 			t.Fatalf("%s: an offer was recorded: %v", name, err)
 		}
 		if _, err := os.Stat(listenOfferPath(store.dir, session.ID)); err == nil {
@@ -308,7 +308,7 @@ func TestAnOfferComesOnlyFromAHookUnderTheChatsOwner(t *testing.T) {
 		}
 	}
 	callerUnder(t, &owner)
-	if err := store.RecordListenOffer(session.ID); err != nil {
+	if err := listeners(store).recordOffer(session.ID); err != nil {
 		t.Fatalf("the chat's own client process was refused: %v", err)
 	}
 }
@@ -327,7 +327,7 @@ func TestAChatWithoutAnOwnerGetsNoOffer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RecordListenOffer(session.ID); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+	if err := listeners(store).recordOffer(session.ID); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a chat with no owner was offered a listener: %v", err)
 	}
 	// A planted offer is no use either: with no recorded owner nothing matches it.

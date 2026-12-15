@@ -417,7 +417,7 @@ func TestPluginReadRefusesAnotherPluginsMail(t *testing.T) {
 	if raw, code := readAt(t, reader, &status, x.granted.ID, native.ID, now.Add(2*time.Second)); code != "ok" || !strings.Contains(string(raw), "native body") {
 		t.Fatalf("the Read grant no longer reads native mail: %s %s", code, raw)
 	}
-	inbox, err := x.store.Messages(x.granted.ID, x.key)
+	inbox, err := historyForQueryTest(x.store, x.granted.ID, x.key)
 	if err != nil || !slices.ContainsFunc(inbox, func(v model.Message) bool { return v.ID == m.ID && v.Body == "PRIVATE_SEND_BODY" }) {
 		t.Fatalf("the native recipient lost the plugin message: %v", err)
 	}

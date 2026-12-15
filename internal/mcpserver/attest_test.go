@@ -66,14 +66,14 @@ func call(t *testing.T, client *mcp.ClientSession, ctx context.Context, name str
 func TestAHostIdentifiedCallNeedsNoCredentials(t *testing.T) {
 	f := newAttestedFixture(t)
 	client, ctx := testClient(t, f.service)
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-send"); err != nil {
+	if err := f.recordCall(t, "call-send"); err != nil {
 		t.Fatal(err)
 	}
 	got := call(t, client, ctx, "send_message", f.meta("call-send"), map[string]any{"to": f.target.ID, "body": "hello"})
 	if strings.HasPrefix(got, "ERROR") {
 		t.Fatal(got)
 	}
-	messages, err := f.service.Store.Messages(f.target.ID, f.tgtKey)
+	messages, err := historyForQueryTest(f.service.Store, f.target.ID, f.tgtKey)
 	if err != nil || len(messages) != 1 || messages[0].From != f.sender.ID || messages[0].Body != "hello" {
 		t.Fatalf("stored messages %+v err %v", messages, err)
 	}
@@ -85,7 +85,7 @@ func TestAHostIdentifiedCallNeedsNoCredentials(t *testing.T) {
 func TestAHostIdentifiedListMarksTheCaller(t *testing.T) {
 	f := newAttestedFixture(t)
 	client, ctx := testClient(t, f.service)
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-list"); err != nil {
+	if err := f.recordCall(t, "call-list"); err != nil {
 		t.Fatal(err)
 	}
 	got := call(t, client, ctx, "list_agents", f.meta("call-list"), nil)
@@ -125,7 +125,7 @@ func TestAHostIdentifiedCallThatSendsCredentialsIsRefused(t *testing.T) {
 		{"capability": f.senderKey},
 		{"actor": f.sender.ID, "capability": f.senderKey},
 	} {
-		if err := f.service.Store.RecordCall(f.sender.ID, "call-cred"); err != nil {
+		if err := f.recordCall(t, "call-cred"); err != nil {
 			t.Fatal(err)
 		}
 		arguments := map[string]any{"to": f.target.ID, "body": "hello"}
@@ -137,7 +137,7 @@ func TestAHostIdentifiedCallThatSendsCredentialsIsRefused(t *testing.T) {
 			t.Fatalf("extra %v: %s", extra, got)
 		}
 	}
-	if messages, _ := f.service.Store.Messages(f.target.ID, f.tgtKey); len(messages) != 0 {
+	if messages, _ := historyForQueryTest(f.service.Store, f.target.ID, f.tgtKey); len(messages) != 0 {
 		t.Fatalf("a refused call sent %d messages", len(messages))
 	}
 }
@@ -158,7 +158,7 @@ func TestAHostIdentifiedCallWithoutARecordIsRefusedEvenWithTheCapability(t *test
 func TestAHostRecordWorksOnceInTheServer(t *testing.T) {
 	f := newAttestedFixture(t)
 	client, ctx := testClient(t, f.service)
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-once"); err != nil {
+	if err := f.recordCall(t, "call-once"); err != nil {
 		t.Fatal(err)
 	}
 	arguments := map[string]any{"to": f.target.ID, "body": "hello"}
@@ -173,7 +173,7 @@ func TestAHostRecordWorksOnceInTheServer(t *testing.T) {
 func TestACallWithNullArgumentsIsStillIdentified(t *testing.T) {
 	f := newAttestedFixture(t)
 	client, ctx := testClient(t, f.service)
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-null"); err != nil {
+	if err := f.recordCall(t, "call-null"); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(t, client, ctx, "list_messages", f.meta("call-null"), nil); strings.HasPrefix(got, "ERROR") {
@@ -199,7 +199,7 @@ func TestNoToolResultShowsAProof(t *testing.T) {
 	client, ctx := testClient(t, f.service)
 	for _, name := range []string{"list_agents", "list_messages", "set_task"} {
 		callID := "call-shape-" + name
-		if err := f.service.Store.RecordCall(f.sender.ID, callID); err != nil {
+		if err := f.recordCall(t, callID); err != nil {
 			t.Fatal(err)
 		}
 		arguments := map[string]any(nil)
@@ -237,7 +237,7 @@ func TestAProofIsRefusedAsAnArgumentOfACallTheClientDidNotIdentify(t *testing.T)
 	f := newAttestedFixture(t)
 	held := &holdingBus{Service: f.service}
 	client, ctx := testClient(t, held)
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-held"); err != nil {
+	if err := f.recordCall(t, "call-held"); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(t, client, ctx, "list_messages", f.meta("call-held"), nil); strings.HasPrefix(got, "ERROR") {
@@ -253,7 +253,7 @@ func TestAProofIsRefusedAsAnArgumentOfACallTheClientDidNotIdentify(t *testing.T)
 			t.Fatalf("a live proof worked as an argument: %s", got)
 		}
 	}
-	if messages, _ := f.service.Store.Messages(f.target.ID, f.tgtKey); len(messages) != 0 {
+	if messages, _ := historyForQueryTest(f.service.Store, f.target.ID, f.tgtKey); len(messages) != 0 {
 		t.Fatalf("%d messages were sent with a proof as an argument", len(messages))
 	}
 }
@@ -280,13 +280,13 @@ func TestNoErrorOfAnAttestedCallShowsAProof(t *testing.T) {
 	}
 	for index, test := range cases {
 		callID := "call-error-" + string(rune('a'+index))
-		if err := f.service.Store.RecordCall(f.sender.ID, callID); err != nil {
+		if err := f.recordCall(t, callID); err != nil {
 			t.Fatal(err)
 		}
 		// call() fails the test when the result has the shape of a proof.
 		_ = call(t, client, ctx, test.name, f.meta(callID), test.arguments)
 	}
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-error-tool"); err != nil {
+	if err := f.recordCall(t, "call-error-tool"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "no_such_tool", Meta: f.meta("call-error-tool"), Arguments: map[string]any{}})
@@ -313,7 +313,7 @@ func TestAProofEndsWhenItsCallReturns(t *testing.T) {
 	f := newAttestedFixture(t)
 	captured := &capturingBus{Service: f.service}
 	client, ctx := testClient(t, captured)
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-ends"); err != nil {
+	if err := f.recordCall(t, "call-ends"); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(t, client, ctx, "list_messages", f.meta("call-ends"), nil); strings.HasPrefix(got, "ERROR") {
@@ -353,7 +353,7 @@ func TestTheArgumentsOfAnAttestedCallNeverCarryTheProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	if err := f.service.Store.RecordCall(f.sender.ID, "call-args"); err != nil {
+	if err := f.recordCall(t, "call-args"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "list_messages", Meta: f.meta("call-args")}); err != nil {

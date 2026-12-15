@@ -44,7 +44,7 @@ func checkBoundaryDuringWrite(t *testing.T, fail bool) {
 	w := heldWakeOutput{make(chan struct{}), hold, fail}
 	h := helper{out: &lockedBuffer{}, done: make(chan error, 1)}
 	acquire := func(chat, start string) (agent.ListenerHandle, error) {
-		return b.store.AcquireListenerLeaseByNonce("grok", chat, start)
+		return adapterListenerService(b.store).AcquireListenerLeaseByNonce("grok", chat, start)
 	}
 	go func() { h.done <- grok.New().Listen(t.Context(), acquire, grokChat, code, w) }()
 	b.waitRunning(h)

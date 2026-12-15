@@ -88,7 +88,7 @@ func TestGrokOwnerRoundTripRevokesAnOutstandingOffer(t *testing.T) {
 	requireGrokLoad(t, store, chat, chat.Owner)
 	assertGrokCodeRefused(t, store, chat, oldCode)
 	newCode := listenerStartCode(t, store, chat.ID, key)
-	lease, err := store.AcquireListenerLeaseByNonce("grok", chat.NativeID, newCode)
+	lease, err := listeners(store).acquireByNonce("grok", chat.NativeID, newCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func makeListenerDirectoryReadOnly(t *testing.T, path string) func() {
 
 func assertGrokCodeRefused(t *testing.T, store Store, chat model.Session, code string) {
 	t.Helper()
-	if lease, err := store.AcquireListenerLeaseByNonce("grok", chat.NativeID, code); err == nil {
+	if lease, err := listeners(store).acquireByNonce("grok", chat.NativeID, code); err == nil {
 		lease.Close(nil)
 		t.Fatal("the old start code gave a listener lease")
 	}
@@ -249,7 +249,7 @@ func assertGrokNeedsRepair(t *testing.T, store Store, chat model.Session, key st
 	if chat.Listener != nil || listeners(store).listenerStatus(chat) == model.ListenerRunning {
 		t.Fatal("the recovered session reported idle wake without a helper")
 	}
-	if _, err := store.IssueListenNonce(chat.ID, key); err == nil {
+	if _, err := listeners(store).issueNonce(chat.ID, key); err == nil {
 		t.Fatal("the recovered session issued a start code before typed repair")
 	}
 }
@@ -283,7 +283,7 @@ func repairGrokListener(t *testing.T, store Store, chat model.Session) model.Ses
 	if len(code) != 2 {
 		t.Fatal("typed recovery did not provide a new start code")
 	}
-	lease, err := store.AcquireListenerLeaseByNonce("grok", chat.NativeID, code[1])
+	lease, err := listeners(store).acquireByNonce("grok", chat.NativeID, code[1])
 	if err != nil {
 		t.Fatal(err)
 	}

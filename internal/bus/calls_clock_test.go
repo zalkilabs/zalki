@@ -44,11 +44,11 @@ func TestAFreshRecordWhoseFileTimeIsBehindTheWritersClockIsAccepted(t *testing.T
 	for _, behind := range []time.Duration{time.Millisecond, 4 * time.Millisecond, 10 * time.Millisecond, 25 * time.Millisecond, 100 * time.Millisecond, time.Second, 1500 * time.Millisecond, 3 * time.Second} {
 		store := callStore(t)
 		session := codexSession(t, store)
-		if err := store.RecordCall(session.ID, "call-behind"); err != nil {
+		if err := calls(store).record(session.ID, "call-behind", false); err != nil {
 			t.Fatal(err)
 		}
 		recordWithFileTimeBehind(t, store, "call-behind", behind)
-		grant, attested, err := store.AttestCall(codexMeta("call-behind", session))
+		grant, attested, err := calls(store).attest(codexMeta("call-behind", session))
 		if err != nil || !attested {
 			t.Fatalf("file time %v behind the writer's clock: attested %v, err %v", behind, attested, err)
 		}
@@ -92,14 +92,14 @@ func TestARecordIsRefusedWhenItsFileIsOlderThanTheTimeToLivePlusTheSlack(t *test
 	}{{callTTL + callClockSlack - 2*time.Second, true}, {callTTL + callClockSlack + 2*time.Second, false}, {10 * time.Minute, false}} {
 		store := callStore(t)
 		session := codexSession(t, store)
-		if err := store.RecordCall(session.ID, "call-aged"); err != nil {
+		if err := calls(store).record(session.ID, "call-aged", false); err != nil {
 			t.Fatal(err)
 		}
 		old := time.Now().Add(-c.age)
 		if err := os.Chtimes(callPath(store.dir, "call-aged"), old, old); err != nil {
 			t.Fatal(err)
 		}
-		grant, attested, err := store.AttestCall(codexMeta("call-aged", session))
+		grant, attested, err := calls(store).attest(codexMeta("call-aged", session))
 		if c.want {
 			if err != nil || !attested {
 				t.Fatalf("a record %v old was refused: %v", c.age, err)
@@ -118,7 +118,7 @@ func TestARecordIsRefusedWhenItsFileIsOlderThanTheTimeToLivePlusTheSlack(t *test
 func TestARecordThatClaimsALongLifeIsRefused(t *testing.T) {
 	store := callStore(t)
 	session := codexSession(t, store)
-	if err := store.RecordCall(session.ID, "call-forged"); err != nil {
+	if err := calls(store).record(session.ID, "call-forged", false); err != nil {
 		t.Fatal(err)
 	}
 	for name, expires := range map[string]time.Time{
@@ -130,10 +130,10 @@ func TestARecordThatClaimsALongLifeIsRefused(t *testing.T) {
 		if err := os.WriteFile(callPath(store.dir, "call-forged"), append(encoded, '\n'), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := store.AttestCall(codexMeta("call-forged", session)); err == nil {
+		if _, _, err := calls(store).attest(codexMeta("call-forged", session)); err == nil {
 			t.Fatalf("a record that claims %s was accepted", name)
 		}
-		if err := store.RecordCall(session.ID, "call-forged"); err != nil { // a fresh record for the next round
+		if err := calls(store).record(session.ID, "call-forged", false); err != nil { // a fresh record for the next round
 			t.Fatal(err)
 		}
 	}

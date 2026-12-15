@@ -37,7 +37,7 @@ func BenchmarkMessageLookup(b *testing.B) {
 				b.Run(name, func(b *testing.B) {
 					b.ReportAllocs()
 					for b.Loop() {
-						if _, err := store.ReadMessages(query); err != nil {
+						if _, err := inboxReads(store).readMessages(query); err != nil {
 							b.Fatal(err)
 						}
 					}

@@ -36,14 +36,14 @@ func TestSentRecipientFilterPreviewAndPaging(t *testing.T) {
 		}
 	}
 	query := MessageQuery{Actor: actor.ID, Capability: key, Sent: true, To: "reviewer", Limit: 1}
-	plain, err := store.ReadMessages(query)
+	plain, err := inboxReads(store).readMessages(query)
 	if err != nil || len(plain.Messages) != 1 || plain.Messages[0].BodyPreview != "" || plain.Messages[0].Body != "" {
 		t.Fatal("preview was not opt-in", err)
 	}
 	query.Preview = true
 	var seen []string
 	for {
-		page, err := store.ReadMessages(query)
+		page, err := inboxReads(store).readMessages(query)
 		if err != nil || len(page.Messages) != 1 {
 			t.Fatal("recipient filter did not run before the page limit", err)
 		}
@@ -69,12 +69,12 @@ func TestSentRecipientFilterPreviewAndPaging(t *testing.T) {
 		t.Fatal("filter pagination lost records or newest-first order")
 	}
 	query.Cursor, query.MessageID, query.IncludeBody = "", expected[0], true
-	exact, err := store.ReadMessages(query)
+	exact, err := inboxReads(store).readMessages(query)
 	if err != nil || len(exact.Messages) != 1 || exact.Messages[0].Body != body || exact.Messages[0].BodyPreview == "" {
 		t.Fatal("exact opt-in preview lost the full body", err)
 	}
 	query.To = other.ID
-	if _, err := store.ReadMessages(query); model.ErrorCodeOf(err) != model.CodeNotFound {
+	if _, err := inboxReads(store).readMessages(query); model.ErrorCodeOf(err) != model.CodeNotFound {
 		t.Fatal("exact lookup ignored recipient filter", err)
 	}
 	query.MessageID, query.IncludeBody = "", false
@@ -87,12 +87,12 @@ func TestSentRecipientFilterPreviewAndPaging(t *testing.T) {
 		t.Fatal(err)
 	}
 	query.To = peer.ID
-	page, err := store.ReadMessages(query)
+	page, err := inboxReads(store).readMessages(query)
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].To != peer.ID {
 		t.Fatal("deleted recipient could not be filtered by canonical ID", err)
 	}
 	query.To = "reviewer"
-	if _, err := store.ReadMessages(query); model.ErrorCodeOf(err) != model.CodeUnavailable {
+	if _, err := inboxReads(store).readMessages(query); model.ErrorCodeOf(err) != model.CodeUnavailable {
 		t.Fatal("historical names unexpectedly resolved after deletion", err)
 	}
 }
@@ -109,18 +109,18 @@ func TestSentPreviewCannotExposeNativeInbox(t *testing.T) {
 		{Actor: actor.ID, Capability: key, History: true, Preview: true, MessageID: msg.ID},
 		{Actor: actor.ID, Capability: key, To: peer.ID},
 	} {
-		if _, err := store.ReadMessages(query); model.ErrorCodeOf(err) != model.CodeInvalidInput {
+		if _, err := inboxReads(store).readMessages(query); model.ErrorCodeOf(err) != model.CodeInvalidInput {
 			t.Fatal("sent-only options accepted for an inbox", err)
 		}
 	}
-	page, err := store.ReadMessages(MessageQuery{Actor: actor.ID, Capability: key, Sent: true, Preview: true})
+	page, err := inboxReads(store).readMessages(MessageQuery{Actor: actor.ID, Capability: key, Sent: true, Preview: true})
 	if err != nil || len(page.Messages) != 0 {
 		t.Fatal("sent preview exposed incoming native body", err)
 	}
-	if _, err := store.ReadMessages(MessageQuery{Actor: actor.ID, Capability: key, Sent: true, Preview: true, MessageID: msg.ID}); model.ErrorCodeOf(err) != model.CodeNotFound {
+	if _, err := inboxReads(store).readMessages(MessageQuery{Actor: actor.ID, Capability: key, Sent: true, Preview: true, MessageID: msg.ID}); model.ErrorCodeOf(err) != model.CodeNotFound {
 		t.Fatal("sent preview exposed exact incoming native body", err)
 	}
-	page, err = store.ReadMessages(MessageQuery{Actor: peer.ID, Capability: peerKey, Sent: true, Preview: true, MessageID: msg.ID})
+	page, err = inboxReads(store).readMessages(MessageQuery{Actor: peer.ID, Capability: peerKey, Sent: true, Preview: true, MessageID: msg.ID})
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].BodyPreview != "native secret" {
 		t.Fatal("sender could not preview its own sent body", err)
 	}
@@ -128,7 +128,7 @@ func TestSentPreviewCannotExposeNativeInbox(t *testing.T) {
 	if err := store.saveMessage(msg); err != nil {
 		t.Fatal(err)
 	}
-	page, err = store.ReadMessages(MessageQuery{Actor: actor.ID, Capability: key, Sent: true, Preview: true, MessageID: msg.ID})
+	page, err = inboxReads(store).readMessages(MessageQuery{Actor: actor.ID, Capability: key, Sent: true, Preview: true, MessageID: msg.ID})
 	if err != nil || len(page.Messages) != 1 || !page.Messages[0].BodyDeferred || page.Messages[0].BodyPreview != "" {
 		t.Fatal("self-sent native body escaped deferred delivery", err)
 	}

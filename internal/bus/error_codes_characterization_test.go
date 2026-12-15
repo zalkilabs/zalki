@@ -75,7 +75,7 @@ func TestCallerVisibleErrorCodes(t *testing.T) {
 			return err
 		}, "invalid_identity"},
 		{"read messages with the wrong capability", func(_ *testing.T, store bus.Store, _, to agent) error {
-			_, err := store.Messages(to.ID, "wrong")
+			_, err := historyForQueryTest(store, to.ID, "wrong")
 			return err
 		}, "unauthorized"},
 		{"update to retired without retiring", func(_ *testing.T, store bus.Store, _, to agent) error {

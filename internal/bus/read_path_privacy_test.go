@@ -13,7 +13,7 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
-// These tests pin the read path of Store.ReadMessages (scanMessages and the
+// These tests pin the read path of Service.ReadMessages (scanMessages and the
 // exact lookup): who may see which message, in which order, and what a failed
 // read still returns. They use the exported API and the journal files only, so
 // they survive later moves of the model types. Odd results are characterized,
@@ -72,7 +72,7 @@ func (f journalFixture) putTied(t *testing.T, number int, from, to agent, body s
 }
 
 func (f journalFixture) read(query bus.MessageQuery) (bus.MessageBatch, error) {
-	return f.store.ReadMessages(query)
+	return (&bus.Service{Store: f.store}).ReadMessages(query)
 }
 
 // as fills in the caller of a query.

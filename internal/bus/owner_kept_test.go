@@ -193,7 +193,7 @@ func TestAClientWithoutTheRuleStillFollowsItsLatestHook(t *testing.T) {
 func TestOneClientProcessCannotCrowdOutTheOffersOfAnother(t *testing.T) {
 	store := callStore(t)
 	mine := cursorSession(t, store) // under this test process
-	if err := store.RecordListenOffer(mine.ID); err != nil {
+	if err := listeners(store).recordOffer(mine.ID); err != nil {
 		t.Fatal(err)
 	}
 	other := otherProcess(*mine.Owner)
@@ -204,7 +204,7 @@ func TestOneClientProcessCannotCrowdOutTheOffersOfAnother(t *testing.T) {
 			t.Fatal(err)
 		}
 		ownedBy(t, store, session, other)
-		if err := store.RecordListenOffer(session.ID); err != nil {
+		if err := listeners(store).recordOffer(session.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -229,10 +229,10 @@ func forgedStartChangesNothing(t *testing.T, service *Service, name string, befo
 	if after.Generation != before.Generation || !isOwnerProcess(after.Owner, &owner) || after.CWD != before.CWD {
 		t.Fatalf("%s: the chat changed: %+v", name, after)
 	}
-	if err := store.RecordListenOffer(before.ID); err == nil {
+	if err := listeners(store).recordOffer(before.ID); err == nil {
 		t.Fatalf("%s: an offer was recorded for the chat", name)
 	}
-	if _, err := store.AcquireListenerLeaseByConversation("codex", chat); err == nil {
+	if _, err := listeners(store).acquireByConversation("codex", chat); err == nil {
 		t.Fatalf("%s: a lease was given", name)
 	}
 }

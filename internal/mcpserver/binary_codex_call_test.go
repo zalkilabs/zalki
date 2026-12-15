@@ -84,7 +84,7 @@ func checkIdentifiedSend(ctx context.Context, t *testing.T, session *mcp.ClientS
 	if err != nil || result.IsError {
 		t.Fatalf("the identified send failed: %+v %v", result, err)
 	}
-	messages, err := store.Messages(target.ID, targetKey)
+	messages, err := historyForQueryTest(store, target.ID, targetKey)
 	if err != nil || len(messages) != 1 || messages[0].From != "codex:"+thread || messages[0].Body != "from an identified chat" {
 		t.Fatalf("messages at the target: %+v %v", messages, err)
 	}

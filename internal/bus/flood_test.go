@@ -261,7 +261,7 @@ func TestFloodWatchNoticesAreExempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	stopHook(t, service, "codex", subject.ID)
-	items, err := store.Messages(watcher.ID, key)
+	items, err := historyForQueryTest(store, watcher.ID, key)
 	if err != nil || len(items) != 1 || items[0].Kind != model.NoticeKind || string(before) != string(floodBytes(t, store, watcher.ID)) {
 		t.Fatal("exhausted agent quota blocked or charged a watch notice", err)
 	}

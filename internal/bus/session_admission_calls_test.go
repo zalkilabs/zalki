@@ -44,15 +44,15 @@ func TestAdmissionListenerStyleGrantNeverAcquiresActivity(t *testing.T) {
 func TestAdmissionActualAttestationCapturesIssueTimeIdentity(t *testing.T) {
 	store := callStore(t)
 	a := codexSession(t, store)
-	if err := store.RecordCall(a.ID, "sealed-call"); err != nil {
+	if err := calls(store).record(a.ID, "sealed-call", false); err != nil {
 		t.Fatal(err)
 	}
-	grant, attested, err := store.AttestCall(codexMeta("sealed-call", a))
+	grant, attested, err := calls(store).attest(codexMeta("sealed-call", a))
 	if err != nil || !attested {
 		t.Fatal(err)
 	}
 	defer grant.Release()
-	w, ok := store.grants.attestedWitness(grant.Proof)
+	w, ok := calls(store).attestedWitness(grant.Proof)
 	if !ok || w.subject != admissionSubjectOf(a) || w.credential != admissionCredential(a) {
 		t.Fatal("attested call lacks the immutable issuance snapshot")
 	}
@@ -65,7 +65,7 @@ func TestAdmissionActualAttestationCapturesIssueTimeIdentity(t *testing.T) {
 	if err := store.locked(func() error { return store.saveSession(changed) }); err != nil {
 		t.Fatal(err)
 	}
-	again, ok := store.grants.attestedWitness(grant.Proof)
+	again, ok := calls(store).attestedWitness(grant.Proof)
 	if !ok || again.subject != w.subject || again.credential != w.credential || !equalAdmissionOwner(again.owner, w.owner) {
 		t.Fatal("old proof was refreshed from new registration fields")
 	}
@@ -77,12 +77,12 @@ func TestAdmissionActualAttestationCapturesIssueTimeIdentity(t *testing.T) {
 func TestAdmissionDirectAttestationHasWitnessWithoutAdmissionIO(t *testing.T) {
 	store := directStore(t)
 	a := directSession(t, store)
-	grant, attested, err := store.AttestCall(map[string]any{"client/chat_id": nativeOf(a)})
+	grant, attested, err := calls(store).attest(map[string]any{"client/chat_id": nativeOf(a)})
 	if err != nil || !attested {
 		t.Fatal(err)
 	}
 	defer grant.Release()
-	w, ok := store.grants.attestedWitness(grant.Proof)
+	w, ok := calls(store).attestedWitness(grant.Proof)
 	if !ok || w.subject != admissionSubjectOf(a) || w.barrier != "" {
 		t.Fatal("direct attestation has wrong issuance snapshot")
 	}

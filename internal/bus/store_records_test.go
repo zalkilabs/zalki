@@ -172,7 +172,7 @@ func TestFutureRecordsAreNeverOverwritten(t *testing.T) {
 // message record, like the session scan; exact reads (Ack) stay strict.
 func requireFutureMessageSkipped(t *testing.T, store Store, actor, key string) {
 	t.Helper()
-	batch, err := store.ReadMessages(MessageQuery{Actor: actor, Capability: key, History: true})
+	batch, err := inboxReads(store).readMessages(MessageQuery{Actor: actor, Capability: key, History: true})
 	if err != nil || batch.Unreadable != 1 {
 		t.Fatal("future message record was not skipped and counted", batch.Unreadable, err)
 	}

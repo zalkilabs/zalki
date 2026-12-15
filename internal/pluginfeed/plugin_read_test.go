@@ -152,7 +152,7 @@ func TestPluginReadLeavesPendingBodyForItsChat(t *testing.T) {
 
 func assertPluginReadSenderStatus(t *testing.T, store bus.Store, query bus.MessageQuery, status model.DeliveryStatus) {
 	t.Helper()
-	page, err := store.ReadMessages(query)
+	page, err := (&bus.Service{Store: store}).ReadMessages(query)
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].Status != status || page.Messages[0].AcknowledgedAt != "" {
 		t.Fatalf("sender history did not show %s without an acknowledgement: %v", status, err)
 	}

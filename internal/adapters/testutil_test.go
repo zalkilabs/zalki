@@ -105,19 +105,51 @@ func hookReader(kind string, raw []byte) io.Reader {
 	return bytes.NewReader(out)
 }
 
+func attestAdapterCall(store bus.Store, meta map[string]any) (bus.CallGrant, bool, error) {
+	service := bus.Service{Store: store}
+	return service.AttestCall(meta)
+}
+
+func recordAdapterCall(t *testing.T, store bus.Store, session model.Session, callID string) {
+	t.Helper()
+	before := adapterTestSession(t, store, session.ID)
+	service := bus.Service{Store: store}
+	native := strings.TrimPrefix(session.ID, session.Kind+":")
+	var out string
+	var err error
+	switch session.Kind {
+	case "claude":
+		out, err = claudePreToolUse(t, &service, native, callID)
+	case "codex":
+		out, err = codexPreToolUse(t, &service, native, callID)
+	default:
+		t.Fatalf("no recorded-call hook fixture for %s", session.Kind)
+	}
+	if err != nil || out != "" {
+		t.Fatalf("the PreToolUse hook must succeed without output: %q %v", out, err)
+	}
+	after := adapterTestSession(t, store, session.ID)
+	if after.State != before.State || after.UpdatedAt != before.UpdatedAt || after.Generation != before.Generation {
+		t.Fatal("a PreToolUse hook changed session state, generation or update time")
+	}
+}
+
 // callProof gives a session the proof of one running tool call, the way the
 // server does for a Codex call: the hook records the call, and the server takes
 // the record. The proof ends when the test ends.
 func callProof(t *testing.T, store bus.Store, session model.Session) string {
 	t.Helper()
 	callID := model.NewUUID()
-	if err := store.RecordCall(session.ID, callID); err != nil {
-		t.Fatal(err)
-	}
-	grant, attested, err := store.AttestCall(map[string]any{"callId": callID, "threadId": strings.TrimPrefix(session.ID, "codex:")})
+	recordAdapterCall(t, store, session, callID)
+	grant, attested, err := attestAdapterCall(store, map[string]any{"callId": callID, "threadId": strings.TrimPrefix(session.ID, "codex:")})
 	if err != nil || !attested {
 		t.Fatalf("no proof for the call: attested %v err %v", attested, err)
 	}
 	t.Cleanup(grant.Release)
 	return grant.Proof
+}
+
+// adapterListenerService uses the fixture's current Store options for this entry.
+func adapterListenerService(store bus.Store) *bus.Service {
+	return &bus.Service{Store: store}
 }

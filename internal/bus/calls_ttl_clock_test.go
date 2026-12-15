@@ -17,14 +17,14 @@ func TestAFreshRecordOfTheSlowClientWhoseFileTimeIsBehindTheWritersClockIsTaken(
 	for _, behind := range []time.Duration{time.Millisecond, 4 * time.Millisecond, 10 * time.Millisecond, 100 * time.Millisecond, time.Second, 3 * time.Second} {
 		store := slowStore(t)
 		session, _ := register(t, store, "claude")
-		if err := store.RecordCall(session.ID, "slow-behind"); err != nil {
+		if err := calls(store).record(session.ID, "slow-behind", false); err != nil {
 			t.Fatal(err)
 		}
 		written := recordedExpiry(t, store, "slow-behind").Add(-15 * time.Minute).Add(-behind)
 		if err := os.Chtimes(callPath(store.dir, "slow-behind"), written, written); err != nil {
 			t.Fatal(err)
 		}
-		grant, _, err := store.AttestCall(map[string]any{"claudecode/toolUseId": "slow-behind"})
+		grant, _, err := calls(store).attest(map[string]any{"claudecode/toolUseId": "slow-behind"})
 		if err != nil {
 			t.Fatalf("file time %v behind the writer's clock: %v", behind, err)
 		}
@@ -42,7 +42,7 @@ func TestARecordOfTheSlowClientIsRefusedForALongClaimAndForAnOldFile(t *testing.
 		"the year 2099":                 time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
 	} {
 		writeCall(t, store, "long-"+name, `{"actor":"`+session.ID+`","generation":"`+session.Generation+`","expires_at":"`+expires.UTC().Format(time.RFC3339Nano)+`"}`+"\n")
-		if _, _, err := store.AttestCall(map[string]any{"claudecode/toolUseId": "long-" + name}); model.ErrorCodeOf(err) != model.CodeUnauthorized {
+		if _, _, err := calls(store).attest(map[string]any{"claudecode/toolUseId": "long-" + name}); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 			t.Fatalf("a record that claims %s was taken: %v", name, err)
 		}
 	}
@@ -54,14 +54,14 @@ func TestARecordOfTheSlowClientIsRefusedForALongClaimAndForAnOldFile(t *testing.
 		"past the slack":   {15*time.Minute + callClockSlack + 2*time.Second, false},
 		"an hour old":      {time.Hour, false},
 	} {
-		if err := store.RecordCall(session.ID, name); err != nil {
+		if err := calls(store).record(session.ID, name, false); err != nil {
 			t.Fatal(err)
 		}
 		old := time.Now().Add(-test.age)
 		if err := os.Chtimes(callPath(store.dir, name), old, old); err != nil {
 			t.Fatal(err)
 		}
-		grant, _, err := store.AttestCall(map[string]any{"claudecode/toolUseId": name})
+		grant, _, err := calls(store).attest(map[string]any{"claudecode/toolUseId": name})
 		if (err == nil) != test.ok {
 			t.Fatalf("%s: err %v, want taken %v", name, err, test.ok)
 		}

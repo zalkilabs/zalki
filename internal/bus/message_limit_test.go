@@ -80,7 +80,7 @@ func TestConfiguredBodyDurableSendAndHistory(t *testing.T) {
 	if !reflect.DeepEqual(before, limitSnapshot(t, store)) {
 		t.Fatal("retry/conflict changed durable state")
 	}
-	batch, err := service.Store.ReadMessages(MessageQuery{Actor: from.ID, Capability: key, History: true, Sent: true, IncludeBody: true})
+	batch, err := inboxReads(service.Store).readMessages(MessageQuery{Actor: from.ID, Capability: key, History: true, Sent: true, IncludeBody: true})
 	if err != nil || len(batch.Messages) != 1 || batch.Messages[0].Body != first.Body {
 		t.Fatal("lower cap hid historical content", err)
 	}

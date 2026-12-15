@@ -131,7 +131,7 @@ func TestNewAdapterUsesCoreWithoutAgentSpecificBranches(t *testing.T) {
 			if !strings.Contains(model.Envelope(msg), "From: Fixture") {
 				t.Fatal("new adapter display label was lost")
 			}
-			incoming, err := store.Messages(to.ID, toKey)
+			incoming, err := historyForQueryTest(store, to.ID, toKey)
 			if err != nil || len(incoming) != 1 {
 				t.Fatalf("%+v %v", incoming, err)
 			}

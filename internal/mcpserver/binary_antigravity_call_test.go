@@ -65,7 +65,7 @@ func checkAntigravitySend(ctx context.Context, t *testing.T, session *mcp.Client
 	if err != nil || result.IsError {
 		t.Fatalf("the identified send failed: %+v %v", result, err)
 	}
-	messages, err := store.Messages(target.ID, targetKey)
+	messages, err := historyForQueryTest(store, target.ID, targetKey)
 	if err != nil || len(messages) != 1 || messages[0].From != "antigravity:"+conversation || messages[0].Body != "from an identified conversation" {
 		t.Fatalf("messages at the target: %+v %v", messages, err)
 	}

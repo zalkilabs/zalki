@@ -114,7 +114,7 @@ func TestEmitPendingDiagnosticNeverLogsANonCanonicalName(t *testing.T) {
 	if records := skippedRecords(t, output); len(records) != 0 {
 		t.Fatalf("the hook read a file with no marker: %v", records)
 	}
-	if _, err := f.store.ReadMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey}); err != nil {
+	if _, err := inboxReads(f.store).readMessages(MessageQuery{Actor: f.target.ID, Capability: f.targetKey}); err != nil {
 		t.Fatal(err)
 	}
 	records := skippedRecords(t, output)

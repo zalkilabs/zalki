@@ -80,12 +80,12 @@ func TestCursorRecoveryEmitsOnceWithoutLosingPendingMessages(t *testing.T) {
 
 func assertCursorRecoveryScope(t *testing.T, store bus.Store, to model.Session, oldKey, newKey string, msg model.Message) {
 	t.Helper()
-	_, err := store.Messages(to.ID, newKey)
+	err := checkHistoryForQueryTest(store, to.ID, newKey)
 	current := adapterTestSession(t, store, to.ID)
 	if err != nil || current.Generation != to.Generation || current.ID != to.ID || current.Receive.IdleWake {
 		t.Fatalf("recovery changed conversation identity or advertised an unarmed listener: %v", err)
 	}
-	if _, err := store.Messages(to.ID, oldKey); err == nil {
+	if err := checkHistoryForQueryTest(store, to.ID, oldKey); err == nil {
 		t.Fatal("old capability still valid after refresh")
 	}
 	stored := adapterTestMessage(t, store, msg.ID)
@@ -110,7 +110,7 @@ func TestCursorRecoveryCompletedStopAndAbortBoundaries(t *testing.T) {
 			if text := cursorHook(t, &service, to.ID, "postToolUse", "", 0); text != "" {
 				t.Fatal("late tool hook resumed a suppressed recovery")
 			}
-			if _, err := store.Messages(to.ID, key); err != nil {
+			if err := checkHistoryForQueryTest(store, to.ID, key); err != nil {
 				t.Fatal("suppression unnecessarily rotated credentials", err)
 			}
 			cursorHook(t, &service, to.ID, "beforeSubmitPrompt", "", 0)
@@ -180,7 +180,7 @@ func TestCursorRecoveryRearmsAfterListenerShutdown(t *testing.T) {
 	if text := cursorHook(t, &service, to.ID, "postToolUse", "", 0); text != "" {
 		t.Fatal("attempted recovery while the native listener held its live lock")
 	}
-	if _, err := store.Messages(to.ID, key); err != nil {
+	if err := checkHistoryForQueryTest(store, to.ID, key); err != nil {
 		t.Fatal("healthy listener check changed its capability", err)
 	}
 	stop()
@@ -197,7 +197,7 @@ func TestCursorRecoveryRearmsAfterListenerShutdown(t *testing.T) {
 	if _, err := store.Ack(to.ID, key, msg.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Messages(to.ID, oldKey); err == nil {
+	if err := checkHistoryForQueryTest(store, to.ID, oldKey); err == nil {
 		t.Fatal("pre-recovery capability remained valid")
 	}
 }

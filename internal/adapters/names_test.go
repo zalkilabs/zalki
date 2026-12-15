@@ -80,7 +80,7 @@ func TestNativeNamesRefreshWithoutChangingIdentity(t *testing.T) {
 				if !found {
 					t.Fatal("missing session")
 				}
-				if _, err := store.Messages(session.ID, key); err != nil {
+				if err := checkHistoryForQueryTest(store, session.ID, key); err != nil {
 					t.Fatal("discovery changed capability", err)
 				}
 			}
@@ -370,7 +370,7 @@ func TestHookDoesNotBackfillNativeConfig(t *testing.T) {
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatal("HOOK_ROOT_REFUSAL_CHANGED_RECORD", err)
 	}
-	if _, err := store.Messages(session.ID, key); model.ErrorCodeOf(err) != model.CodeUnavailable {
+	if err := checkHistoryForQueryTest(store, session.ID, key); model.ErrorCodeOf(err) != model.CodeUnavailable {
 		t.Fatal("ROOTLESS_CAPABILITY_WAS_ACCEPTED", err)
 	}
 }

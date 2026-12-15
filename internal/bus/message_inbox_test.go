@@ -31,7 +31,7 @@ func TestInboxFiltersBeforeLimitWithoutLosingUnreadWork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	inbox, err := store.QueryMessages(MessageQuery{Actor: receiver.ID, Capability: key, History: false, Limit: 20})
+	inbox, err := rowsForQueryTest(store, MessageQuery{Actor: receiver.ID, Capability: key, History: false, Limit: 20})
 	if err != nil || len(inbox) != 20 || inbox[0].ID != unread[0].ID || inbox[19].ID != unread[19].ID {
 		t.Fatalf("history hid unread work or inbox order changed: %d %v", len(inbox), err)
 	}
@@ -40,19 +40,19 @@ func TestInboxFiltersBeforeLimitWithoutLosingUnreadWork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	next, err := store.QueryMessages(MessageQuery{Actor: receiver.ID, Capability: key, History: false, Limit: 0})
+	next, err := rowsForQueryTest(store, MessageQuery{Actor: receiver.ID, Capability: key, History: false, Limit: 0})
 	if err != nil || len(next) != 5 || next[0].ID != unread[20].ID || next[4].ID != unread[24].ID {
 		t.Fatal("acknowledgements lost remaining work", err)
 	}
-	history, err := store.QueryMessages(MessageQuery{Actor: receiver.ID, Capability: key, History: true, Limit: 100})
+	history, err := rowsForQueryTest(store, MessageQuery{Actor: receiver.ID, Capability: key, History: true, Limit: 100})
 	if err != nil || len(history) != 100 || history[0].CreatedAt <= history[99].CreatedAt {
 		t.Fatal("explicit history no longer returns latest records", err)
 	}
-	if _, err := store.QueryMessages(MessageQuery{Actor: receiver.ID, Capability: "wrong capability", History: false, Limit: 0}); err == nil {
+	if _, err := rowsForQueryTest(store, MessageQuery{Actor: receiver.ID, Capability: "wrong capability", History: false, Limit: 0}); err == nil {
 		t.Fatal("inbox bypassed authentication")
 	}
 	for _, limit := range []int{-1, 101} {
-		if _, err := store.QueryMessages(MessageQuery{Actor: receiver.ID, Capability: key, History: false, Limit: limit}); err == nil {
+		if _, err := rowsForQueryTest(store, MessageQuery{Actor: receiver.ID, Capability: key, History: false, Limit: limit}); err == nil {
 			t.Fatal("invalid inbox limit accepted")
 		}
 	}
@@ -70,7 +70,7 @@ func TestMessageHistoryPaginationDoesNotRepeatRecords(t *testing.T) {
 	query := MessageQuery{Actor: receiver.ID, Capability: key, History: true}
 	seen := map[string]bool{}
 	for {
-		page, err := store.ReadMessages(query)
+		page, err := inboxReads(store).readMessages(query)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -37,9 +37,9 @@ type Lease struct {
 	release func()
 }
 
-// listenerLeases is the lifetime lock work of a Store: where a registration's
-// listener lock file is, whether it is held, and what that says about the
-// listener. It is a separate type so this work adds no methods to Store.
+// listenerLeases is the offer, acquisition and lifetime-lock policy of the
+// current Store view. A returned Lease owns the live lock and proof; this
+// operation view adds no methods or persistent state to Store.
 type listenerLeases struct{ store Store }
 
 // listeners returns the listener lock work for s.

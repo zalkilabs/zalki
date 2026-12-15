@@ -55,7 +55,7 @@ func checkNativePromptRawRead(t *testing.T, store Store, before model.Message, a
 	if err != nil || !reflect.DeepEqual(before, after) || after.Body != body {
 		t.Fatal("display matching changed stored body or receipt", err)
 	}
-	batch, err := store.QueryMessages(MessageQuery{Actor: actor, Capability: key, MessageID: before.ID, IncludeBody: true})
+	batch, err := rowsForQueryTest(store, MessageQuery{Actor: actor, Capability: key, MessageID: before.ID, IncludeBody: true})
 	if err != nil || len(batch) != 1 || batch[0].Body != body {
 		t.Fatal("exact-ID read lost original bytes", err)
 	}

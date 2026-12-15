@@ -41,7 +41,7 @@ func TestAClientThatNamesTheChatIsIdentifiedByItsChatID(t *testing.T) {
 	store := directStore(t)
 	session := directSession(t, store)
 	meta := map[string]any{"client/chat_id": nativeOf(session)}
-	grant, attested, err := store.AttestCall(meta)
+	grant, attested, err := calls(store).attest(meta)
 	if err != nil || !attested || grant.Actor != session.ID {
 		t.Fatalf("grant %+v attested %v err %v", grant, attested, err)
 	}
@@ -49,7 +49,7 @@ func TestAClientThatNamesTheChatIsIdentifiedByItsChatID(t *testing.T) {
 		t.Fatalf("the running call must prove its chat: %v", err)
 	}
 	// The same chat id works for the next call too: there is no record to spend.
-	again, _, err := store.AttestCall(meta)
+	again, _, err := calls(store).attest(meta)
 	if err != nil {
 		t.Fatalf("a second call of the chat: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestAClientThatNamesTheChatIsIdentifiedByItsChatID(t *testing.T) {
 
 func TestACallOfAChatThatIsNotRegisteredIsRefusedWithTheHint(t *testing.T) {
 	store := directStore(t)
-	_, attested, err := store.AttestCall(map[string]any{"client/chat_id": newID()})
+	_, attested, err := calls(store).attest(map[string]any{"client/chat_id": newID()})
 	if !attested || model.ErrorCodeOf(err) != model.CodeUnauthorized || !strings.Contains(err.Error(), "does not know this chat") || !strings.Contains(err.Error(), "Restart the client") {
 		t.Fatalf("attested %v err %v", attested, err)
 	}
@@ -74,13 +74,13 @@ func TestACallOfAChatThatIsNotRegisteredIsRefusedWithTheHint(t *testing.T) {
 func TestAChatIdThatCannotBeUsedIsRefused(t *testing.T) {
 	store := directStore(t)
 	for _, id := range []string{strings.Repeat("a", 1025), "a\x00b", "a\nb"} {
-		_, attested, err := store.AttestCall(map[string]any{"client/chat_id": id})
+		_, attested, err := calls(store).attest(map[string]any{"client/chat_id": id})
 		if !attested || model.ErrorCodeOf(err) != model.CodeUnauthorized {
 			t.Fatalf("chat id %q: attested %v err %v", id, attested, err)
 		}
 	}
 	for _, meta := range []map[string]any{nil, {}, {"client/chat_id": ""}, {"client/chat_id": 7}} {
-		if _, attested, err := store.AttestCall(meta); attested || err != nil {
+		if _, attested, err := calls(store).attest(meta); attested || err != nil {
 			t.Fatalf("meta %v: attested %v err %v", meta, attested, err)
 		}
 	}
@@ -90,7 +90,7 @@ func TestAProofOfAChatEndsWhenTheChatRegistersAgainOrIsRetired(t *testing.T) {
 	store := directStore(t)
 	session := directSession(t, store)
 	meta := map[string]any{"client/chat_id": nativeOf(session)}
-	grant, _, err := store.AttestCall(meta)
+	grant, _, err := calls(store).attest(meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAProofOfAChatEndsWhenTheChatRegistersAgainOrIsRetired(t *testing.T) {
 	if _, err := store.authenticate(session.ID, grant.Proof); model.ErrorCodeOf(err) != model.CodeUnauthorized {
 		t.Fatalf("a proof of an older registration was accepted: %v", err)
 	}
-	fresh, _, err := store.AttestCall(meta)
+	fresh, _, err := calls(store).attest(meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestAProofOfAChatEndsWhenTheChatRegistersAgainOrIsRetired(t *testing.T) {
 func TestACallThatNamesTwoClientsIsRefusedWhenOneNamesTheChat(t *testing.T) {
 	store := directStore(t)
 	session := directSession(t, store)
-	_, attested, err := store.AttestCall(map[string]any{"client/chat_id": nativeOf(session), "claudecode/toolUseId": "x"})
+	_, attested, err := calls(store).attest(map[string]any{"client/chat_id": nativeOf(session), "claudecode/toolUseId": "x"})
 	if !attested || err == nil {
 		t.Fatalf("attested %v err %v", attested, err)
 	}

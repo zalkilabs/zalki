@@ -42,7 +42,7 @@ func checkOpenPredecessor(t *testing.T, interrupt bool) {
 		if out := b.tool(grokChat, "PostToolUse", "read_file"); out != "" {
 			t.Fatal("a previous lease gave an interrupted, unused code another offer")
 		}
-		if l, err := b.store.AcquireListenerLeaseByNonce("grok", grokChat, next); l != nil || err == nil {
+		if l, err := adapterListenerService(b.store).AcquireListenerLeaseByNonce("grok", grokChat, next); l != nil || err == nil {
 			t.Fatal("an interrupted successor could start")
 		}
 		return
@@ -71,7 +71,7 @@ func checkOpenPredecessor(t *testing.T, interrupt bool) {
 
 func heldOpenGrokLease(t *testing.T, b *wakeBed, key string) *bus.Lease {
 	t.Helper()
-	old, err := b.store.AcquireListenerLeaseByNonce("grok", grokChat, b.code(key))
+	old, err := adapterListenerService(b.store).AcquireListenerLeaseByNonce("grok", grokChat, b.code(key))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func verifySuccessorWake(t *testing.T, b *wakeBed, h helper, parent, key, respon
 	if err != nil || reply.ReplyTo != second.ID {
 		t.Fatal("the second answer did not reach its own parent", err)
 	}
-	messages, err := b.store.ReadMessages(bus.MessageQuery{Actor: b.chat, Capability: key, Sent: true, To: b.peerID})
+	messages, err := (&bus.Service{Store: b.store}).ReadMessages(bus.MessageQuery{Actor: b.chat, Capability: key, Sent: true, To: b.peerID})
 	want := 1
 	if response == "reply" {
 		want = 2

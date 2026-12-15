@@ -166,7 +166,7 @@ func holder(t *testing.T, armed bool) (Store, model.Session, string, *Lease) {
 func TestAHandoffToAHealthyHelperIsRefusedAtOnce(t *testing.T) {
 	handoffTimes(t, time.Second) // a refusal that waited for one step would take this long
 	store, session, key, _ := holder(t, true)
-	code, err := store.IssueListenNonce(session.ID, key)
+	code, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestAHandoffToAHealthyHelperIsRefusedAtOnce(t *testing.T) {
 func TestAHandoffToAHolderThatNeverLetsGoGivesTheRefusalThatSaysSoAfterTheWait(t *testing.T) {
 	handoffTimes(t, 100*time.Millisecond)
 	store, session, key, _ := holder(t, false)
-	code, err := store.IssueListenNonce(session.ID, key)
+	code, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestAHandoffToAHolderThatNeverLetsGoGivesTheRefusalThatSaysSoAfterTheWait(t
 func TestAHandoffWhileAnotherHelperTakesTheLeaseIsRefusedPlainlyAndQuickly(t *testing.T) {
 	handoffTimes(t, 400*time.Millisecond)
 	store, session, key, first := holder(t, false)
-	code, err := store.IssueListenNonce(session.ID, key)
+	code, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestAHandoffWhileAnotherHelperTakesTheLeaseIsRefusedPlainlyAndQuickly(t *te
 	began := time.Now()
 	go func() { _, err := acquireByNonce(store, session, code); waiting <- err }()
 	time.Sleep(100 * time.Millisecond) // the waiting helper has taken its offer and waits for the lock
-	next, err := store.IssueListenNonce(session.ID, key)
+	next, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestAHandoffWhileAnotherHelperTakesTheLeaseIsRefusedPlainlyAndQuickly(t *te
 func TestAHandoffToAHolderThatLetsGoInTimeGivesWay(t *testing.T) {
 	handoffTimes(t, 100*time.Millisecond)
 	store, session, key, first := holder(t, false)
-	code, err := store.IssueListenNonce(session.ID, key)
+	code, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestAHandoffToAHolderThatLetsGoInTimeGivesWay(t *testing.T) {
 // issueAndTake issues a start code for the chat and takes the lease with it.
 func issueAndTake(t *testing.T, store Store, session model.Session, key string) *Lease {
 	t.Helper()
-	code, err := store.IssueListenNonce(session.ID, key)
+	code, err := listeners(store).issueNonce(session.ID, key)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -51,7 +51,7 @@ func TestACodexPreToolUseHookRecordsTheCallForItsChat(t *testing.T) {
 	if after.State != before.State || after.UpdatedAt != before.UpdatedAt || after.Generation != before.Generation {
 		t.Fatalf("a PreToolUse hook changed the session: %+v -> %+v", before, after)
 	}
-	grant, attested, err := store.AttestCall(map[string]any{"callId": "call_abc123", "threadId": native})
+	grant, attested, err := attestAdapterCall(store, map[string]any{"callId": "call_abc123", "threadId": native})
 	if err != nil || !attested || grant.Actor != session.ID {
 		t.Fatalf("grant %+v attested %v err %v", grant, attested, err)
 	}
@@ -66,7 +66,7 @@ func TestACodexCallIsRefusedWhenAnotherChatClaimsIt(t *testing.T) {
 	if _, err := codexPreToolUse(t, &service, strings.TrimPrefix(first.ID, "codex:"), "call_1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.AttestCall(map[string]any{"callId": "call_1", "threadId": strings.TrimPrefix(second.ID, "codex:")}); err == nil {
+	if _, _, err := attestAdapterCall(store, map[string]any{"callId": "call_1", "threadId": strings.TrimPrefix(second.ID, "codex:")}); err == nil {
 		t.Fatal("a call of one chat was accepted for another")
 	}
 }
@@ -128,7 +128,7 @@ func TestOnlyAdaptersThatNameTheirCallsMapPreToolUse(t *testing.T) {
 func TestACodexCallWithoutAHookRecordSaysWhereToLook(t *testing.T) {
 	store := adapterTestStore(t)
 	session, _ := registerAdapterSession(t, store, "codex")
-	_, attested, err := store.AttestCall(map[string]any{"callId": "call_none", "threadId": strings.TrimPrefix(session.ID, "codex:")})
+	_, attested, err := attestAdapterCall(store, map[string]any{"callId": "call_none", "threadId": strings.TrimPrefix(session.ID, "codex:")})
 	if !attested || err == nil || !strings.Contains(err.Error(), "open /hooks") || strings.Contains(err.Error(), "call_none") {
 		t.Fatalf("attested %v err %v", attested, err)
 	}

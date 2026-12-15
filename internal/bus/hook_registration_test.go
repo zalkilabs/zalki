@@ -312,7 +312,7 @@ func TestPromptRegistrationPruneFencesAutomaticDeliveryButKeepsHistory(t *testin
 
 func assertPromptActorHistory(t *testing.T, store Store, actor, key, parent string) {
 	t.Helper()
-	items, err := store.Messages(actor, key)
+	items, err := historyForQueryTest(store, actor, key)
 	if err != nil {
 		t.Fatal(err)
 	}
