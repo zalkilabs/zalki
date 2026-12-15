@@ -142,36 +142,6 @@ func runSupervisor(ctx context.Context, explicitState string, stateGiven bool) e
 	return s.runWithNotifier(ctx)
 }
 
-// runWithNotifier runs the controller and its banner worker. At the end the
-// worker finishes its bounded child first; its last results are still saved.
-func (s *supervisor) runWithNotifier(ctx context.Context) error {
-	if s.notify == nil {
-		return s.run(ctx)
-	}
-	s.offered = map[string]bool{}
-	work, cancel := context.WithCancel(ctx)
-	go s.notify.work(work)
-	err := s.run(ctx)
-	cancel()
-	// Results are applied WHILE the worker ends, so a worker that is sending
-	// one can always finish; then the rest is drained.
-	for {
-		select {
-		case res := <-s.notify.results:
-			s.applyNotify(res)
-		case <-s.notify.done:
-			for {
-				select {
-				case res := <-s.notify.results:
-					s.applyNotify(res)
-				default:
-					return err
-				}
-			}
-		}
-	}
-}
-
 // errUnsafePluginsDir is the permanent setup refusal (exit 0).
 var errUnsafePluginsDir = errors.New("the plugins folder is a link or not a private directory of this user; nothing was written")
 
@@ -334,17 +304,6 @@ func (s *supervisor) run(ctx context.Context) error {
 	}
 }
 
-// nextRetry is the wait until the earliest backoff deadline, at most one poll.
-func (s *supervisor) nextRetry() time.Duration {
-	wait := supervisePoll
-	for _, p := range s.plugins {
-		if p.host == nil && p.run.State == runBackoff && !p.retryAt.IsZero() {
-			wait = min(wait, max(0, p.retryAt.Sub(s.now())))
-		}
-	}
-	return wait
-}
-
 func (s *supervisor) logf(format string, args ...any) {
 	_ = s.log.write([]byte(fmt.Sprintf("%s "+format+"\n", append([]any{s.now().UTC().Format(time.RFC3339)}, args...)...)))
 }
@@ -411,21 +370,6 @@ func (s *supervisor) forget(name string, p *supervised) (retained bool) {
 	}
 	delete(s.plugins, name)
 	return false
-}
-
-// pruneOffered keeps only the installations of the remaining entries, also
-// for an empty listing: a replaced or removed UUID never comes back, so the
-// set stays as small as the plugin list.
-func (s *supervisor) pruneOffered() {
-	current := map[string]bool{}
-	for _, p := range s.plugins {
-		current[p.run.Installation] = true
-	}
-	for id := range s.offered {
-		if !current[id] {
-			delete(s.offered, id)
-		}
-	}
 }
 
 func (s *supervisor) reconcile(name string) bool {
@@ -540,50 +484,6 @@ func (s *supervisor) refresh(name string, p *supervised, key bindingKey) {
 	}
 }
 
-// due is startDue on the live monotonic retry anchor. A deadline read from
-// disk (recovery) is clamped to the longest backoff, so a wall-clock jump
-// can neither skip a wait nor stretch it past one step.
-func (s *supervisor) due(p *supervised) bool {
-	now := s.now()
-	if p.run.State != runBackoff {
-		return p.run.startDue(now)
-	}
-	if p.retryAt.IsZero() {
-		wait := backoffSteps[len(backoffSteps)-1]
-		if p.run.NextRetryAt != nil {
-			wait = min(max(0, p.run.NextRetryAt.Sub(now)), wait)
-		}
-		p.retryAt = now.Add(wait)
-	}
-	return !now.Before(p.retryAt)
-}
-
-// fail counts one failure and anchors its retry on the monotonic clock.
-func (s *supervisor) fail(p *supervised, now time.Time, reason string) {
-	p.run.recordFailure(now, reason)
-	p.retryAt = time.Time{}
-	if p.run.NextRetryAt != nil {
-		p.retryAt = now.Add(p.run.NextRetryAt.Sub(now))
-	}
-}
-
-// wait delays the next start for a cause outside the plugin, anchored on
-// the monotonic clock like a failure, without counting one.
-func (s *supervisor) wait(p *supervised, now time.Time, reason string) {
-	p.run.recordWaiting(now, reason)
-	p.retryAt = now.Add(p.run.NextRetryAt.Sub(now))
-}
-
-// noteHealthy resets the backoff after ten continuously observed healthy
-// minutes on the live monotonic anchor; a handshake alone does not.
-func (p *supervised) noteHealthy(now time.Time) bool {
-	if p.run.State != runRunning || p.since.IsZero() || p.run.BackoffStep == 0 || now.Sub(p.since) < healthyReset {
-		return false
-	}
-	p.run.BackoffStep = 0
-	return true
-}
-
 func (s *supervisor) start(name string, p *supervised, key bindingKey) {
 	now := s.now()
 	logs, err := openRotatingLog(filepath.Join(s.state, "plugins", name+".log"))
@@ -600,61 +500,15 @@ func (s *supervisor) start(name string, p *supervised, key bindingKey) {
 		return
 	}
 	p.host, p.binding, p.lastReason, p.retryAt, p.since = host, key, "", time.Time{}, time.Time{}
-	p.run.Installation, p.run.Epoch, p.run.Revision = key.id, key.epoch, key.revision
-	p.run.ControllerInstance, p.run.State, p.run.PID, p.run.PluginPID, p.run.NextRetryAt = s.instance, runStarting, host.cmd.Process.Pid, 0, nil
-	p.run.HostStart = hostStart(host.cmd.Process.Pid)
+	pid := host.cmd.Process.Pid
+	next, queued := startedRunState(p.run, key, s.instance, pid, hostStart(pid), s.notify != nil)
 	// The first start of this installation by a controller that sends
 	// banners: the intent is saved in the same write as the start.
-	queued := s.notify != nil && !p.run.Notified
-	if queued {
-		p.run.Notified, p.run.NotificationState, p.run.NotificationReason = true, notifyQueued, ""
-	}
+	p.run = next
 	s.save(name, p)
 	if queued && !p.unsaved {
 		s.offerNotify(name, p)
 	}
-}
-
-func (s *supervisor) notifyResults() <-chan notifyResult {
-	if s.notify == nil {
-		return nil
-	}
-	return s.notify.results
-}
-
-// offerNotify offers a durable queued intent once per generation. A full
-// queue leaves it queued; the next rescan offers it again.
-func (s *supervisor) offerNotify(name string, p *supervised) {
-	if s.offered[p.run.Installation] {
-		return
-	}
-	if s.notify.offer(notifyIntent{name: name, installation: p.run.Installation}) {
-		s.offered[p.run.Installation] = true
-	}
-}
-
-// offerQueued is the fair rescan: it starts one name later each time.
-func (s *supervisor) offerQueued(names []string) {
-	if s.notify == nil || len(names) == 0 {
-		return
-	}
-	s.rotate = (s.rotate + 1) % len(names)
-	for i := range names {
-		name := names[(s.rotate+i)%len(names)]
-		if p := s.plugins[name]; p != nil && !p.unsaved && p.run.NotificationState == notifyQueued {
-			s.offerNotify(name, p)
-		}
-	}
-}
-
-// applyNotify records a dispatch result for the installation it was for.
-func (s *supervisor) applyNotify(res notifyResult) {
-	p := s.plugins[res.name]
-	if p == nil || p.run.Installation != res.installation || !p.run.Notified {
-		return
-	}
-	p.run.NotificationState, p.run.NotificationReason = res.state, res.reason
-	s.save(res.name, p)
 }
 
 // save publishes the in-memory state. A failure (also one after the
@@ -675,31 +529,6 @@ func (s *supervisor) durable(name string, p *supervised) bool {
 		s.save(name, p)
 	}
 	return !p.unsaved
-}
-
-// handle applies one host event. Events from a host we already replaced
-// or stopped are stale and ignored.
-func (s *supervisor) handle(ev hostEvent) {
-	p := s.plugins[ev.name]
-	if p == nil || p.host != ev.host {
-		return
-	}
-	if ev.frame == nil {
-		s.finish(ev.name, p)
-		return
-	}
-	switch {
-	case ev.frame.Phase == "ready" && ev.frame.Installation == p.binding.id && ev.frame.Epoch == p.binding.epoch:
-		p.since = s.now()
-		now := p.since.UTC()
-		p.run.State, p.run.Since, p.run.PluginPID = runRunning, &now, ev.frame.PluginPID
-		if p.run.FirstStartedAt == nil {
-			p.run.FirstStartedAt = &now
-		}
-		s.save(ev.name, p)
-	case ev.frame.Phase == "stopped" && validReason(ev.frame.Reason):
-		p.lastReason = ev.frame.Reason
-	}
 }
 
 // finish cleans up a host that ended on its own and classifies the end.
@@ -769,17 +598,6 @@ func (s *supervisor) bindingEnded(name string, ran bindingKey) (changed string, 
 		return "", false
 	}
 	return endedFor(snap, ran), true
-}
-
-// endedFor compares a readable record with the binding a host ran for.
-func endedFor(snap pluginfeed.PluginFeedStatus, ran bindingKey) string {
-	switch {
-	case snap.ID == "" || !snap.Enabled:
-		return "disabled"
-	case (bindingKey{snap.ID, snap.Epoch, snap.Revision}) != ran:
-		return "binding_changed"
-	}
-	return ""
 }
 
 // stopHost is a requested stop: never counted as a failure.
