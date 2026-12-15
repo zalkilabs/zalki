@@ -5,11 +5,29 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import stat
 import unittest
+from unittest import mock
 import test_run as fixtures
 import unraced
 
 PREFIX=unraced.PREFIX
+
+
+def read_evidence(tests,selected,log):
+    """The reader of the owning evidence: only commands.tests, the selected packages and the joined log bytes.
+    Raises ValueError unless the log is exactly the parts of the listed packages, in order, each with its hash."""
+    sha=lambda data:hashlib.sha256(data).hexdigest()
+    if tests['exit']!=0:raise ValueError('tests exit')
+    if 'argv' in tests:raise ValueError('no single command ran')
+    if [e['package'] for e in tests['packages']]!=list(selected):raise ValueError('package list differs from the selection')
+    if sum(e['bytes'] for e in tests['packages'])!=len(log):raise ValueError('log length differs from the parts')
+    if tests['log_sha256']!=sha(log):raise ValueError('combined hash')
+    offset=0
+    for entry in tests['packages']:
+        if entry['exit']!=0 or '-race=false' not in entry['argv'] or '-count=1' not in entry['argv'] or entry['argv'][-1]!=entry['package']:raise ValueError('argv or exit of '+entry['package'])
+        part=log[offset:offset+entry['bytes']];offset+=entry['bytes']
+        if entry['log_sha256']!=sha(part):raise ValueError('part hash of '+entry['package'])
 
 
 class UnracedSelection(unittest.TestCase):
@@ -160,8 +178,122 @@ elif a[0]=='test' and '-c' not in a:
         proof=json.loads((item.output/'result.json').read_text())
         self.assertEqual(proof['executed_packages'],1);self.assertEqual(proof['coverage']['required_roots'],1)
         self.assertEqual(proof['cli_settings']['vcs.revision'],fixtures.HEAD)
-        argv=proof['commands']['tests']['argv'];self.assertIn('-race=false',argv);self.assertIn('-count=1',argv)
-        self.assertNotIn('./...',argv);self.assertEqual(argv[-1],PREFIX+'/internal/fixture')
+        self.assertEqual([k for k in proof['commands'] if k.startswith('tests')],['tests'])
+        argv=proof['commands']['tests']['packages'][0]['argv'];self.assertIn('-race=false',argv);self.assertIn('-count=1',argv)
+        self.assertIn('-timeout=600s',argv);self.assertNotIn('./...',argv);self.assertEqual(argv[-1],PREFIX+'/internal/fixture')
+        # The consumer check of the owning evidence, from result.json and the joined log alone.
+        read_evidence(proof['commands']['tests'],proof['selected_packages'],(item.output/'unraced-test2json.log').read_bytes())
+
+
+
+
+class PackageTestBudget(unittest.TestCase):
+    PASS=r'''printf '{"Action":"run","Package":"%s","Test":"TestNeeded"}\n{"Action":"pass","Package":"%s","Test":"TestNeeded"}\n{"Action":"pass","Package":"%s"}\n' "$last" "$last" "$last"'''
+    # Package pkg/a stops on its own timeout: the stack text, a failed test and a failed package, exit status 1.
+    FAIL_A=r'''case "$last" in pkg/a) printf '{"Action":"run","Package":"pkg/a","Test":"TestNeeded"}\n{"Action":"output","Package":"pkg/a","Test":"TestNeeded","Output":"panic: test timed out after 5s\\n"}\n{"Action":"fail","Package":"pkg/a","Test":"TestNeeded"}\n{"Action":"fail","Package":"pkg/a"}\n'; exit 1;; esac'''
+
+    def setUp(self):
+        temporary=tempfile.TemporaryDirectory();self.addCleanup(temporary.cleanup);self.root=Path(temporary.name)
+        self.go=self.root/'go';self.calls=self.root/'calls.txt';self.parts=0
+        self.write_go(self.PASS)
+
+    def write_go(self,*lines):
+        self.go.write_text('#!/bin/sh\necho "$*" >> %s\nfor last in "$@"; do :; done\n%s\n' % (self.calls,'\n'.join(lines)))
+        self.go.chmod(self.go.stat().st_mode|stat.S_IXUSR)
+
+    def run_packages(self,packages,times,**options):
+        ticks=iter(times);self.parts+=1;self.raw=self.root/('stream%d.log' % self.parts)
+        return unraced.run_package_tests(str(self.go),self.root,dict(PATH='/usr/bin:/bin'),packages,self.raw,self.root/('parts%d' % self.parts),clock=lambda:next(ticks),**options)
+
+    def stream(self):
+        return [json.loads(line) for line in self.raw.read_text().splitlines()]
+
+    def test_timeout_is_capped_follows_the_budget_and_refuses_a_spent_budget(self):
+        self.assertEqual(unraced.package_timeout(1500),600)
+        self.assertEqual(unraced.package_timeout(300),240)
+        self.assertEqual(unraced.package_timeout(90),30)
+        self.assertIsNone(unraced.package_timeout(89))
+        self.assertIsNone(unraced.package_timeout(-5))
+
+    def test_every_package_runs_alone_with_the_timeout_left_and_the_streams_pass_the_coverage_check(self):
+        names=[PREFIX+'/internal/one',PREFIX+'/internal/two']
+        self.run_packages(names,[0,0,1000])
+        self.assertEqual(self.calls.read_text().splitlines(),[
+            'test -race=false -count=1 -p=1 -json -timeout=600s '+names[0],
+            'test -race=false -count=1 -p=1 -json -timeout=440s '+names[1]])
+        rows=[dict(ImportPath=name,TestGoFiles=['x_test.go']) for name in names]
+        required=[dict(package=name,test='TestNeeded') for name in names]
+        self.assertEqual(unraced.coverage(self.raw.read_text(),rows,required)['required_roots'],2)
+
+    def test_a_failed_package_does_not_stop_the_next_one_and_the_run_still_fails_naming_it(self):
+        self.write_go(self.FAIL_A,self.PASS)
+        with self.assertRaises(ValueError) as caught:self.run_packages(['pkg/a','pkg/b'],[0,0,10])
+        self.assertRegex(str(caught.exception),r'^package tests failed: pkg/a \(unexpected command outcome \(1\)\)')
+        self.assertNotIn('pkg/b',str(caught.exception).split('; output')[0])
+        self.assertEqual(len(self.calls.read_text().splitlines()),2)
+        events=self.stream()
+        self.assertIn('test timed out',''.join(e.get('Output','') for e in events))
+        self.assertIn(dict(Action='pass',Package='pkg/b'),events)
+        # A failed package can never end as passed: the loop raised, and the coverage check refuses the joined stream too.
+        rows=[dict(ImportPath=name,TestGoFiles=['x_test.go']) for name in ['pkg/a','pkg/b']]
+        with self.assertRaisesRegex(ValueError,'failed'):unraced.coverage(self.raw.read_text(),rows,[dict(package=PREFIX+'/other',test='TestOther')])
+
+    def test_failed_and_unrun_packages_are_all_named_and_the_earlier_stream_is_kept(self):
+        self.write_go(self.FAIL_A,self.PASS)
+        with self.assertRaises(ValueError) as caught:self.run_packages(['pkg/a','pkg/b','pkg/c'],[0,0,1450])
+        message=str(caught.exception)
+        self.assertIn('pkg/a (unexpected command outcome (1))',message)
+        self.assertIn('not run, the 1500 s test budget was used up: pkg/b, pkg/c',message)
+        self.assertEqual(len(self.calls.read_text().splitlines()),1)
+        self.assertEqual(self.stream()[-1],dict(Action='fail',Package='pkg/a'))
+
+    def test_a_spent_budget_alone_fails_the_run_and_keeps_the_earlier_stream(self):
+        with self.assertRaisesRegex(ValueError,'^not run, the 1500 s test budget was used up: pkg/b, pkg/c'):self.run_packages(['pkg/a','pkg/b','pkg/c'],[0,0,1450])
+        self.assertEqual(len(self.calls.read_text().splitlines()),1)
+        self.assertEqual(self.stream()[-1],dict(Action='pass',Package='pkg/a'))
+
+    def test_the_evidence_reader_accepts_the_result_and_refuses_a_changed_log_or_a_missing_package(self):
+        names=['pkg/a','pkg/b','pkg/c']
+        tests=self.run_packages(names,[0,0,0,10])['tests'];log=self.raw.read_bytes()
+        self.assertEqual(sorted(tests),['exit','log_sha256','packages','seconds'])
+        self.assertEqual([sorted(e) for e in tests['packages']],[['argv','bytes','exit','log_sha256','package','seconds']]*3)
+        read_evidence(tests,names,log)
+        flipped=bytearray(log);flipped[len(log)//2]^=1
+        with self.assertRaisesRegex(ValueError,'combined hash'):read_evidence(tests,names,bytes(flipped))
+        with self.assertRaisesRegex(ValueError,'package list'):read_evidence(dict(tests,packages=tests['packages'][:2]),names,log)
+        with self.assertRaisesRegex(ValueError,'package list'):read_evidence(dict(tests,packages=tests['packages'][::-1]),names,log)
+        with self.assertRaisesRegex(ValueError,'log length'):read_evidence(dict(tests,packages=tests['packages'][:2]),names[:2],log)
+        short=[dict(e) for e in tests['packages']];short[0]['bytes']-=1;short[1]['bytes']+=1
+        with self.assertRaisesRegex(ValueError,'part hash of pkg/a'):read_evidence(dict(tests,packages=short),names,log)
+        unraced_flags=[dict(e,argv=[a for a in e['argv'] if a!='-count=1']) for e in tests['packages']]
+        with self.assertRaisesRegex(ValueError,'argv or exit'):read_evidence(dict(tests,packages=unraced_flags),names,log)
+
+    def test_the_outer_wait_never_passes_the_time_left_in_the_budget(self):
+        waits=[];real=unraced.controls.command
+        def spy(*args,**kwargs):
+            waits.append(kwargs['timeout']);return real(*args,**kwargs)
+        with mock.patch.object(unraced.controls,'command',spy):
+            self.run_packages(['pkg/a','pkg/b'],[0,0,1410])
+        # first package: Go timeout 600 s, backup 120 s, far from the end. Second: 90 s left, Go timeout 30 s, outer wait 90 s and not 150 s.
+        self.assertEqual(waits,[720,90])
+        self.assertIn('-timeout=30s',self.calls.read_text().splitlines()[1])
+
+    def test_a_stuck_package_near_the_end_is_killed_at_the_end_of_the_budget(self):
+        self.write_go('case "$last" in pkg/b) sleep 30;; esac',self.PASS)
+        waits=[];real=unraced.controls.command
+        def spy(*args,**kwargs):
+            waits.append(kwargs['timeout']);return real(*args,**kwargs)
+        with mock.patch.object(unraced.controls,'command',spy),mock.patch.object(unraced,'MIN_PACKAGE_SECONDS',0),mock.patch.object(unraced,'BUDGET_MARGIN_SECONDS',0):
+            with self.assertRaisesRegex(ValueError,r'package tests failed: pkg/b \(did not stop within 1 s\)'):
+                self.run_packages(['pkg/a','pkg/b'],[0,0,1],budget=2)
+        self.assertEqual(waits,[2,1])
+
+    def test_a_package_stuck_past_its_backup_limit_is_killed_and_named_and_the_next_one_still_runs(self):
+        self.write_go('case "$last" in pkg/a) sleep 30;; esac',self.PASS)
+        with mock.patch.object(unraced,'BACKUP_SECONDS',0),mock.patch.object(unraced,'MIN_PACKAGE_SECONDS',0),mock.patch.object(unraced,'BUDGET_MARGIN_SECONDS',0):
+            with self.assertRaisesRegex(ValueError,r'^package tests failed: pkg/a \(did not stop within 2 s\); output'):self.run_packages(['pkg/a','pkg/b'],[0,0,0],budget=2)
+        self.assertEqual(len(self.calls.read_text().splitlines()),2)
+        self.assertIn(dict(Action='pass',Package='pkg/b'),self.stream())
 
 
 if __name__=='__main__':unittest.main()

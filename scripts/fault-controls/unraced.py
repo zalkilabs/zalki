@@ -6,6 +6,7 @@ import json
 from pathlib import Path,PurePosixPath
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode=True
 HERE=Path(__file__).resolve().parent
@@ -15,6 +16,14 @@ source,require=controls.source,controls.require
 from oracle import descendant
 from cli import identity as cli_identity,clone_source,build as build_cli
 PREFIX='github.com/zalkilabs/zalki'
+# One budget for all package tests of the job (the job limit is 30 minutes). Each package runs in
+# its own `go test`, and its -timeout is cut to what is left of the budget, so Go stops a hung test
+# and prints the stack of its goroutines before the budget ends. The Python limit is only a backup.
+TEST_BUDGET_SECONDS=1500
+PACKAGE_TEST_SECONDS=600
+BUDGET_MARGIN_SECONDS=60
+MIN_PACKAGE_SECONDS=30
+BACKUP_SECONDS=120
 
 
 def json_values(raw):
@@ -164,6 +173,38 @@ def coverage(raw,packages,required):
 
 
 
+def package_timeout(remaining):
+    """Seconds for the Go test timeout of the next package, or None when too little budget is left."""
+    seconds=min(PACKAGE_TEST_SECONDS,int(remaining)-BUDGET_MARGIN_SECONDS)
+    return seconds if seconds>=MIN_PACKAGE_SECONDS else None
+
+
+def run_package_tests(go,tree,env,packages,raw,folder,budget=TEST_BUDGET_SECONDS,clock=time.monotonic):
+    """Run each package alone and join the JSON streams into raw. A package that fails or times out does
+    not stop the others; the run fails at the end and names every failed and every unrun package."""
+    folder.mkdir(mode=0o700);started=clock();entries=[];failed=[];unrun=[]
+    with raw.open('xb') as combined:
+        for index,package in enumerate(packages):
+            left=budget-(clock()-started);seconds=package_timeout(left)
+            if seconds is None:
+                unrun=list(packages[index:]);break
+            part=folder/('%02d.log' % index);outer=min(seconds+BACKUP_SECONDS,int(left))
+            try:
+                record=controls.command([go,'test','-race=false','-count=1','-p=1','-json','-timeout=%ds' % seconds,package],
+                                                           tree,env,part,0,timeout=outer)
+                entries.append(dict(package=package,argv=record['argv'],exit=record['exit'],seconds=record['seconds'],log_sha256=record['log_sha256'],bytes=part.stat().st_size))
+            except ValueError as error:failed.append('%s (%s)' % (package,str(error).split(';')[0]))
+            except subprocess.TimeoutExpired:failed.append('%s (did not stop within %d s)' % (package,outer))
+            finally:
+                if part.exists():combined.write(part.read_bytes());combined.flush()
+    problems=[]
+    if failed:problems.append('package tests failed: '+', '.join(failed))
+    if unrun:problems.append('not run, the %d s test budget was used up: %s' % (budget,', '.join(unrun)))
+    require(not problems,'; '.join(problems)+'; output of the packages that ran: '+raw.name)
+    # The parts follow each other in the joined log with nothing between them, so a reader can split it by bytes.
+    return dict(tests=dict(exit=0,seconds=sum(e['seconds'] for e in entries),log_sha256=source.digest(raw),packages=entries))
+
+
 def execute(options):
     repo,output,tools=options.repo.resolve(),options.output.resolve(),options.tools.resolve()
     base,head=source.revisions(repo,options.base,options.head,options.event)
@@ -198,8 +239,7 @@ def execute(options):
         result['cli_sha256']=cli_record['binary_sha256'];env['ZALKI_TEST_BINARY']=str(binary)
         commands['required-ledger']=controls.command([str(tools/'required-coverage'),'--list-required'],tree,env,output/'required-ledger.json',0)
         raw=output/'unraced-test2json.log'
-        commands['tests']=controls.command([go,'test','-race=false','-count=1','-p=1','-json','-timeout=10m',
-                                            *[p['ImportPath'] for p in rows]],tree,env,raw,0,timeout=900)
+        commands.update(run_package_tests(go,tree,env,[p['ImportPath'] for p in rows],raw,output/'package-tests'))
         result['coverage']=coverage(raw.read_text(),rows,source.read_json(output/'required-ledger.json'))
         require(source.digest(binary)==result['cli_sha256'],'fresh CLI changed during package tests')
     require(source.source_fingerprint(tree)==before and not source.git(tree,'status','--porcelain','--untracked-files=all'),
