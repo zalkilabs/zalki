@@ -3,6 +3,8 @@ package bus
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -79,7 +81,7 @@ type sessionIssue struct {
 // scanSessions is shared by list, prune, diagnostics and exit observation.
 // Caller holds the journal lock; directory scan errors remain fatal.
 func (s Store) scanSessions() ([]model.Session, []sessionIssue, error) {
-	files, err := filepath.Glob(filepath.Join(s.dir, "sessions", "*.json"))
+	files, err := sessionFiles(filepath.Join(s.dir, "sessions"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -110,6 +112,26 @@ func (s Store) scanSessions() ([]model.Session, []sessionIssue, error) {
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	return items, issues, nil
+}
+
+// sessionFiles lists the *.json entries of the sessions folder in name order. A
+// missing folder is an empty list; a folder that cannot be read is an error,
+// so it is never taken for a list with no sessions.
+func sessionFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".json") {
+			files = append(files, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return files, nil
 }
 
 func (s Store) rawSessions() ([]model.Session, error) {

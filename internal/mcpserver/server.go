@@ -194,7 +194,7 @@ func discoveryOutput(service Bus, value discoveryResult, err error) DiscoveryOut
 
 func addToolOutput[T, O any](server *mcp.Server, service Bus, tool *mcp.Tool, call func(context.Context, toolArgs) (T, error), wrap func(Bus, T, error) O) {
 	mcp.AddTool(server, tool, func(ctx context.Context, request *mcp.CallToolRequest, args toolArgs) (*mcp.CallToolResult, O, error) {
-		started := time.Now()
+		started := toolStarts(ctx)
 		args = withProof(ctx, args)
 		// Activity is observed once at the actual external entry. Its failure
 		// must not prevent an accepted-ID replay from returning its outcome.
@@ -250,7 +250,7 @@ func newServerFor(service Bus, client string, start StartText) *mcp.Server {
 	})
 	service = busFor(service, client)
 	definitions := withClientWords(client, append(toolTable(), clientTools(client, start)...))
-	server.AddReceivingMiddleware(attestCalls(service), argumentHints(definitions))
+	server.AddReceivingMiddleware(logRefusals(service, definitions), attestCalls(service), argumentHints(definitions))
 	for _, definition := range definitions {
 		definition.register(server, service)
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 func newListCommand(opts *commandOptions) *cobra.Command {
-	var asJSON, all bool
+	var asJSON, all, complete bool
 	cmd := &cobra.Command{
 		Use: "list", Short: "List registered sessions", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -20,28 +20,56 @@ func newListCommand(opts *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runList(cmd, viewOf(service), asJSON, all)
+			skipped, err := listSessions(cmd, viewOf(service), asJSON, all)
+			return listResult(skipped, err, complete)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonFlagHelp)
 	cmd.Flags().BoolVar(&all, "all", false, "also list sessions that are hidden as idle")
+	cmd.Flags().BoolVar(&complete, "complete", false, fmt.Sprintf("exit with status %d if a session record could not be read, so the list may be incomplete (the list and the note are printed as usual)", exitListIncomplete))
 	return cmd
 }
 
+// listResult is the result of the list command: a failure stays the failure, and
+// with --complete a list that skipped records ends with errListIncomplete.
+func listResult(skipped int, err error, complete bool) error {
+	if err != nil {
+		return err
+	}
+	if complete && skipped > 0 {
+		return errListIncomplete
+	}
+	return nil
+}
+
+// exitListIncomplete is the exit status of `zalki list --complete` when a session record
+// could not be read. The list was printed in full.
+const exitListIncomplete = 3
+
+// errListIncomplete is returned by list --complete after it printed everything.
+// Its exit status is chosen by identity (commandExitCode).
+var errListIncomplete = fmt.Errorf("the session list is incomplete: %w", errReported)
+
 func runList(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) error {
+	_, err := listSessions(cmd, port, asJSON, all)
+	return err
+}
+
+// listSessions prints the list and returns how many records it could not read.
+func listSessions(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) (int, error) {
 	sessions, skipped, err := port.ListWithWarnings()
 	if err != nil {
-		return recordsFailure("Zalki could not read the session records.", err)
+		return 0, recordsFailure("Zalki could not read the session records.", err)
 	}
 	if skipped > 0 {
 		mark := markText(cmd.ErrOrStderr(), markNote)
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\nNext: run zalki doctor to see why.\n", mark, skippedRecordsLine(skipped))
 	}
 	if err := noticeExitedSessions(cmd, port); err != nil {
-		return err
+		return skipped, err
 	}
 	if asJSON {
-		return encodeOutput(cmd, sessions)
+		return skipped, encodeOutput(cmd, sessions)
 	}
 	now := time.Now()
 	limits := port.SessionLimits()
@@ -51,15 +79,15 @@ func runList(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) error {
 	}
 	if len(sessions) == 0 && hidden > 0 {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "No sessions have shown activity lately."); err != nil {
-			return err
+			return skipped, err
 		}
 	} else if err := printSessions(cmd, sessions, limits, now); err != nil {
-		return err
+		return skipped, err
 	}
 	if hidden > 0 {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\nNext: zalki list --all shows them; zalki prune --idle-older-than 336h retires the ones you do not need.\n", markText(cmd.ErrOrStderr(), markNote), hiddenIdleLine(hidden, limits.HideIdleAfter))
 	}
-	return nil
+	return skipped, nil
 }
 
 // hiddenIdleLine says how many sessions the list leaves out and why.
@@ -139,6 +167,9 @@ func runDoctor(cmd *cobra.Command, opts *commandOptions, port diagnosticsPort, s
 	checks = append(checks, foreignHooksChecks(report.ForeignHooks, time.Now(), slices.Contains(store.Registry().Kinds(), "grok"))...)
 	if opts.snapshot != nil {
 		checks = append(checks, wakeLimitCheck(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value))
+		if logCheck, present := customLogCheck(opts.snapshot.Settings); present {
+			checks = append(checks, logCheck)
+		}
 	}
 	summary := summarize(checks)
 	out["checks"], out["summary"] = checks, summary

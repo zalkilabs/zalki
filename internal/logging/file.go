@@ -24,6 +24,10 @@ func privateLogDirectory(path string) error {
 	if err := os.MkdirAll(path, 0700); err != nil {
 		return err
 	}
+	return checkLogDirectory(path)
+}
+
+func checkLogDirectory(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -34,6 +38,53 @@ func privateLogDirectory(path string) error {
 	return nil
 }
 
+// CheckFile checks an explicit log sink without creating or modifying files.
+func CheckFile(path string) error {
+	dir := filepath.Dir(path)
+	if err := checkLogDirectory(dir); errors.Is(err, os.ErrNotExist) {
+		return checkLogAncestor(dir)
+	} else if err != nil {
+		return err
+	}
+	const write, search = 2, 1
+	if err := syscall.Access(dir, write|search); err != nil {
+		return err
+	}
+	for _, file := range []string{path, path + ".lock"} {
+		info, err := os.Lstat(file)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := checkLogFileInfo(info); err != nil {
+			return err
+		}
+		if err := syscall.Access(file, write); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkLogAncestor(dir string) error {
+	parent := filepath.Dir(dir)
+	info, err := os.Stat(parent)
+	for errors.Is(err, os.ErrNotExist) && filepath.Dir(parent) != parent {
+		parent = filepath.Dir(parent)
+		info, err = os.Stat(parent)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("log ancestor must be a directory")
+	}
+	const write, search = 2, 1
+	return syscall.Access(parent, write|search)
+}
+
 func privateLogFile(path string) (*os.File, error) {
 	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_WRONLY|syscall.O_APPEND|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
 	if err != nil {
@@ -42,16 +93,21 @@ func privateLogFile(path string) (*os.File, error) {
 	f := os.NewFile(uintptr(fd), path)
 	info, err := f.Stat()
 	if err == nil {
-		stat := info.Sys().(*syscall.Stat_t)
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || stat.Uid != currentUID() || stat.Nlink != 1 {
-			err = errors.New("log file must be a private regular file owned by this OS user, without hard links")
-		}
+		err = checkLogFileInfo(info)
 	}
 	if err != nil {
 		_ = f.Close() // Preserve the validation error.
 		return nil, err
 	}
 	return f, nil
+}
+
+func checkLogFileInfo(info os.FileInfo) error {
+	stat := info.Sys().(*syscall.Stat_t)
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || stat.Uid != currentUID() || stat.Nlink != 1 {
+		return errors.New("log file must be a private regular file owned by this OS user, without hard links")
+	}
+	return nil
 }
 
 func (w *rotatingWriter) Write(p []byte) (int, error) {

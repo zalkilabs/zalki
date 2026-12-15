@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"time"
@@ -105,18 +106,31 @@ func (opts *commandOptions) initLogger(cmd *cobra.Command) error {
 		return err
 	}
 	declare := installDeclarations(opts.registry, paths.ConfigFile.Value)
-	if cmd.Name() == "uninstall" {
+	if cmd.Name() == "uninstall" || logPathUnreachable(cfg.File) {
 		declare = nil
 	}
 	if err := install.CheckLogFile(declare, cfg.File, paths.StateDir.Value, opts.home); err != nil {
 		return err
 	}
-	logger, err := logging.New(cfg, cmd.ErrOrStderr())
+	logger, err := logging.New(cfg, logFallback(cmd, cfg.File))
 	if err != nil {
 		return err
 	}
 	opts.logger = logger.With("app", "zalki", "version", bus.BuildVersion(), "pid", os.Getpid(), "component", cmd.Name())
 	return nil
+}
+
+// logFallback is where events go when the log file cannot be written. A client or
+// its model reads what a hook or a wake helper prints, at every call, so those
+// drop them. Doctor names an unusable state folder or custom log path.
+func logFallback(cmd *cobra.Command, file string) io.Writer {
+	switch cmd.Name() {
+	case "hook", "cursor-listen", "grok-listen", "agy-listen":
+		if file != "-" {
+			return io.Discard
+		}
+	}
+	return cmd.ErrOrStderr()
 }
 
 func (opts *commandOptions) loggerConfig(paths config.Paths) (logging.Config, error) {

@@ -17,6 +17,9 @@ func TestExitCodeComposition(t *testing.T) {
 		want int
 	}{
 		"update available":             {errPluginUpdateAvailable, 2},
+		"list is incomplete":           {errListIncomplete, exitListIncomplete},
+		"list incomplete wrapped":      {fmt.Errorf("list: %w", errListIncomplete), 1},
+		"list incomplete joined":       {errors.Join(errListIncomplete, cleanup), 1},
 		"zalki replaced":               {errZalkiReplaced, exitReplaced},
 		"unsafe plugins folder":        {errUnsafePluginsDir, 0},
 		"ordinary":                     {errors.New("ordinary"), 1},

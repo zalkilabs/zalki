@@ -11166,5 +11166,83 @@
       }
     },
     "reason": "Move call identity, listener offers and inbox queries from Store into private policy owners, and route listener acquisition through Service."
+  },
+  {
+    "base_commit": "1d66730567c5e9a41590b31410d606b04eca9263",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/logging.CheckFile"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/logging.CheckFile": "func(path string) error"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.DiagnosticReport": {
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n\tWaitingMessages\t\tWaitingMessageCounts\t\t`json:\"-\"`\n}",
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tSessionsUnreadable\tbool\t\t\t\t`json:\"-\"`\n\tUnusableFolders\t\t[]string\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n\tWaitingMessages\t\tWaitingMessageCounts\t\t`json:\"-\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Diagnostics report incomplete session lists, unusable state paths and unusable log paths, and retain the rest of the report. These are the API changes for collecting and reporting those results and checking whether a configured file log can be used."
+  },
+  {
+    "base_commit": "1d66730567c5e9a41590b31410d606b04eca9263",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/logging.CheckFile"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/logging.CheckFile": "func(path string) error"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/bus.DiagnosticReport": {
+            "before": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n\tWaitingMessages\t\tWaitingMessageCounts\t\t`json:\"-\"`\n}",
+            "after": "DiagnosticReport struct {\n\tSessionScanComplete\tbool\t\t\t\t`json:\"-\"`\n\tSessionsUnreadable\tbool\t\t\t\t`json:\"-\"`\n\tUnusableFolders\t\t[]string\t\t\t`json:\"-\"`\n\tAgents\t\t\t[]AgentDiagnostic\t\t`json:\"agents\"`\n\tRuntime\t\t\tRuntimeInfo\t\t\t`json:\"runtime\"`\n\tRuntimes\t\t[]RuntimeInfo\t\t\t`json:\"runtimes\"`\n\tUntrackedProcesses\t[]model.ProcessRef\t\t`json:\"untracked_processes\"`\n\tSessions\t\t[]model.SessionDiagnostic\t`json:\"sessions\"`\n\tNotes\t\t\t[]string\t\t\t`json:\"notes\"`\n\tAdapterStates\t\tmap[string][]json.RawMessage\t`json:\"-\"`\n\tForeignHooks\t\t[]ForeignHooks\t\t\t`json:\"foreign_hooks\"`\n\tWaitingMessages\t\tWaitingMessageCounts\t\t`json:\"-\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Diagnostics report incomplete session lists, unusable state paths and unusable log paths, and retain the rest of the report. These are the API changes for collecting and reporting those results and checking whether a configured file log can be used."
   }
 ]

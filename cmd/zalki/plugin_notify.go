@@ -127,6 +127,10 @@ func loadNotifyRecord(state string) (notifyRecord, error) {
 		return empty, errors.New("the notification state file is not a private file of this user")
 	}
 	raw, err := statefile.ReadBytes(path, notifyFileLimit)
+	if errors.Is(err, statefile.ErrInvalidFile) {
+		// It opened and is too large or no file: no change of access helps.
+		return empty, errNotifyInvalid
+	}
 	if err != nil {
 		return empty, err
 	}
@@ -137,7 +141,7 @@ func loadNotifyRecord(state string) (notifyRecord, error) {
 func decodeNotifyRecord(raw []byte) (notifyRecord, error) {
 	var record notifyRecord
 	if len(raw) > notifyFileLimit || statefile.DecodeStrictRecordJSON(raw, &record) != nil || record.Attempts == nil || !record.valid() || !canonicalJSON(raw, record) {
-		return notifyRecord{}, errors.New("the notification state file is not valid")
+		return notifyRecord{}, errNotifyInvalid
 	}
 	return record, nil
 }
@@ -428,6 +432,9 @@ func notifyNotes(store bus.Store) []string {
 	service := "gui/" + strconv.Itoa(os.Getuid()) + "/" + backgroundLabel
 	resume := fmt.Sprintf(noteNotifyResume, service, shellQuote(filepath.Join(store.Dir(), "plugins", notifyFileName)))
 	switch {
+	case err != nil && !errors.Is(err, errNotifyInvalid):
+		// A file that was not read may be good, so nothing says to delete it.
+		return []string{fmt.Sprintf(noteNotifyUnreadable, shellQuote(notifyPath(store.Dir())))}
 	case err != nil:
 		return []string{noteNotifyInvalid, resume}
 	case record.InFlight == nil:

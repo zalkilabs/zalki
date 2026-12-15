@@ -8,6 +8,9 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/zalkilabs/zalki/internal/config"
+	"github.com/zalkilabs/zalki/internal/logging"
 )
 
 func sameLogConfigFile(a, b string) (bool, error) {
@@ -60,8 +63,28 @@ func absoluteLogPath(path string) (string, error) {
 	return filepath.Abs(path)
 }
 
+// logPathUnreachable is a log path that cannot even be looked at, as behind a closed
+// folder, a file where a folder belongs, or a link that goes round. Such a path cannot be
+// written either, so it cannot harm a file that the log checks protect.
+func logPathUnreachable(path string) bool {
+	_, err := os.Stat(path)
+	return err != nil && !errors.Is(err, os.ErrNotExist)
+}
+
+func customLogCheck(settings config.Settings) (doctorCheck, bool) {
+	path := settings.LogFile.Value
+	if settings.LogFileFromState || path == "-" || settings.LogLevel.Value == "off" || logging.CheckFile(path) == nil {
+		return doctorCheck{}, false
+	}
+	return doctorCheck{
+		Name:   "Zalki cannot write to this log file: " + plainText(path),
+		Status: checkNote,
+		Fix:    "give yourself write access to the private file and its folder, or choose a different log file",
+	}, true
+}
+
 func checkLogConfigFile(path, configFile string) error {
-	if path == "-" {
+	if path == "-" || logPathUnreachable(path) {
 		return nil
 	}
 	same, err := sameLogConfigFile(path, configFile)
