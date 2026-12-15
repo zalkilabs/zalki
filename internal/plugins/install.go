@@ -34,7 +34,7 @@ var maxInstallFiles = 10000
 // maxInstallBytes caps the copied source size; tests lower it.
 var maxInstallBytes int64 = 200 << 20
 
-// installTimeout stops a build that runs too long; tests shorten it.
+// installTimeout stops a build that runs too long when the caller names no time; tests shorten it.
 var installTimeout = 10 * time.Minute
 
 // InstallAccess lists the kinds of access an author asks for. A kind that is
@@ -667,12 +667,14 @@ func (l *installLog) Write(p []byte) (int, error) {
 // RunInstallBuild runs the literal build argv in the staged copy without a
 // shell, with goBuildEnv and caches in a private folder next to log that is
 // removed afterwards. It has no sandbox. Output goes to log.
-func RunInstallBuild(ctx context.Context, tool InstallTool, argv []string, dir, log string) (err error) {
+// A zero timeout means the default.
+func RunInstallBuild(ctx context.Context, timeout time.Duration, tool InstallTool, argv []string, dir, log string) (err error) {
 	output, err := os.OpenFile(log, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) //nolint:gosec // G304: our own staging log.
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, installTimeout)
+	timeout = cmp.Or(timeout, installTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// Check the reviewed bytes again right before running them.
 	if sum, err := hashInstallTool(tool.Path); err != nil || sum != tool.SHA256 {
@@ -707,7 +709,7 @@ func RunInstallBuild(ctx context.Context, tool InstallTool, argv []string, dir, 
 	case over:
 		err = errors.Join(err, installError("build output passed %d MiB, so the build was stopped", maxInstallLog>>20))
 	case ctx.Err() != nil:
-		err = errors.Join(err, installError("build stopped after %s", installTimeout))
+		err = errors.Join(err, installError("build stopped after %s", timeout))
 	case errors.Is(err, exec.ErrWaitDelay):
 		err = errors.Join(err, installError("the build left a background process holding its output; the output pipes were closed"))
 	}

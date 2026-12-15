@@ -1,6 +1,7 @@
 package bus
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,7 +15,7 @@ import (
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
-// watchTTL is how long a one-shot completion watch stays armed.
+// watchTTL is how long a one-shot completion watch stays armed by default.
 const watchTTL = 12 * time.Hour
 
 // statusLineLimit is the maximum status text copied from a Stop hook.
@@ -66,7 +67,7 @@ func (s *Service) Watch(actor, key, to string) (WatchResult, error) {
 			return nil
 		}
 		now := time.Now().UTC()
-		expires := now.Add(watchTTL).Format(time.RFC3339Nano)
+		expires := now.Add(cmp.Or(s.Store.watchLife, watchTTL)).Format(time.RFC3339Nano)
 		if err := s.Store.saveWatch(Watch{Schema: recordSchema, Watcher: watcher.ID, Target: target.ID, CreatedAt: now.Format(time.RFC3339Nano), ExpiresAt: expires}); err != nil {
 			return err
 		}
@@ -99,20 +100,31 @@ func (s Store) saveWatch(v Watch) error {
 	return s.writeRecord(path, v)
 }
 
-// consumeWatches removes due watches on target. A watch created after asOf stays
-// armed so a Stop already in progress cannot consume a subscription to the next turn.
-// Expired watches are removed and not returned.
-func (s Store) consumeWatches(target string, asOf time.Time) ([]Watch, error) {
+// claimFunc is called for each due watch, with the journal lock held, before
+// the watch file is removed. A claim error keeps the watch. The optional
+// callback runs after successful removal.
+type claimFunc func(Watch) (removed func(), err error)
+
+// consumeWatches claims and removes due watches on target. A watch created after
+// asOf stays armed so a Stop already in progress cannot consume a subscription to
+// the next turn. Expired watches are removed and not claimed. The returned
+// watches are the ones that were claimed and removed; they come back together
+// with the first error, so the caller can still deliver what was claimed.
+func (s Store) consumeWatches(target string, asOf time.Time, claim claimFunc) ([]Watch, error) {
 	var due []Watch
 	err := s.locked(func() (err error) {
-		due, err = s.consumeWatchesLocked(target, asOf)
+		due, err = s.consumeWatchesLocked(target, asOf, claim)
 		return err
 	})
 	return due, err
 }
 
 // consumeWatchesLocked is consumeWatches for a caller already holding the journal lock.
-func (s Store) consumeWatchesLocked(target string, asOf time.Time) ([]Watch, error) {
+// A watch is removed only after claim saved its notice. The callback for
+// immediate delivery runs only after removal. Approval can release an already
+// held notice independently. A failed claim or removal keeps the watch for a
+// retry, and the other watches are still handled.
+func (s Store) consumeWatchesLocked(target string, asOf time.Time, claim claimFunc) ([]Watch, error) {
 	var due []Watch
 	if _, err := s.sessionPath(target); err != nil {
 		return nil, err
@@ -125,24 +137,40 @@ func (s Store) consumeWatchesLocked(target string, asOf time.Time) ([]Watch, err
 	if err != nil {
 		return nil, err
 	}
+	var first error
 	now := time.Now()
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
-		watch, consumed, err := consumeWatchFile(path, target, asOf, now)
+		watch, isDue, err := readDueWatch(path, target, asOf, now)
 		if err != nil {
-			return nil, err
+			return due, errors.Join(first, err)
 		}
-		if consumed {
-			due = append(due, watch)
+		if !isDue {
+			continue
 		}
+		removed, err := claim(watch)
+		if err != nil {
+			first = errors.Join(first, err)
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			first = errors.Join(first, err)
+			continue
+		}
+		if removed != nil {
+			removed()
+		}
+		due = append(due, watch)
 	}
-	return due, nil
+	return due, first
 }
 
-func consumeWatchFile(path, target string, asOf, now time.Time) (Watch, bool, error) {
+// readDueWatch reads one watch file. It removes a file that is expired or names
+// another target, and keeps one that is created after asOf. A due watch stays in place.
+func readDueWatch(path, target string, asOf, now time.Time) (Watch, bool, error) {
 	var watch Watch
 	if err := readRecord(path, &watch, &watch.Schema); err != nil {
 		return Watch{}, false, err
@@ -160,9 +188,6 @@ func consumeWatchFile(path, target string, asOf, now time.Time) (Watch, bool, er
 		if createdErr == nil && created.After(asOf) {
 			return Watch{}, false, nil
 		}
-	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Watch{}, false, err
 	}
 	return watch, true, nil
 }
@@ -212,68 +237,143 @@ func completionBody(subject model.Session, event, line string) string {
 	return body
 }
 
-func (s *Service) notifyWatches(ctx context.Context, actor string, event agent.HookInput, life agent.Lifecycle, asOf time.Time, fences ...sessionFence) error {
-	kind, ok := completionKind(event, life)
-	if !ok {
-		return nil
+// reservedNotice is a notice that is saved in the journal and not yet delivered.
+type reservedNotice struct {
+	msg    model.Message
+	target model.Session
+}
+
+// noticeID reserves one server-derived message ID per armed watch. A Stop
+// and an exit can both retry the same watch and must find the first notice.
+func noticeID(watch Watch) string {
+	return derivedID("zalki/watch-notice/v1", watch.Watcher, watch.Target, watch.CreatedAt, watch.ExpiresAt)
+}
+
+// endedClaim claims a watch with the notice that its target has ended.
+func endedClaim(s *Service, subject model.Session, out *[]reservedNotice) claimFunc {
+	return noticeClaim(s, func() (model.Session, error) { return subject, nil },
+		func(v model.Session) string { return completionBody(v, "ended", "") }, out)
+}
+
+// noticeClaim returns the claim for the watches of one subject. It saves the
+// notice of each watch (the caller holds the journal lock) and, once the watch is
+// removed, adds it to out to be delivered after the lock is released. subject is
+// read at the first watch.
+func noticeClaim(s *Service, subject func() (model.Session, error), body func(model.Session) string, out *[]reservedNotice) claimFunc {
+	var from model.Session
+	var read bool
+	return func(watch Watch) (func(), error) {
+		if !read {
+			v, err := subject()
+			if err != nil {
+				return nil, err
+			}
+			from, read = v, true
+		}
+		notice, open, err := s.reserveNotice(watch, from, body(from))
+		if err != nil || !open {
+			return nil, err
+		}
+		return func() { *out = append(*out, notice) }, nil
 	}
-	watches, err := consumeHookWatches(s.Store, actor, asOf, fences...)
-	if err != nil || len(watches) == 0 {
-		return err
+}
+
+// reserveNotice saves the notice of one watch. The caller holds the journal lock.
+// It returns true when the notice still needs deliverNotices: it is to be sent,
+// or it was refused now and the caller may report that. It returns false when the
+// watcher no longer exists, when the notice is held for an approval, and when an
+// earlier call saved it and it was sent, held or refused since. A saved notice
+// that was never sent (the process stopped before its watch was removed) is
+// returned again.
+func (s *Service) reserveNotice(watch Watch, subject model.Session, body string) (reservedNotice, bool, error) {
+	current, err := s.Store.session(watch.Watcher)
+	if errors.Is(err, os.ErrNotExist) {
+		return reservedNotice{}, false, nil
 	}
-	var subject model.Session
-	err = s.Store.readLocked(func() error {
-		var err error
-		subject, err = sessionUnderFence(s.Store, actor, fences...)
-		return err
-	})
 	if err != nil {
-		return err
+		return reservedNotice{}, false, err
 	}
-	body := completionBody(subject, kind, statusLine(event.LastAssistantMessage))
+	id := noticeID(watch)
+	if saved, err := s.Store.message(id); err == nil {
+		if saved.Kind != model.NoticeKind || saved.From != watch.Target || saved.To != watch.Watcher {
+			return reservedNotice{}, false, model.NewError(model.CodeInvalidIdentity, "saved watch notice identity mismatch")
+		}
+		// It goes to the registration it was saved for, or to none.
+		current.Generation = saved.TargetGeneration
+		return reservedNotice{msg: saved, target: current}, unsentNotice(saved), nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return reservedNotice{}, false, err
+	}
+	at := model.Timestamp()
+	msg := model.Message{
+		Schema: recordSchema, ID: id, Kind: model.NoticeKind, From: subject.ID, FromName: subject.Name,
+		FromLabel: "Zalki", To: current.ID, Body: body,
+		TargetGeneration: current.Generation, CreatedAt: at, Status: model.StatusAttempting, History: model.OpenHistory(at),
+	}
+	if current.State == model.StateApproval {
+		if err := approvals(s.Store).holdForApproval(&msg); err != nil {
+			if moveErr := msg.SettleNotSent(model.ErrorCodeOf(err), err.Error()); moveErr != nil {
+				return reservedNotice{}, false, moveErr
+			}
+		}
+	}
+	if err := approvals(s.Store).saveReservation(msg); err != nil {
+		return reservedNotice{}, false, err
+	}
+	// A held notice is delivered later, when the prompt is answered.
+	return reservedNotice{msg: msg, target: current}, !msg.IsQueuedForApproval(), nil
+}
+
+// unsentNotice reports whether the watch still owns the delivery attempt.
+// Approval release saves an attempting record before dispatching it. The
+// earlier held entry lets a watch retry leave that job with approval release.
+func unsentNotice(msg model.Message) bool {
+	if msg.Status != model.StatusAttempting || msg.Receipt != nil || msg.AcknowledgedAt != "" {
+		return false
+	}
+	for _, entry := range msg.History {
+		if entry.Held {
+			return false
+		}
+	}
+	return true
+}
+
+// deliverNotices sends the saved notices, outside the journal lock, and returns
+// the first failure. A notice that was refused when it was saved is not sent. With
+// checkReceipt, a receipt that carries an error is a failure too.
+func (s *Service) deliverNotices(ctx context.Context, notices []reservedNotice, checkReceipt bool) error {
 	var first error
-	for _, watch := range watches {
-		if _, err := s.deliverCompletion(ctx, watch.Watcher, subject, body); err != nil && first == nil {
+	for _, n := range notices {
+		msg, err := n.msg, error(nil)
+		if msg.Status == model.StatusAttempting {
+			msg, err = s.deliverReserved(ctx, n.msg, n.target)
+		}
+		if err == nil && checkReceipt && msg.Receipt != nil && msg.Receipt.Error != "" && !msg.IsQueuedForApproval() {
+			err = model.NewError(model.CodeUnavailable, "completion notice was not delivered")
+		}
+		if err != nil && first == nil {
 			first = err
 		}
 	}
 	return first
 }
 
-func (s *Service) deliverCompletion(ctx context.Context, watcherID string, subject model.Session, body string) (model.Message, error) {
-	var msg model.Message
-	var target model.Session
-	var fresh bool
-	err := s.Store.locked(func() error {
-		current, err := s.Store.session(watcherID)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		target = current
-		at := model.Timestamp()
-		msg = model.Message{
-			Schema: recordSchema, ID: newID(), Kind: model.NoticeKind, From: subject.ID, FromName: subject.Name,
-			FromLabel: "Zalki", To: current.ID, Body: body,
-			TargetGeneration: current.Generation, CreatedAt: at, Status: model.StatusAttempting, History: model.OpenHistory(at),
-		}
-		if current.State == model.StateApproval {
-			if err := approvals(s.Store).holdForApproval(&msg); err != nil {
-				if moveErr := msg.SettleNotSent(model.ErrorCodeOf(err), err.Error()); moveErr != nil {
-					return moveErr
-				}
-			}
-		} else {
-			fresh = true
-		}
-		return approvals(s.Store).saveReservation(msg)
-	})
-	if err != nil || !fresh || msg.ID == "" {
-		return msg, err
+func (s *Service) notifyWatches(ctx context.Context, actor string, event agent.HookInput, life agent.Lifecycle, asOf time.Time, fences ...sessionFence) error {
+	kind, ok := completionKind(event, life)
+	if !ok {
+		return nil
 	}
-	return s.deliverReserved(ctx, msg, target)
+	var notices []reservedNotice
+	claim := noticeClaim(s, func() (model.Session, error) { return sessionUnderFence(s.Store, actor, fences...) },
+		func(subject model.Session) string {
+			return completionBody(subject, kind, statusLine(event.LastAssistantMessage))
+		}, &notices)
+	_, claimErr := consumeHookWatches(s.Store, actor, asOf, claim, fences...)
+	if err := s.deliverNotices(ctx, notices, false); claimErr == nil {
+		return err
+	}
+	return claimErr
 }
 
 // NoticeDeliveryError reports best-effort notice failures separately from
@@ -288,6 +388,8 @@ func (e *NoticeDeliveryError) Unwrap() error { return e.Err }
 // NoticeExitedSessions delivers an ended notice for each unexpired watch whose
 // target is retired or has positive exit evidence. List and prune call it
 // when they observe that exit. An expired watch is removed and not delivered.
+// A read error for one session does not stop the notices of the others; the
+// error is returned at the end, and wins over a delivery failure.
 func (s *Service) NoticeExitedSessions(ctx context.Context) error {
 	var exited []model.Session
 	err := s.Store.locked(func() error {
@@ -306,15 +408,19 @@ func (s *Service) NoticeExitedSessions(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var first error
+	var first, hard error
 	for _, subject := range exited {
-		watches, err := s.Store.consumeWatches(subject.ID, time.Now())
-		if err != nil {
-			return err
+		var notices []reservedNotice
+		claim := endedClaim(s, subject, &notices)
+		if _, err := s.Store.consumeWatches(subject.ID, time.Now(), claim); err != nil {
+			hard = errors.Join(hard, err)
 		}
-		if err := s.deliverEnded(ctx, subject, watches); err != nil && first == nil {
+		if err := s.deliverNotices(ctx, notices, true); err != nil && first == nil {
 			first = err
 		}
+	}
+	if hard != nil {
+		return hard
 	}
 	if first != nil {
 		return &NoticeDeliveryError{Err: first}
@@ -322,26 +428,9 @@ func (s *Service) NoticeExitedSessions(ctx context.Context) error {
 	return nil
 }
 
-// deliverEnded sends the ended notice for subject to each consumed watch and
-// returns the first delivery failure.
-func (s *Service) deliverEnded(ctx context.Context, subject model.Session, watches []Watch) error {
-	var first error
-	body := completionBody(subject, "ended", "")
-	for _, watch := range watches {
-		message, err := s.deliverCompletion(ctx, watch.Watcher, subject, body)
-		if err == nil && message.Receipt != nil && message.Receipt.Error != "" && !message.IsQueuedForApproval() {
-			err = model.NewError(model.CodeUnavailable, "completion notice was not delivered")
-		}
-		if err != nil && first == nil {
-			first = err
-		}
-	}
-	return first
-}
-
-func consumeHookWatches(s Store, actor string, asOf time.Time, fences ...sessionFence) ([]Watch, error) {
+func consumeHookWatches(s Store, actor string, asOf time.Time, claim claimFunc, fences ...sessionFence) ([]Watch, error) {
 	if len(fences) == 0 {
-		return s.consumeWatches(actor, asOf)
+		return s.consumeWatches(actor, asOf, claim)
 	}
 	var due []Watch
 	err := s.locked(func() error {
@@ -349,7 +438,7 @@ func consumeHookWatches(s Store, actor string, asOf time.Time, fences ...session
 			return err
 		}
 		var err error
-		due, err = s.consumeWatchesLocked(actor, asOf)
+		due, err = s.consumeWatchesLocked(actor, asOf, claim)
 		return err
 	})
 	return due, err

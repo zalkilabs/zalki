@@ -341,6 +341,7 @@ func runAgyServe(opts *commandOptions, cmd *cobra.Command) error {
 		OwnerAlive: func() bool { return service.Store.OwnerAlive(owner) },
 		Enabled:    func() bool { return agyWakeEnabled(opts) },
 		Ready:      func() error { report("armed"); return nil },
+		PerHour:    opts.snapshot.Settings.AntigravityWakesPerHour.Value,
 	})
 	if err != nil {
 		report("failed " + agyFixedReason(err))

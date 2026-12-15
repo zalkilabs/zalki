@@ -7,22 +7,32 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
 )
 
-// Run owns one foreground child; only the bounded feed API enters Store flock.
-// With a supervisedControl pipe, Run reports ready and stopped frames on it
-// instead of printing, and the plugin joins the host's process group, which
-// the supervisor owns. nil keeps the manual foreground behavior.
-func Run(ctx context.Context, store bus.Store, name string, output io.Writer, supervisedControl *os.File) (resultErr error) {
+// RunOptions configures the plugin host. Its zero value runs in the
+// foreground with the default feed-write allowance.
+type RunOptions struct {
+	Control          *os.File
+	FeedWriteTimeout time.Duration
+}
+
+// Run owns one plugin child; only the bounded feed API enters Store flock.
+// With a control pipe, Run reports ready and stopped frames on it instead of
+// printing, and the plugin joins the supervisor's process group.
+func Run(ctx context.Context, store bus.Store, name string, output io.Writer, options *RunOptions) (resultErr error) {
 	if ctx.Err() != nil {
 		return nil
 	}
+	if options == nil {
+		options = &RunOptions{}
+	}
 	var sup *supervision
-	if supervisedControl != nil {
-		sup = &supervision{file: supervisedControl}
+	if options.Control != nil {
+		sup = &supervision{file: options.Control}
 		var stop func()
 		output, stop = sup.readyPipe()
 		defer func() {
@@ -77,7 +87,7 @@ func Run(ctx context.Context, store bus.Store, name string, output io.Writer, su
 		return helloError(name, err)
 	}
 	service := &bus.Service{Store: store, PluginInbox: pluginfeed.AdmitPluginInbox, PluginSend: pluginfeed.BoundPluginSend(&status)}
-	requested, err = runV2Host(ctx, feed, service, &status, c, output, ready, enabled)
+	requested, err = runV2Host(ctx, feed, service, &status, c, output, ready, enabled, options.FeedWriteTimeout)
 	return err
 }
 

@@ -66,7 +66,7 @@ func TestFloodAdmissionPureHourlyWindowBoundaries(t *testing.T) {
 
 // applyFloodAdmission applies successful candidates only, as the host does.
 func applyFloodAdmission(state *FloodState, sender, id string, now time.Time) (bool, error) {
-	decision := DecideFloodAdmission(*state, sender, id, now)
+	decision := DecideFloodAdmission(*state, FloodLimits{}, sender, id, now)
 	if decision.Code != "" {
 		return false, NewError(decision.Code, "%s", decision.Reason)
 	}

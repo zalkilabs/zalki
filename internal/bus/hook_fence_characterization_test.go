@@ -200,7 +200,7 @@ func TestConsumeHookWatchesAppliesTheCapture(t *testing.T) {
 	for _, kind := range fenceKinds() {
 		store := fixtureStore(t)
 		v, _ := register(t, store, "cursor")
-		due, err := consumeHookWatches(store, v.ID, time.Now(), kind.make(v)...)
+		due, err := consumeHookWatches(store, v.ID, time.Now(), claimNothing, kind.make(v)...)
 		if kind.stale {
 			if !errors.Is(err, errStaleHook) {
 				t.Errorf("%s: error = %v, want a stale hook", kind.name, err)
@@ -215,11 +215,11 @@ func TestConsumeHookWatchesAppliesTheCapture(t *testing.T) {
 	// without a capture the missing target is not looked up at all.
 	store := fixtureStore(t)
 	missing := "cursor:00000000-0000-4000-8000-0000000000bb"
-	if _, err := consumeHookWatches(store, missing, time.Now()); err != nil {
+	if _, err := consumeHookWatches(store, missing, time.Now(), claimNothing); err != nil {
 		t.Errorf("no capture, missing record: error = %v, want none", err)
 	}
 	unbound := sessionFence{actor: missing, kind: "cursor"}
-	if _, err := consumeHookWatches(store, missing, time.Now(), unbound); !errors.Is(err, os.ErrNotExist) {
+	if _, err := consumeHookWatches(store, missing, time.Now(), claimNothing, unbound); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("unbound capture, missing record: error = %v, want a missing record", err)
 	}
 }

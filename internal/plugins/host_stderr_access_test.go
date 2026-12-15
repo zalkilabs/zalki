@@ -1,14 +1,18 @@
 package plugins
 
 import (
+	"bufio"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/zalkilabs/zalki/internal/bus"
+	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
 )
 
@@ -43,7 +47,7 @@ func TestHostStderrUsesMessageAccess(t *testing.T) {
 	}
 }
 
-func stderrAccessStore(t *testing.T, access pluginfeed.PluginAccess) bus.Store {
+func stderrAccessStore(t *testing.T, access pluginfeed.PluginAccess) (bus.Store, model.Session) {
 	t.Helper()
 	store, session := hostStore(t)
 	if len(access.Send) > 0 {
@@ -62,12 +66,12 @@ func stderrAccessStore(t *testing.T, access pluginfeed.PluginAccess) bus.Store {
 	if err := feed.EnablePluginFeed(true); err != nil {
 		t.Fatal(err)
 	}
-	return store
+	return store, session
 }
 
 func checkHostStderrAccess(t *testing.T, access pluginfeed.PluginAccess, hide bool) {
 	t.Helper()
-	store := stderrAccessStore(t, access)
+	store, _ := stderrAccessStore(t, access)
 	if err := os.WriteFile(filepath.Join(hostData(store), ".child-mode"), []byte("access-stderr"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -84,5 +88,52 @@ func checkHostStderrAccess(t *testing.T, access pluginfeed.PluginAccess, hide bo
 		}
 	} else if !strings.Contains(err.Error(), accessStderrSentinel) {
 		t.Fatalf("STATUS_ONLY_STDERR_WITHHELD: %v", err)
+	}
+}
+
+func closeFeedBeforeAck() error {
+	reader := bufio.NewReaderSize(os.Stdin, maxFrame+1)
+	for skipHostFrame(reader) {
+	}
+	offer, err := readFrame(reader)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stderr.WriteString(accessStderrSentinel); err != nil {
+		return err
+	}
+	if err := os.Stdin.Close(); err != nil {
+		return err
+	}
+	// After ACK, the host's next feed offer must hit the closed pipe while
+	// the child's stdout is open.
+	if err := writeFrame(os.Stdout, frame{Ack: offer.ID}); err != nil {
+		return err
+	}
+	time.Sleep(10 * time.Second)
+	return nil
+}
+
+func TestMessageAccessHostReturnsSafeFeedWriteError(t *testing.T) {
+	store, session := stderrAccessStore(t, pluginfeed.PluginAccess{Status: true, Receive: true})
+	if err := os.WriteFile(filepath.Join(hostData(store), ".child-mode"), []byte("feed-write-stderr"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, done := startHost(t, store)
+	waitHostFeedCut(t, store, "fake-notifier", "enabled")
+	if err := store.Update(session.ID, model.StateBusy, false); err != nil {
+		t.Fatal(err)
+	}
+	waitHostFeedFloor(t, store, "fake-notifier", session.ID)
+	if err := store.Update(session.ID, model.StateReady, false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, syscall.EPIPE) || err.Error() != "plugin feed write part 1 (0 bytes written)" {
+			t.Fatalf("unexpected host result: %v", err)
+		}
+	case <-time.After(childWait):
+		t.Fatal("host did not stop after the feed pipe closed")
 	}
 }

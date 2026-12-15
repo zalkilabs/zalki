@@ -265,26 +265,26 @@ func (o *exitObserver) processExited(ctx context.Context, ref procwatch.Identity
 // several servers observing one exit never deliver twice.
 func (o *exitObserver) notice(ctx context.Context, id string) {
 	s := o.service
-	subject, watches, err := s.consumeIfExited(id)
+	subject, notices, err := s.consumeIfExited(id)
 	if err != nil {
 		s.Store.logEvent(slog.LevelDebug, "watch.observer_skipped", eventData{Actor: id, Err: err})
-		return
 	}
-	if len(watches) == 0 {
+	if len(notices) == 0 {
 		return
 	}
 	s.Store.logEvent(slog.LevelInfo, "watch.exit_observed", eventData{Actor: subject.ID})
-	if err := s.deliverEnded(ctx, subject, watches); err != nil {
+	if err := s.deliverNotices(ctx, notices, true); err != nil {
 		s.Store.logEvent(slog.LevelWarn, "watch.observer_delivery_failed", eventData{Actor: subject.ID, Err: err})
 	}
 }
 
 // consumeIfExited repeats the exit decision on a fresh read under the journal
 // lock, so a session that re-registered since the scan is not reported as ended,
-// and then consumes its due watches.
-func (s *Service) consumeIfExited(id string) (model.Session, []Watch, error) {
+// and then claims its due watches. It returns the saved notices that are still
+// to be delivered, also when a claim failed.
+func (s *Service) consumeIfExited(id string) (model.Session, []reservedNotice, error) {
 	var subject model.Session
-	var watches []Watch
+	var notices []reservedNotice
 	err := s.Store.locked(func() error {
 		v, err := s.Store.session(id)
 		if err != nil {
@@ -294,10 +294,10 @@ func (s *Service) consumeIfExited(id string) (model.Session, []Watch, error) {
 			return nil
 		}
 		subject = v
-		watches, err = s.Store.consumeWatchesLocked(id, time.Now())
+		_, err = s.Store.consumeWatchesLocked(id, time.Now(), endedClaim(s, v, &notices))
 		return err
 	})
-	return subject, watches, err
+	return subject, notices, err
 }
 
 // claimObservation reports whether this server should sweep now. A recent

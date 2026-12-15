@@ -51,7 +51,7 @@ func (s Store) consumeFloodQuota(msg model.Message, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	decision := model.DecideFloodAdmission(floodQuota(state), derivedID("zalki/flood/sender/v1", msg.From), msg.ID, now)
+	decision := model.DecideFloodAdmission(floodQuota(state), s.sendLimits, derivedID("zalki/flood/sender/v1", msg.From), msg.ID, now)
 	switch {
 	case decision.Code == model.CodeRateLimited:
 		return model.FloodRetryError(decision.Reason, state.Target, now, decision.RetryAt)

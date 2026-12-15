@@ -168,3 +168,19 @@ func TestAnUnknownAnswerIsNotAWakeAndCountsAsUnanswered(t *testing.T) {
 		t.Fatalf("stopped %v", f.stopped)
 	}
 }
+
+func TestTheHourlyWakeLimitCanBeSet(t *testing.T) {
+	f := newWakerFixture(t, "exit 0")
+	f.waker.PerHour = 2
+	for i, want := range []error{nil, nil, errCapped} {
+		f.now = f.now.Add(10 * time.Second)
+		id := string(rune('a' + i))
+		f.probe.confirmed[id] = true
+		if err := f.waker.Wake(context.Background(), id); !errors.Is(err, want) {
+			t.Fatalf("wake %d: %v", i, err)
+		}
+	}
+	if f.calls(t) != 2 {
+		t.Fatalf("%d calls", f.calls(t))
+	}
+}

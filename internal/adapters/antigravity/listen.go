@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"sync"
@@ -63,6 +64,7 @@ func (Adapter) ListenWake(ctx context.Context, acquire func() (WakeLease, error)
 	defer cancel()
 	reason := newReason()
 	waker := NewWaker(opts.Env, leaseProbe{lease}, func(why string) { reason.set(why); cancel() })
+	waker.PerHour = cmp.Or(opts.PerHour, waker.PerHour)
 	go watch(ctx, lease, opts, func(why string) { reason.set(why); cancel() })
 	if opts.Ready != nil {
 		if err := opts.Ready(); err != nil {

@@ -122,6 +122,8 @@ func fakeAfterHello(state, mode string) (bool, error) {
 	switch mode {
 	case "access-stderr":
 		return true, failAfterAccessStderr(state)
+	case "feed-write-stderr":
+		return true, closeFeedBeforeAck()
 	case "unenabled-read":
 		// The hello asked only for feed; after hello_ok, a read is refused
 		// by name.

@@ -108,7 +108,7 @@ func (s pluginFiles) reservePluginInbox(index pluginInboxIndex, message model.Me
 	if len(index.Entries) >= 1000 || total+size > 16<<20 {
 		return model.NewError(model.CodeRateLimited, "plugin inbox is full")
 	}
-	decision := model.DecideFloodAdmission(index.Quota, model.DeriveUUID("zalki/flood/sender/v1", message.From), message.ID, now)
+	decision := model.DecideFloodAdmission(index.Quota, model.FloodLimits{}, model.DeriveUUID("zalki/flood/sender/v1", message.From), message.ID, now)
 	if decision.Code == model.CodeRateLimited {
 		return model.FloodRetryError(decision.Reason, message.To, now, decision.RetryAt)
 	}

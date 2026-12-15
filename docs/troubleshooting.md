@@ -114,8 +114,27 @@ it is: [install](install.md#install)).
 - `zalki config show` prints the settings in use and where each one came from
   (`--json` for JSON).
 
+- `zalki config set logging.max_file_bytes N` (64 KiB to 50 MiB, default 5 MiB)
+  and `logging.old_files N` (1 to 10, default 3) set when the log rotates and how
+  many old files are kept. Lowering the number does not delete files.
+
 Plugin output goes to private logs. Read one with `zalki plugins logs NAME`.
 The supervisor's own log is `plugins/.supervisor.log` in the state folder.
+
+## Limits you can change
+
+Set one with `zalki config set KEY VALUE`. Running clients use it after you
+restart or reconnect them.
+
+| Key | Default | Range | What it limits |
+| --- | --- | --- | --- |
+| `sends.per_pair_per_hour` | 120 | 1 to 120 | Messages one session takes from one sender in an hour |
+| `sends.per_receiver_per_hour` | 400 | 1 to 400 | Messages one session takes from all senders in an hour |
+| `wakes.per_pair_per_hour` | 20 | 0 to 1000 | Messages from one sender that may wake an idle chat in an hour (0: no limit) |
+| `wakes.per_receiver_per_hour` | 0 | 0 to 1000 | The same for all senders together (0: no limit) |
+| `antigravity.wakes_per_hour` | 20 | 1 to 1000 | One more limit, only for Antigravity CLI: turns the wake helper of one chat starts in an hour. Applies when the helper next starts |
+| `watches.expire_after` | 12h | 1m to 168h | How long a new watch waits for its agent |
+| `plugins.install_timeout` | 10m | 1m to 1h | How long a plugin build may run |
 
 ## Common refusals
 

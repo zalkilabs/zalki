@@ -3,6 +3,7 @@
 package logging
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"log/slog"
@@ -16,7 +17,14 @@ type Config struct {
 	Level            string
 	File             string // Absolute path, or "-" for stderr only.
 	ExistingStateDir string // Default sink starts only after the journal exists.
+	MaxFileBytes     int64  // The file rotates before it grows past this; zero: 5 MiB.
+	OldFiles         int    // How many rotated files are kept; zero: 3.
 }
+
+const (
+	defaultMaxFileBytes int64 = 5 << 20
+	defaultOldFiles           = 3
+)
 
 func New(config Config, stderr io.Writer) (*slog.Logger, error) {
 	var level slog.Level
@@ -43,7 +51,7 @@ func New(config Config, stderr io.Writer) (*slog.Logger, error) {
 			return nil, errors.New("log file must be an absolute path or - for stderr")
 		}
 		output = &fallbackWriter{
-			primary:  &rotatingWriter{path: config.File, stateRoot: config.ExistingStateDir, maxBytes: 5 * 1024 * 1024, backups: 3},
+			primary:  &rotatingWriter{path: config.File, stateRoot: config.ExistingStateDir, maxBytes: cmp.Or(config.MaxFileBytes, defaultMaxFileBytes), backups: cmp.Or(config.OldFiles, defaultOldFiles)},
 			fallback: stderr,
 		}
 	}

@@ -249,6 +249,10 @@ func (c *child) stop(cause error) error {
 	}
 	if c.readMode.Load() {
 		// Its stderr may hold message text, so it is not shown.
+		var feedErr *feedWriteError
+		if errors.As(cause, &feedErr) {
+			return feedErr
+		}
 		return errors.New("plugin request host failed")
 	}
 	return fmt.Errorf("%w; child stderr: %s", cause, plainStderr(c.stderr))

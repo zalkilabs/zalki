@@ -45,6 +45,8 @@ type WakeOptions struct {
 	Ready func() error
 	// Interval is how often the watch looks; zero means two seconds.
 	Interval time.Duration
+	// PerHour is the most turns this helper starts in one hour; zero means the adapter's default.
+	PerHour int
 }
 
 // StopError says why a wake helper ended on its own. The reason is a fixed text

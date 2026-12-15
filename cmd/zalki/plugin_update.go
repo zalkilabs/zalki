@@ -74,6 +74,9 @@ func newPluginUpdateCommand(opts *commandOptions) *cobra.Command {
 				store = service.Store
 			}
 			p := &pluginInstaller{cmd: cmd, store: store, flags: flags, home: opts.home, name: args[0]}
+			if !check {
+				p.buildTimeout = opts.pluginBuildTimeout()
+			}
 			folder := ""
 			if len(args) == 2 {
 				folder = args[1]
@@ -254,7 +257,7 @@ func (p *pluginInstaller) dryRun(folder string) (err error) {
 	defer restoreSignalsOnCancel(p.cmd.Context())()
 	if len(p.source.Manifest.Build) > 0 {
 		log := filepath.Join(staging, "build.log")
-		if err := plugins.RunInstallBuild(p.cmd.Context(), p.tool, p.source.Manifest.Build, p.source.Dir, log); err != nil {
+		if err := plugins.RunInstallBuild(p.cmd.Context(), p.buildTimeout, p.tool, p.source.Manifest.Build, p.source.Dir, log); err != nil {
 			return errors.Join(fmt.Errorf("dry run failed: %w. The log was not kept", err), p.say("%s\n", plainLines(plugins.TailInstallLog(log, 20))))
 		}
 	}

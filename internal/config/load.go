@@ -39,7 +39,11 @@ func loadContent(input Inputs, paths Paths, raw []byte, exists bool) (Snapshot, 
 			return result, err
 		}
 	}
-	result.Settings, err = resolveSettings(input, paths, content, fileValues(file))
+	values := fileValues(file)
+	result.Settings, err = resolveSettings(input, paths, content, values)
+	if err == nil {
+		err = resolveBoundedSettings(content, values, &result.Settings)
+	}
 	return result, err
 }
 
@@ -65,6 +69,9 @@ func fileValues(file fileSettings) map[string]string {
 		values["messages.max_body_bytes"] = strconv.Itoa(*file.Messages.MaxBodyBytes)
 	}
 	for key, value := range map[string]*int{
+		"antigravity.wakes_per_hour": file.Antigravity.WakesPerHour,
+		"logging.max_file_bytes":     file.Logging.MaxFileBytes, "logging.old_files": file.Logging.OldFiles,
+		"sends.per_pair_per_hour": file.Sends.PerPairPerHour, "sends.per_receiver_per_hour": file.Sends.PerReceiverPerHour,
 		"wakes.per_pair_per_hour": file.Wakes.PerPairPerHour, "wakes.per_receiver_per_hour": file.Wakes.PerReceiverPerHour,
 	} {
 		if value != nil {
@@ -76,10 +83,13 @@ func fileValues(file fileSettings) map[string]string {
 		"codex.daemon_check_wait":         file.Codex.DaemonCheckWait,
 		"codex.daemon_restart_wait":       file.Codex.DaemonRestartWait,
 		"messages.unconfirmed_after":      file.Messages.UnconfirmedAfter,
+		"plugins.feed_write_timeout":      file.Plugins.FeedWriteTimeout,
 		"prune.retired_older_than":        file.Prune.RetiredOlderThan,
 		"list.hide_idle_after":            file.List.HideIdleAfter,
 		"sessions.busy_stale_after":       file.Sessions.BusyStaleAfter,
 		"sessions.inactive_warning_after": file.Sessions.InactiveWarningAfter,
+		"plugins.install_timeout":         file.Plugins.InstallTimeout,
+		"watches.expire_after":            file.Watches.ExpireAfter,
 	} {
 		if value != nil {
 			values[key] = *value

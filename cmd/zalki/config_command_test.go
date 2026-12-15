@@ -55,13 +55,6 @@ const defaultConfigShow = `{
   },
   "file_exists": false,
   "settings": {
-    "antigravity": {
-      "idle_wake": {
-        "value": true,
-        "source": "default",
-        "origin": "default antigravity.idle_wake"
-      }
-    },
     "codex": {
       "allow_queue_fallback": {
         "value": false,
@@ -102,6 +95,28 @@ const defaultConfigShow = `{
         "value": %q,
         "source": "default",
         "origin": "default logging.file (derived from state_dir)"
+      },
+      "max_file_bytes": {
+        "value": 5242880,
+        "source": "default",
+        "origin": "default logging.max_file_bytes"
+      },
+      "old_files": {
+        "value": 3,
+        "source": "default",
+        "origin": "default logging.old_files"
+      }
+    },
+    "plugins": {
+      "feed_write_timeout": {
+        "value": "1s",
+        "source": "default",
+        "origin": "default plugins.feed_write_timeout"
+      },
+      "install_timeout": {
+        "value": "10m0s",
+        "source": "default",
+        "origin": "default plugins.install_timeout"
       }
     },
     "prune": {
@@ -130,6 +145,25 @@ const defaultConfigShow = `{
         "origin": "default sessions.inactive_warning_after"
       }
     },
+    "sends": {
+      "per_pair_per_hour": {
+        "value": 120,
+        "source": "default",
+        "origin": "default sends.per_pair_per_hour"
+      },
+      "per_receiver_per_hour": {
+        "value": 400,
+        "source": "default",
+        "origin": "default sends.per_receiver_per_hour"
+      }
+    },
+    "watches": {
+      "expire_after": {
+        "value": "12h0m0s",
+        "source": "default",
+        "origin": "default watches.expire_after"
+      }
+    },
     "wakes": {
       "per_pair_per_hour": {
         "value": 20,
@@ -140,6 +174,18 @@ const defaultConfigShow = `{
         "value": 0,
         "source": "default",
         "origin": "default wakes.per_receiver_per_hour"
+      }
+    },
+    "antigravity": {
+      "idle_wake": {
+        "value": true,
+        "source": "default",
+        "origin": "default antigravity.idle_wake"
+      },
+      "wakes_per_hour": {
+        "value": 20,
+        "source": "default",
+        "origin": "default antigravity.wakes_per_hour"
       }
     }
   }
@@ -200,7 +246,7 @@ func checkBadFile(t *testing.T, err error, printed, want string) {
 	if err == nil || errors.Unwrap(err) == nil || errors.Unwrap(err).Error() != want || printed != "" {
 		t.Fatalf("bad-file fixture: %v, %q", err, printed)
 	}
-	if got := errorLines(err); got != "Failed: the setting logging.lvl cannot be used: unknown key.\nNext: remove it or check the spelling. Allowed keys are file, level." {
+	if got := errorLines(err); got != "Failed: the setting logging.lvl cannot be used: unknown key.\nNext: remove it or check the spelling. Allowed keys are file, level, max_file_bytes, old_files." {
 		t.Fatalf("bad-file words: %q", got)
 	}
 }
@@ -209,7 +255,7 @@ func TestConfigBadFileAndRecovery(t *testing.T) {
 	home := configTestHome(t)
 	path := filepath.Join(home, ".config", "zalki", "config.json")
 	writeConfigFixture(t, path, "{\n  \"logging\": {\n    \"lvl\": \"debug\"\n  }\n}\n")
-	want := path + " line 3, key \"logging.lvl\": unknown key. Remove it or check the spelling. Allowed keys are file, level"
+	want := path + " line 3, key \"logging.lvl\": unknown key. Remove it or check the spelling. Allowed keys are file, level, max_file_bytes, old_files"
 	out, diagnostic, err := execute(t, home, "", "config", "show", "--log-level", "debug", "--log-file", "-")
 	checkBadFile(t, err, out+diagnostic, want)
 	for _, command := range [][]string{{"config", "path"}, {"version"}, {"--help"}} {
@@ -336,7 +382,7 @@ func TestConfigActualCLI(t *testing.T) {
 	}
 	writeConfigFixture(t, path, "{\n  \"logging\": {\n    \"lvl\": \"debug\"\n  }\n}\n")
 	out, diagnostic, err = run("config", "show", "--json")
-	want := "Failed: the setting logging.lvl cannot be used: unknown key.\nNext: remove it or check the spelling. Allowed keys are file, level.\n"
+	want := "Failed: the setting logging.lvl cannot be used: unknown key.\nNext: remove it or check the spelling. Allowed keys are file, level, max_file_bytes, old_files.\n"
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 || out != "" || diagnostic != want {
 		t.Fatalf("actual bad-file show: %v %q %q", err, out, diagnostic)

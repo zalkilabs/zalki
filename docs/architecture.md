@@ -50,8 +50,8 @@ no background service. Where the folder is: [install](install.md#install).
   included, until the write is finished. If you use [plugins](plugins.md),
   `plugins/` holds each plugin's record, program, data and log.
 - **Log.** `logs/zalki.jsonl` holds IDs, statuses and timings. It has no message
-  text, capabilities, names or paths. It rotates at 5 MiB and keeps three older
-  files. For its settings see [troubleshooting](troubleshooting.md#logs).
+  text, capabilities, names or paths. By default it rotates at 5 MiB and keeps
+  three older files. For its settings see [troubleshooting](troubleshooting.md#logs).
 
 ### Remove your data
 

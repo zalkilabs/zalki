@@ -15,6 +15,9 @@ import (
 
 // These tests characterize consumption, including partial deletion on error.
 // They do not endorse the behavior or extend Watch's public contract.
+// claimNothing is a claim that only accepts: the tests here look at which files are consumed.
+func claimNothing(Watch) (func(), error) { return nil, nil }
+
 func watchConsumptionFixture(t *testing.T) (Store, string, string) {
 	t.Helper()
 	store := fixtureStore(t)
@@ -82,7 +85,7 @@ func TestWatchConsumptionRecordDisposition(t *testing.T) {
 				watch.Target = "claude:" + newID()
 			}
 			raw := writeConsumptionWatch(t, dir, "entry", watch)
-			due, err := store.consumeWatches(target, asOf)
+			due, err := store.consumeWatches(target, asOf, claimNothing)
 			var want []Watch
 			if test.due {
 				want = []Watch{watch}
@@ -112,7 +115,7 @@ func TestWatchConsumptionUsesFileOrderAndSkipsDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeConsumptionBytes(t, nested, []byte("{bad"))
-	due, err := store.consumeWatches(target, now)
+	due, err := store.consumeWatches(target, now, claimNothing)
 	if err != nil || !reflect.DeepEqual(due, []Watch{first, second}) {
 		t.Fatal("consumption lost lexical file order", due, err)
 	}
@@ -121,7 +124,7 @@ func TestWatchConsumptionUsesFileOrderAndSkipsDirectories(t *testing.T) {
 	assertConsumptionFile(t, filepath.Join(dir, "02.json"), nil)
 }
 
-func TestWatchConsumptionReadErrorDiscardsDueAfterPartialDeletion(t *testing.T) {
+func TestWatchConsumptionReadErrorKeepsTheClaimedDueWatches(t *testing.T) {
 	for _, raw := range []string{"{bad", `{"schema":99,"expires_at":"bad","target":"wrong"}`} {
 		t.Run(raw, func(t *testing.T) { checkWatchConsumptionReadError(t, raw) })
 	}
@@ -138,9 +141,9 @@ func checkWatchConsumptionReadError(t *testing.T, raw string) {
 	expired.ExpiresAt = now.Add(-time.Hour).Format(time.RFC3339Nano)
 	writeConsumptionWatch(t, dir, "01.expired", expired)
 	writeConsumptionWatch(t, dir, "00.due", watch)
-	due, err := store.consumeWatches(target, now)
-	if due != nil || err == nil {
-		t.Fatal("read failure retained a partial due slice or lost its error", due, err)
+	due, err := store.consumeWatches(target, now, claimNothing)
+	if len(due) != 1 || err == nil {
+		t.Fatal("read failure lost the watch that was claimed before it, or lost its error", due, err)
 	}
 	assertWatchConsumptionReadError(t, raw, err)
 	assertConsumptionFile(t, filepath.Join(dir, "00.due"), nil)
@@ -183,7 +186,7 @@ func checkWatchConsumptionSetup(t *testing.T, setup string) {
 	if setup == "not a directory" {
 		writeConsumptionBytes(t, dir, []byte("unchanged"))
 	}
-	due, err := store.consumeWatches(target, time.Now())
+	due, err := store.consumeWatches(target, time.Now(), claimNothing)
 	if due != nil {
 		t.Fatal("setup result returned a non-nil due slice", due)
 	}

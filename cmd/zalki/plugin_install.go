@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/bus"
+	"github.com/zalkilabs/zalki/internal/config"
 	"github.com/zalkilabs/zalki/internal/pluginfeed"
 	"github.com/zalkilabs/zalki/internal/plugins"
 	"github.com/zalkilabs/zalki/internal/pluginui"
@@ -70,14 +72,14 @@ func newPluginInstallCommand(opts *commandOptions) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if flags.dryRun {
-				return (&pluginInstaller{cmd: cmd, flags: flags, home: opts.home}).dryRun(args[0])
+				return (&pluginInstaller{cmd: cmd, flags: flags, home: opts.home, buildTimeout: opts.pluginBuildTimeout()}).dryRun(args[0])
 			}
 			service, err := opts.service()
 			if err != nil {
 				return err
 			}
 			background := newLoginItemTarget(opts, service.Store.Dir())
-			return (&pluginInstaller{cmd: cmd, store: service.Store, flags: flags, home: opts.home, background: background}).run(args[0])
+			return (&pluginInstaller{cmd: cmd, store: service.Store, flags: flags, home: opts.home, background: background, buildTimeout: opts.pluginBuildTimeout()}).run(args[0])
 		},
 	}
 	cmd.Flags().BoolVar(&flags.details, "details", false, "show the captured source, build and trust details before the question")
@@ -87,6 +89,19 @@ func newPluginInstallCommand(opts *commandOptions) *cobra.Command {
 	cmd.Flags().StringVar(&flags.tree, "tree-sha256", "", "expected snapshot hash of FOLDER (with --yes)")
 	cmd.Flags().BoolVar(&flags.allowUnsandboxed, "allow-unsandboxed", false, "accept that the build and plugin run without a sandbox (with --yes)")
 	return cmd
+}
+
+// pluginBuildTimeout reads plugins.install_timeout. A dry run loads no settings for itself, so a
+// config file that cannot be read leaves it with the default (zero).
+func (opts *commandOptions) pluginBuildTimeout() time.Duration {
+	if opts.snapshot != nil {
+		return opts.snapshot.Settings.PluginInstallTimeout.Value
+	}
+	snapshot, err := config.Load(opts.configInputs())
+	if err != nil {
+		return 0
+	}
+	return snapshot.Settings.PluginInstallTimeout.Value
 }
 
 type pluginInstaller struct {
@@ -99,6 +114,7 @@ type pluginInstaller struct {
 	folder                              string
 	name                                string // the local instance name: --as, or the manifest name
 	home                                string
+	buildTimeout                        time.Duration // plugins.install_timeout; zero: the default
 	installerActor, installerCapability string
 	terminalReviewed                    bool
 	update                              *pluginfeed.PluginFeedStatus
@@ -232,7 +248,7 @@ func (p *pluginInstaller) finish(access pluginfeed.PluginAccess) error {
 		}
 		receipt.Tool, receipt.ToolSHA256 = p.tool.Path, p.tool.SHA256
 		log := filepath.Join(p.install.StagingDir(), "build.log")
-		if err := plugins.RunInstallBuild(ctx, p.tool, m.Build, p.source.Dir, log); err != nil {
+		if err := plugins.RunInstallBuild(ctx, p.buildTimeout, p.tool, m.Build, p.source.Dir, log); err != nil {
 			// The child may have ended from the same Ctrl-C before main's signal
 			// handling cancelled the context: wait a moment for that cancel.
 			if buildCancelled(ctx, err) {
