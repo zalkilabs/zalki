@@ -25,6 +25,9 @@ func commandExitCode(err error) int {
 	if err == errSkippedAfterUpgrade { //nolint:errorlint // Direct identity on purpose: only the finish step returns it unwrapped.
 		return exitSkippedClients
 	}
+	if err == errListIncomplete { //nolint:errorlint // Direct identity on purpose, as above.
+		return exitListIncomplete
+	}
 	if !errors.Is(err, errPluginUpdateAvailable) {
 		return 1
 	}

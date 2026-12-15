@@ -74,7 +74,12 @@ func coreChecks(f doctorFacts) []doctorCheck {
 		checks = append(checks, recordCheck(f.recordReason, f.stateDir))
 	}
 	checks = append(checks, f.clientChecks...)
-	checks = append(checks, sessionChecks(f.report)...)
+	for _, name := range f.report.UnusableFolders {
+		checks = append(checks, unusableFolderCheck(f.stateDir, name))
+	}
+	if !f.report.SessionsUnreadable {
+		checks = append(checks, sessionChecks(f.report)...)
+	}
 	checks = append(checks, hostedChecks(f.hosted)...)
 	checks = append(checks, runtimeChecks(f.report, f.hosted)...)
 	for _, note := range f.report.Notes {
@@ -123,6 +128,12 @@ func recordCheck(reason, stateDir string) doctorCheck {
 		}
 	}
 	return doctorCheck{Name: "Zalki's installation record cannot be used", Status: checkProblem, Fix: "run zalki upgrade, then zalki doctor again"}
+}
+
+// unusableFolderCheck names a state folder that Zalki cannot use. The doctor changes nothing there.
+func unusableFolderCheck(stateDir, name string) doctorCheck {
+	return doctorCheck{Name: "Zalki cannot use this folder: " + plainText(filepath.Join(stateDir, name)), Status: checkProblem,
+		Fix: "it must be a real folder (not a file or a link) that you can read, write and open and others cannot; correct it, then run zalki doctor again"}
 }
 
 func sessionChecks(report bus.DiagnosticReport) []doctorCheck {
@@ -265,6 +276,8 @@ func doctorNoteCheck(note string) doctorCheck {
 	switch {
 	case strings.HasPrefix(note, "Skipped ") && strings.HasSuffix(note, " unsupported runtime records; stop the old clients."):
 		check.Fix = "stop the old clients"
+	case strings.HasPrefix(note, noteNotifyUnreadableStart):
+		check.Fix = fixNotifyUnreadable
 	case note == noteBrewUninstall:
 		check.Fix = "run zalki uninstall"
 	case note == loginItemDisabledLine:

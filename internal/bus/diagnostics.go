@@ -3,25 +3,34 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
+	"github.com/zalkilabs/zalki/internal/fsutil"
 	"github.com/zalkilabs/zalki/internal/model"
 	"github.com/zalkilabs/zalki/internal/procwatch"
 )
 
 type DiagnosticReport struct {
-	SessionScanComplete bool                      `json:"-"`
-	Agents              []AgentDiagnostic         `json:"agents"`
-	Runtime             RuntimeInfo               `json:"runtime"`
-	Runtimes            []RuntimeInfo             `json:"runtimes"`
-	UntrackedProcesses  []model.ProcessRef        `json:"untracked_processes"`
-	Sessions            []model.SessionDiagnostic `json:"sessions"`
-	Notes               []string                  `json:"notes"`
+	SessionScanComplete bool `json:"-"`
+	// SessionsUnreadable says that the session records could not be read. The report then names no
+	// sessions. UnusableFolders names the state folders that the doctor command shows as problems.
+	SessionsUnreadable bool                      `json:"-"`
+	UnusableFolders    []string                  `json:"-"`
+	Agents             []AgentDiagnostic         `json:"agents"`
+	Runtime            RuntimeInfo               `json:"runtime"`
+	Runtimes           []RuntimeInfo             `json:"runtimes"`
+	UntrackedProcesses []model.ProcessRef        `json:"untracked_processes"`
+	Sessions           []model.SessionDiagnostic `json:"sessions"`
+	Notes              []string                  `json:"notes"`
 	// AdapterStates holds, for each client kind, the adapter states of its chats that are not retired
 	// and whose owner is not known to have exited. It is read by the adapters' own doctor checks, never printed.
 	AdapterStates map[string][]json.RawMessage `json:"-"`
@@ -60,33 +69,7 @@ func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
 			"Untracked processes have an unknown loaded build; they may predate runtime tracking.",
 		}}
 	s.diagnoseAgents(ctx, &report)
-	var sessions []model.Session
-	var runtimes []RuntimeInfo
-	var unavailable map[string]bool
-	err := s.readLocked(func() error {
-		var err error
-		var issues []sessionIssue
-		sessions, issues, err = s.scanSessions()
-		report.SessionScanComplete = err == nil && len(issues) == 0
-		diagnoseSessionIssues(&report, issues)
-		if err != nil {
-			return err
-		}
-		var countErr error
-		if report.WaitingMessages, countErr = countWaitingMessages(s, sessions); countErr == nil {
-			report.WaitingMessages.Unconfirmed, countErr = countUnconfirmed(s, time.Now())
-		}
-		if countErr != nil {
-			report.Notes = append(report.Notes, "Could not count the messages that wait for a chat.")
-		}
-		var skipped int
-		unavailable = admissionUnavailableView(s, sessions)
-		runtimes, skipped, err = s.rawRuntimes()
-		if skipped > 0 {
-			report.Notes = append(report.Notes, fmt.Sprintf("Skipped %d unsupported runtime records; stop the old clients.", skipped))
-		}
-		return err
-	})
+	sessions, runtimes, unavailable, err := readDiagnosticRecords(s, &report)
 	if err != nil {
 		return report, err
 	}
@@ -94,8 +77,87 @@ func (s Store) Diagnostics(ctx context.Context) (DiagnosticReport, error) {
 	if err := s.diagnoseSessions(&report, sessions, unavailable); err != nil {
 		return report, err
 	}
-	diagnoseRuntimes(&report, runtimes)
+	// Without the runtime records every Zalki process would look untracked.
+	if !slices.Contains(report.UnusableFolders, "runtimes") {
+		diagnoseRuntimes(&report, runtimes)
+	}
 	return report, nil
+}
+
+// readDiagnosticRecords reads the session and runtime records. A state folder that cannot be used
+// does not end the report: it is named, and only what it holds is left out.
+func readDiagnosticRecords(s Store, report *DiagnosticReport) (sessions []model.Session, runtimes []RuntimeInfo, unavailable map[string]bool, err error) {
+	report.UnusableFolders = unusableStateFolders(s.dir)
+	unusable := func(name string) bool { return slices.Contains(report.UnusableFolders, name) }
+	sessionsUnknown := func() {
+		report.SessionScanComplete, report.SessionsUnreadable = false, true
+		sessions = nil
+	}
+	readSessions := func() {
+		// A "sessions" path that is not a private folder is not read at all.
+		if unusable(sessionsDir) && fsutil.CheckPrivateDir(filepath.Join(s.dir, sessionsDir)) != nil {
+			sessionsUnknown()
+			return
+		}
+		var issues []sessionIssue
+		var scanErr error
+		sessions, issues, scanErr = s.scanSessions()
+		report.SessionScanComplete = scanErr == nil && len(issues) == 0
+		diagnoseSessionIssues(report, issues)
+		if scanErr != nil {
+			s.logEvent(slog.LevelWarn, "doctor.sessions_unreadable", eventData{Err: scanErr})
+			sessionsUnknown()
+			if !unusable(sessionsDir) {
+				report.UnusableFolders = append(report.UnusableFolders, sessionsDir)
+			}
+		}
+	}
+	held := false
+	err = s.readLocked(func() error {
+		held = true
+		readSessions()
+		if !report.SessionsUnreadable {
+			countDiagnosticMessages(s, report, sessions)
+			unavailable = admissionUnavailableView(s, sessions)
+		}
+		var runtimeErr error
+		runtimes, runtimeErr = readDiagnosticRuntimes(s, report)
+		return runtimeErr
+	})
+	// Some folders, when Zalki cannot use them, refuse the journal lock itself.
+	// Only the session and runtime records are read in that fallback.
+	if err != nil && !held && len(report.UnusableFolders) > 0 {
+		readSessions()
+		runtimes, err = readDiagnosticRuntimes(s, report)
+	}
+	return sessions, runtimes, unavailable, err
+}
+
+func readDiagnosticRuntimes(s Store, report *DiagnosticReport) ([]RuntimeInfo, error) {
+	const folder = "runtimes"
+	if slices.Contains(report.UnusableFolders, folder) {
+		return nil, nil
+	}
+	runtimes, skipped, err := s.rawRuntimes()
+	var denied *os.PathError
+	if errors.Is(err, os.ErrPermission) && errors.As(err, &denied) && denied.Path == filepath.Join(s.dir, folder) {
+		report.UnusableFolders = append(report.UnusableFolders, folder)
+		return nil, nil
+	}
+	if skipped > 0 {
+		report.Notes = append(report.Notes, fmt.Sprintf("Skipped %d unsupported runtime records; stop the old clients.", skipped))
+	}
+	return runtimes, err
+}
+
+func countDiagnosticMessages(s Store, report *DiagnosticReport, sessions []model.Session) {
+	var err error
+	if report.WaitingMessages, err = countWaitingMessages(s, sessions); err == nil {
+		report.WaitingMessages.Unconfirmed, err = countUnconfirmed(s, time.Now())
+	}
+	if err != nil {
+		report.Notes = append(report.Notes, "Could not count the messages that wait for a chat.")
+	}
 }
 
 // diagnoseAgents reports each registered client's executable and compatibility.

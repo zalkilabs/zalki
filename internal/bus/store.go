@@ -123,7 +123,7 @@ func (s Store) locked(fn func() error) error {
 	if err := privateStateDir(s.dir); err != nil {
 		return err
 	}
-	for _, dir := range []string{"sessions", "messages", openMessagesDir} {
+	for _, dir := range []string{sessionsDir, messagesDir, openMessagesDir} {
 		if err := privateDir(filepath.Join(s.dir, dir)); err != nil {
 			return err
 		}
