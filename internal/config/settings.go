@@ -61,6 +61,21 @@ type Settings struct {
 	// Zero means no limit.
 	WakesPerPair     Value[int]
 	WakesPerReceiver Value[int]
+	// AntigravityWakesPerHour is an extra limit of the Antigravity wake helper, per chat.
+	AntigravityWakesPerHour Value[int]
+	// SendsPerPair and SendsPerReceiver are the most messages in one hour that a session takes from
+	// one sender and from all senders. They can only be lowered.
+	SendsPerPair     Value[int]
+	SendsPerReceiver Value[int]
+	// WatchExpireAfter is how long a new completion watch stays armed.
+	WatchExpireAfter Value[time.Duration]
+	// LogMaxFileBytes and LogOldFiles bound the log file and the number of rotated files.
+	LogMaxFileBytes Value[int]
+	LogOldFiles     Value[int]
+	// FeedWriteTimeout is the pipe-write allowance per plugin feed write attempt.
+	FeedWriteTimeout Value[time.Duration]
+	// PluginInstallTimeout stops a plugin build that runs too long.
+	PluginInstallTimeout Value[time.Duration]
 }
 
 // Snapshot owns resolved values without retaining environment or flag maps.

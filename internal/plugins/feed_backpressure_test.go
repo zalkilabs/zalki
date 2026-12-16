@@ -1,9 +1,11 @@
 package plugins
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,5 +60,34 @@ func TestPlainFeedPipeBackpressureReleasesStoreAndCancels(t *testing.T) {
 	}
 	if host.offer != nil || !host.offerAt.IsZero() {
 		t.Fatal("F_HOST_ACK_TIMEOUT_STARTS_ONLY_AFTER_COMPLETE_END")
+	}
+}
+
+func TestFeedPipeBackpressureExpiresWithSafeDiagnostics(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	if err := writer.SetWriteDeadline(time.Now().Add(150 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Write(make([]byte, 1<<20)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("fixture has no actual backpressure", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	host := &v2Host{child: &child{input: writer, parent: ctx}}
+	// Closing on cancellation keeps a missing deadline from hanging the test.
+	stop := context.AfterFunc(ctx, func() { _ = writer.Close() })
+	defer stop()
+	const payload = "private feed data"
+	_, err = host.writeFeedPart([]byte(payload), 2, 100*time.Millisecond)
+	if !errors.Is(err, os.ErrDeadlineExceeded) || ctx.Err() != nil {
+		t.Fatalf("expected bounded pipe timeout, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "plugin feed write part 2 (0 bytes written)") || strings.Contains(err.Error(), payload) {
+		t.Fatalf("unexpected write diagnostics: %v", err)
 	}
 }

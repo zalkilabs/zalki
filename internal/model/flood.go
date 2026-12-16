@@ -17,13 +17,36 @@ func FloodRetryError(scope, target string, now, retry time.Time) error {
 	return NewError(CodeRateLimited, "rate limited: %s to %s; retry in %s (at %s); wait or reply less often", scope, target, wait, retry.UTC().Format(time.RFC3339Nano))
 }
 
+// MaxFloodPairPerHour and MaxFloodInboundPerHour are the most messages in one hour that a session
+// takes from one sender and from all senders. A setting may lower them; nothing raises them: they
+// also bound the size of the stored state.
+const (
+	MaxFloodPairPerHour    = 120
+	MaxFloodInboundPerHour = 400
+)
+
+// FloodLimits are the hourly limits in use. A zero or out of range value means the maximum.
+type FloodLimits struct {
+	PairPerHour, InboundPerHour int
+}
+
+func (limits FloodLimits) inRange() FloodLimits {
+	if limits.PairPerHour <= 0 || limits.PairPerHour > floodPairPerHour {
+		limits.PairPerHour = floodPairPerHour
+	}
+	if limits.InboundPerHour <= 0 || limits.InboundPerHour > floodInboundPerHour {
+		limits.InboundPerHour = floodInboundPerHour
+	}
+	return limits
+}
+
 const (
 	floodPairBurst        = 12
 	floodPairPerMinute    = 12
 	floodInboundBurst     = 48
 	floodInboundPerMinute = 40
-	floodPairPerHour      = 120
-	floodInboundPerHour   = 400
+	floodPairPerHour      = MaxFloodPairPerHour
+	floodInboundPerHour   = MaxFloodInboundPerHour
 	floodSenderTTL        = time.Minute
 )
 
@@ -74,7 +97,7 @@ type FloodAdmission struct {
 // It reads no clock or external state. Successful output owns its map and slice;
 // retries and refusals return no candidate. The host retains error formatting,
 // persistence and the transaction that reserves quota before message intent.
-func DecideFloodAdmission(state FloodState, senderID, messageID string, now time.Time) FloodAdmission {
+func DecideFloodAdmission(state FloodState, limits FloodLimits, senderID, messageID string, now time.Time) FloodAdmission {
 	if now.Before(state.Inbound.At) {
 		now = state.Inbound.At
 	}
@@ -88,11 +111,8 @@ func DecideFloodAdmission(state FloodState, senderID, messageID string, now time
 		return decision
 	}
 	state.Recent = replay.recent
-	if replay.pairCount >= floodPairPerHour {
-		return FloodAdmission{Code: CodeRateLimited, Reason: fmt.Sprintf("pair hourly cap (%d/hour)", floodPairPerHour), RetryAt: replay.oldestPair.Add(time.Hour)}
-	}
-	if len(replay.recent) >= floodInboundPerHour {
-		return FloodAdmission{Code: CodeRateLimited, Reason: fmt.Sprintf("inbound hourly cap (%d/hour, all senders)", floodInboundPerHour), RetryAt: replay.recent[0].At.Add(time.Hour)}
+	if refusal, refused := replay.hourlyRefusal(limits.inRange()); refused {
+		return refusal
 	}
 	for actor, bucket := range state.Senders {
 		if !bucket.valid(floodPairBurst) {
@@ -107,9 +127,25 @@ func DecideFloodAdmission(state FloodState, senderID, messageID string, now time
 }
 
 type floodReplay struct {
-	recent     []FloodArrival
-	pairCount  int
-	oldestPair time.Time
+	recent []FloodArrival
+	// pair holds the times of this sender's arrivals, oldest first.
+	pair []time.Time
+}
+
+// hourlyRefusal says whether an hourly limit is reached. After a limit was lowered more arrivals
+// than it allows may be on record, so a send fits again only when all but limit-1 of them are an
+// hour old. With both limits reached, the later time is the one to wait for.
+func (replay floodReplay) hourlyRefusal(limits FloodLimits) (FloodAdmission, bool) {
+	var refusal FloodAdmission
+	if over := len(replay.pair) - limits.PairPerHour; over >= 0 {
+		refusal = FloodAdmission{Code: CodeRateLimited, Reason: fmt.Sprintf("pair hourly cap (%d/hour)", limits.PairPerHour), RetryAt: replay.pair[over].Add(time.Hour)}
+	}
+	if over := len(replay.recent) - limits.InboundPerHour; over >= 0 {
+		if at := replay.recent[over].At.Add(time.Hour); at.After(refusal.RetryAt) {
+			refusal = FloodAdmission{Code: CodeRateLimited, Reason: fmt.Sprintf("inbound hourly cap (%d/hour, all senders)", limits.InboundPerHour), RetryAt: at}
+		}
+	}
+	return refusal, refusal.Code != ""
 }
 
 // A matching reservation returns before later arrivals are validated.
@@ -135,10 +171,7 @@ func replayFloodArrivals(state FloodState, senderID, messageID string, now time.
 		if arrival.Sender != senderID {
 			continue
 		}
-		replay.pairCount++
-		if replay.oldestPair.IsZero() {
-			replay.oldestPair = arrival.At
-		}
+		replay.pair = append(replay.pair, arrival.At)
 	}
 	return replay, FloodAdmission{}, false
 }

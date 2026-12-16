@@ -66,11 +66,11 @@ func TestFloodAdmissionDoesNotMutateInputOrShareSuccessfulStorage(t *testing.T) 
 			test.edit(&input, now)
 			before := FloodState{Inbound: input.Inbound, Senders: maps.Clone(input.Senders), Recent: slices.Clone(input.Recent)}
 			backing := slices.Clone(input.Recent[:cap(input.Recent)])
-			got := DecideFloodAdmission(input, "sender", "request", now)
+			got := DecideFloodAdmission(input, FloodLimits{}, "sender", "request", now)
 			if got.Code != test.code || got.Changed != test.changed {
 				t.Fatalf("decision=%+v, want code=%s changed=%v", got, test.code, test.changed)
 			}
-			if again := DecideFloodAdmission(input, "sender", "request", now); !reflect.DeepEqual(got, again) {
+			if again := DecideFloodAdmission(input, FloodLimits{}, "sender", "request", now); !reflect.DeepEqual(got, again) {
 				t.Fatal("identical facts changed the decision")
 			}
 			requireFloodInputUnchanged(t, input, before, backing)

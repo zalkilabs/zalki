@@ -27,6 +27,10 @@ type Store struct {
 	logger   *slog.Logger
 	// maxBodyBytes limits fresh admission. Zero uses the fixed hard ceiling.
 	maxBodyBytes int
+	// sendLimits lowers the hourly message limits; watchLife is how long a new watch stays armed.
+	// Zero values keep the defaults.
+	sendLimits model.FloodLimits
+	watchLife  time.Duration
 	// configFile pins the selected settings file in trusted child guidance.
 	configFile string
 	// sessionLimits are the times after which a session is said to show no activity.
@@ -56,6 +60,14 @@ func WithLogger(logger *slog.Logger) StoreOption { return func(s *Store) { s.log
 
 // WithMaxBodyBytes sets the limit for fresh message bodies. Zero uses the fixed hard ceiling.
 func WithMaxBodyBytes(n int) StoreOption { return func(s *Store) { s.maxBodyBytes = n } }
+
+// WithSendLimits lowers the hourly message limits. A zero value keeps the maximum.
+func WithSendLimits(limits model.FloodLimits) StoreOption {
+	return func(s *Store) { s.sendLimits = limits }
+}
+
+// WithWatchTTL sets how long a new completion watch stays armed. Zero keeps the default.
+func WithWatchTTL(ttl time.Duration) StoreOption { return func(s *Store) { s.watchLife = ttl } }
 
 // WithConfigFile sets the settings file that trusted child guidance names.
 func WithConfigFile(path string) StoreOption { return func(s *Store) { s.configFile = path } }

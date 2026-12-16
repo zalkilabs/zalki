@@ -47,9 +47,8 @@ func TestAdvertisedToolContractUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The approved catalog adds only list_agents' optional unavailable boolean.
-	// The optional row flag adds 33 bytes to the complete typed tool catalog.
-	const want = "92639a0ddabd04efeb45711c5a074cf00d09e84be9956179f87d291e4af7e290"
+	// The digest and length pin the full typed tool catalog.
+	const want = "d819672dc4f40a738c31b4f6dff0982979bcd0c098ece7fd3ee39c8ccebd3b51"
 	const wantBytes = 12126
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != want || len(encoded) != wantBytes {
 		t.Fatalf("advertised tool contract changed: sha256=%s bytes=%d; compare with the pre-refactor contract before updating", got, len(encoded))

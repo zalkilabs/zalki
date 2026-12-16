@@ -43,6 +43,8 @@ var (
 type Waker struct {
 	env   WakeEnv
 	probe Probe
+	// PerHour is the most turns started in one hour.
+	PerHour int
 	// Stop ends the helper for a fixed reason.
 	Stop func(reason string)
 	// Now and Sleep are replaced by tests.
@@ -58,7 +60,7 @@ type Waker struct {
 
 // NewWaker returns the wake policy for one chat.
 func NewWaker(env WakeEnv, probe Probe, stop func(reason string)) *Waker {
-	return &Waker{env: env, probe: probe, Stop: stop, Now: time.Now, Sleep: time.Sleep}
+	return &Waker{env: env, probe: probe, Stop: stop, Now: time.Now, Sleep: time.Sleep, PerHour: wakesPerHour}
 }
 
 // Wake handles one validated, unread message. It returns nil when a turn was
@@ -80,7 +82,7 @@ func (w *Waker) Wake(ctx context.Context, messageID string) error {
 		return nil
 	}
 	w.hour = keepSince(w.hour, now.Add(-time.Hour))
-	if len(w.hour) >= wakesPerHour {
+	if len(w.hour) >= w.PerHour {
 		return errCapped
 	}
 	result := sendWake(ctx, w.env)

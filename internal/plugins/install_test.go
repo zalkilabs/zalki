@@ -225,7 +225,7 @@ func TestRunInstallBuildUsesLiteralArgv(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(t.TempDir(), "build.log")
 	argv := []string{"sh", "-c", `printf '%s|%s' "$0" "$PWD" > out`, "$HOME"}
-	if err := RunInstallBuild(t.Context(), tool, argv, dir, log); err != nil {
+	if err := RunInstallBuild(t.Context(), 0, tool, argv, dir, log); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "out"))
@@ -234,7 +234,7 @@ func TestRunInstallBuildUsesLiteralArgv(t *testing.T) {
 		t.Fatalf("argv was not literal or cwd wrong: %q %v", raw, err)
 	}
 	failing := filepath.Join(t.TempDir(), "fail.log")
-	if err := RunInstallBuild(t.Context(), tool, []string{"sh", "-c", "echo boom; exit 3"}, dir, failing); err == nil || TailInstallLog(failing, 5) != "boom" {
+	if err := RunInstallBuild(t.Context(), 0, tool, []string{"sh", "-c", "echo boom; exit 3"}, dir, failing); err == nil || TailInstallLog(failing, 5) != "boom" {
 		t.Fatal("failed build not reported with its log", err)
 	}
 	if _, err := ResolveInstallTool("zalki-no-such-tool"); err == nil || !strings.Contains(err.Error(), `build tool "zalki-no-such-tool" was not found on PATH`) {
@@ -305,9 +305,21 @@ func TestRunInstallBuildStopsAtTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	err = RunInstallBuild(t.Context(), tool, []string{"sh", "-c", "sleep 30 & sleep 30"}, t.TempDir(), filepath.Join(t.TempDir(), "log"))
+	err = RunInstallBuild(t.Context(), 0, tool, []string{"sh", "-c", "sleep 30 & sleep 30"}, t.TempDir(), filepath.Join(t.TempDir(), "log"))
 	if err == nil || !strings.Contains(err.Error(), "build stopped") || time.Since(start) > 20*time.Second {
 		t.Fatal("slow build was not stopped with its children", err, time.Since(start))
+	}
+}
+
+func TestRunInstallBuildStopsAtTheTimeoutItIsGiven(t *testing.T) {
+	tool, err := ResolveInstallTool("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	err = RunInstallBuild(t.Context(), 300*time.Millisecond, tool, []string{"sh", "-c", "sleep 30"}, t.TempDir(), filepath.Join(t.TempDir(), "log"))
+	if err == nil || !strings.Contains(err.Error(), "build stopped after 300ms") || time.Since(start) > 20*time.Second {
+		t.Fatal("the given timeout did not stop the build", err, time.Since(start))
 	}
 }
 
@@ -416,7 +428,7 @@ func TestRunInstallBuildRunsOnlyTheReviewedTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := RunInstallBuild(t.Context(), tool, []string{"go"}, dir, filepath.Join(t.TempDir(), "log")); err != nil {
+	if err := RunInstallBuild(t.Context(), 0, tool, []string{"go"}, dir, filepath.Join(t.TempDir(), "log")); err != nil {
 		t.Fatal(err)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(dir, "result")); string(raw) != "reviewed" {
@@ -426,7 +438,7 @@ func TestRunInstallBuildRunsOnlyTheReviewedTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir = t.TempDir()
-	err = RunInstallBuild(t.Context(), tool, []string{"go"}, dir, filepath.Join(t.TempDir(), "log"))
+	err = RunInstallBuild(t.Context(), 0, tool, []string{"go"}, dir, filepath.Join(t.TempDir(), "log"))
 	if _, statErr := os.Stat(filepath.Join(dir, "result")); err == nil || !strings.Contains(err.Error(), "changed after the review") || statErr == nil {
 		t.Fatal("changed tool ran", err, statErr)
 	}
@@ -443,7 +455,7 @@ func TestRunInstallBuildCapsItsLog(t *testing.T) {
 	}
 	log := filepath.Join(t.TempDir(), "build.log")
 	start := time.Now()
-	err = RunInstallBuild(t.Context(), tool, []string{"sh", "-c", "while :; do echo noisy build output line; done"}, t.TempDir(), log)
+	err = RunInstallBuild(t.Context(), 0, tool, []string{"sh", "-c", "while :; do echo noisy build output line; done"}, t.TempDir(), log)
 	info, statErr := os.Stat(log)
 	if err == nil || !strings.Contains(err.Error(), "build output passed") || statErr != nil || info.Size() != maxInstallLog {
 		t.Fatal("noisy build not stopped at the cap", err, info, statErr, time.Since(start))
@@ -537,7 +549,7 @@ func TestRunInstallBuildStopsChildAfterLeaderExit(t *testing.T) {
 			}
 			log := filepath.Join(t.TempDir(), "build.log")
 			start := time.Now()
-			err = RunInstallBuild(t.Context(), tool, []string{"sh", "-c", "sh ./child.sh & exit 0"}, dir, log)
+			err = RunInstallBuild(t.Context(), 0, tool, []string{"sh", "-c", "sh ./child.sh & exit 0"}, dir, log)
 			took := time.Since(start)
 			raw, _ := os.ReadFile(filepath.Join(dir, "child.pid"))
 			pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))

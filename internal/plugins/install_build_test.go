@@ -104,7 +104,7 @@ func TestRunInstallBuildUsesOnlyTheGoBuildEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir, staging := t.TempDir(), t.TempDir()
-	if err := RunInstallBuild(t.Context(), tool, []string{"sh", "-c", "env > out; test -d \"$HOME\" && test -d \"$TMPDIR\""}, dir, filepath.Join(staging, "log")); err != nil {
+	if err := RunInstallBuild(t.Context(), 0, tool, []string{"sh", "-c", "env > out; test -d \"$HOME\" && test -d \"$TMPDIR\""}, dir, filepath.Join(staging, "log")); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "out"))
@@ -235,7 +235,7 @@ func TestRunInstallBuildChecksTheGoModuleFirst(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module m\nreplace a => ../b\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err = RunInstallBuild(t.Context(), InstallTool{Path: fake, SHA256: sum}, []string{"go", "build", "."}, dir, filepath.Join(t.TempDir(), "log"))
+	err = RunInstallBuild(t.Context(), 0, InstallTool{Path: fake, SHA256: sum}, []string{"go", "build", "."}, dir, filepath.Join(t.TempDir(), "log"))
 	if err == nil || !strings.Contains(err.Error(), `go.mod has a "replace" directive`) {
 		t.Fatal("build ran with a replace directive", err)
 	}
@@ -278,7 +278,7 @@ func TestRunInstallBuildIgnoresAVendorFolder(t *testing.T) {
 	if out, err := control.CombinedOutput(); err != nil {
 		t.Fatalf("control: without -mod=readonly the vendored import should build: %v\n%s", err, out)
 	}
-	if err := RunInstallBuild(t.Context(), tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log")); err == nil {
+	if err := RunInstallBuild(t.Context(), 0, tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log")); err == nil {
 		t.Fatal("the host build used the vendor folder")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "plugin")); !os.IsNotExist(err) {
@@ -297,7 +297,7 @@ func TestRunInstallBuildTurnsGoTelemetryOff(t *testing.T) {
 	}
 	staging := t.TempDir()
 	log := filepath.Join(staging, "log")
-	if err := RunInstallBuild(t.Context(), tool, []string{"go", "env", "GOTELEMETRY", "GOTELEMETRYDIR"}, t.TempDir(), log); err != nil {
+	if err := RunInstallBuild(t.Context(), 0, tool, []string{"go", "env", "GOTELEMETRY", "GOTELEMETRYDIR"}, t.TempDir(), log); err != nil {
 		t.Fatal(err, TailInstallLog(log, 5))
 	}
 	lines := strings.Split(TailInstallLog(log, 2), "\n")
@@ -371,7 +371,7 @@ func TestRunInstallBuildJoinsBuildAndCleanupErrors(t *testing.T) {
 			_ = os.Chmod(dir, 0700)
 		}
 	})
-	err = RunInstallBuild(t.Context(), tool, []string{"sh", "-c", `mkdir -p "$HOME/x/y" && chmod 500 "$HOME/x"; exit 23`}, t.TempDir(), filepath.Join(staging, "log"))
+	err = RunInstallBuild(t.Context(), 0, tool, []string{"sh", "-c", `mkdir -p "$HOME/x/y" && chmod 500 "$HOME/x"; exit 23`}, t.TempDir(), filepath.Join(staging, "log"))
 	if err == nil || !strings.Contains(err.Error(), "exit status 23") || !strings.Contains(err.Error(), "could not remove the private build folder") || !errors.Is(err, os.ErrPermission) {
 		t.Fatal("build and cleanup errors not both reported", err)
 	}
@@ -398,7 +398,7 @@ func TestRunInstallBuildLeavesTheOwnersGoTelemetryAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := filepath.Join(t.TempDir(), "log")
-	if err := RunInstallBuild(t.Context(), tool, []string{"go", "env", "GOTELEMETRY"}, t.TempDir(), log); err != nil || TailInstallLog(log, 1) != "off" {
+	if err := RunInstallBuild(t.Context(), 0, tool, []string{"go", "env", "GOTELEMETRY"}, t.TempDir(), log); err != nil || TailInstallLog(log, 1) != "off" {
 		t.Fatal("build telemetry", TailInstallLog(log, 3), err)
 	}
 	if raw, err := os.ReadFile(mode); err != nil || string(raw) != "on 2026-01-01" {
@@ -457,7 +457,7 @@ func goFolder(t *testing.T, files map[string]string) string {
 func TestRunInstallBuildRefusesAPrebuiltOutput(t *testing.T) {
 	tool, marker := fakeGoTool(t)
 	dir := goFolder(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", "plugin": "#!/bin/sh\n"})
-	err := RunInstallBuild(t.Context(), tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log"))
+	err := RunInstallBuild(t.Context(), 0, tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log"))
 	if err == nil || !strings.Contains(err.Error(), `build: "plugin" already exists in the folder`) {
 		t.Fatal("a prebuilt output was accepted", err)
 	}
@@ -470,7 +470,7 @@ func TestRunInstallBuildRefusesFilesGoWouldAssembleOrLink(t *testing.T) {
 	tool, marker := fakeGoTool(t)
 	for _, name := range []string{"x.s", "x.S", "asm/y.sx", "c.c", "c.cc", "c.cpp", "c.cxx", "c.c++", "o.m", "h.h", "h.hh", "h.hpp", "h.hxx", "f.f", "f.F", "f.for", "f.f90", "w.swig", "w.swigcxx", "rsrc.syso", "UP.SYSO"} {
 		dir := goFolder(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", name: "x"})
-		err := RunInstallBuild(t.Context(), tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log"))
+		err := RunInstallBuild(t.Context(), 0, tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log"))
 		if err == nil || !strings.Contains(err.Error(), "build: "+strconv.Quote(name)+" is not allowed; go plugins may contain only Go source, go.mod and embedded data") {
 			t.Error(name, "accepted", err)
 		}
@@ -479,7 +479,7 @@ func TestRunInstallBuildRefusesFilesGoWouldAssembleOrLink(t *testing.T) {
 		t.Fatal("the go tool ran", err)
 	}
 	dir := goFolder(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", "page.html": "<p>", "assets/data.json": "{}", "README.md": "x"})
-	if err := RunInstallBuild(t.Context(), tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log")); err != nil {
+	if err := RunInstallBuild(t.Context(), 0, tool, []string{"go", "build", "-o", "plugin", "."}, dir, filepath.Join(t.TempDir(), "log")); err != nil {
 		t.Fatal("Go source with embedded data was refused", err)
 	}
 }
@@ -501,7 +501,7 @@ func TestAssemblyIncludeCannotReadOutsideTheCopy(t *testing.T) {
 		"x.s":     "#include \"" + outside + "\"\n",
 	})
 	log := filepath.Join(t.TempDir(), "log")
-	err = RunInstallBuild(t.Context(), tool, []string{"go", "build", "-o", "plugin", "."}, dir, log)
+	err = RunInstallBuild(t.Context(), 0, tool, []string{"go", "build", "-o", "plugin", "."}, dir, log)
 	if err == nil || !strings.Contains(err.Error(), `build: "x.s" is not allowed`) {
 		t.Fatal("the assembly file was built", err)
 	}

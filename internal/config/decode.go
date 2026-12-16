@@ -11,7 +11,8 @@ import (
 
 type fileSettings struct {
 	Antigravity struct {
-		IdleWake *bool `json:"idle_wake"`
+		IdleWake     *bool `json:"idle_wake"`
+		WakesPerHour *int  `json:"wakes_per_hour"`
 	} `json:"antigravity"`
 	Codex struct {
 		AllowQueueFallback *bool   `json:"allow_queue_fallback"`
@@ -23,9 +24,22 @@ type fileSettings struct {
 		UnconfirmedAfter *string `json:"unconfirmed_after"`
 	} `json:"messages"`
 	Logging struct {
-		Level *string `json:"level"`
-		File  *string `json:"file"`
+		Level        *string `json:"level"`
+		File         *string `json:"file"`
+		MaxFileBytes *int    `json:"max_file_bytes"`
+		OldFiles     *int    `json:"old_files"`
 	} `json:"logging"`
+	Plugins struct {
+		FeedWriteTimeout *string `json:"feed_write_timeout"`
+		InstallTimeout   *string `json:"install_timeout"`
+	} `json:"plugins"`
+	Sends struct {
+		PerPairPerHour     *int `json:"per_pair_per_hour"`
+		PerReceiverPerHour *int `json:"per_receiver_per_hour"`
+	} `json:"sends"`
+	Watches struct {
+		ExpireAfter *string `json:"expire_after"`
+	} `json:"watches"`
 	Prune struct {
 		RetiredOlderThan *string `json:"retired_older_than"`
 	} `json:"prune"`
@@ -43,15 +57,18 @@ type fileSettings struct {
 }
 
 var objectKeys = map[string][]string{
-	"":            {"antigravity", "codex", "list", "logging", "messages", "prune", "sessions", "wakes"},
-	"antigravity": {"idle_wake"},
+	"":            {"antigravity", "codex", "list", "logging", "messages", "plugins", "prune", "sends", "sessions", "wakes", "watches"},
+	"antigravity": {"idle_wake", "wakes_per_hour"},
 	"codex":       {"allow_queue_fallback", "daemon_check_wait", "daemon_restart_wait"},
 	"list":        {"hide_idle_after"},
-	"logging":     {"file", "level"},
+	"logging":     {"file", "level", "max_file_bytes", "old_files"},
 	"messages":    {"max_body_bytes", "unconfirmed_after"},
+	"plugins":     {"feed_write_timeout", "install_timeout"},
+	"sends":       {"per_pair_per_hour", "per_receiver_per_hour"},
 	"prune":       {"retired_older_than"},
 	"sessions":    {"busy_stale_after", "inactive_warning_after"},
 	"wakes":       {"per_pair_per_hour", "per_receiver_per_hour"},
+	"watches":     {"expire_after"},
 }
 
 type fileContent struct {
@@ -155,11 +172,20 @@ func boolKey(key string) bool {
 	return key == "codex.allow_queue_fallback" || key == "antigravity.idle_wake"
 }
 
+// intKey says whether a setting takes a whole number.
+func intKey(key string) bool {
+	switch key {
+	case "antigravity.wakes_per_hour", "logging.max_file_bytes", "logging.old_files", "messages.max_body_bytes":
+		return true
+	}
+	return strings.HasPrefix(key, "sends.") || strings.HasPrefix(key, "wakes.")
+}
+
 func typeFix(key string) string {
 	if boolKey(key) {
 		return "Use true or false for this key, or remove the optional key to inherit its default"
 	}
-	if key == "messages.max_body_bytes" || strings.HasPrefix(key, "wakes.") {
+	if intKey(key) {
 		return "Use an integer for this key, or remove the optional key to inherit its default"
 	}
 	return "Use a string for this key, or remove the optional key to inherit its default"

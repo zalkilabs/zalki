@@ -141,6 +141,10 @@ func (opts *commandOptions) loggerConfig(paths config.Paths) (logging.Config, er
 		path = opts.snapshot.Settings.LogFile.Value
 		fromState = opts.snapshot.Settings.LogFileFromState
 	}
+	var maxBytes, backups int
+	if opts.snapshot != nil {
+		maxBytes, backups = opts.snapshot.Settings.LogMaxFileBytes.Value, opts.snapshot.Settings.LogOldFiles.Value
+	}
 	var stateRoot string
 	if fromState {
 		path = paths.DefaultLogFile
@@ -153,7 +157,7 @@ func (opts *commandOptions) loggerConfig(paths config.Paths) (logging.Config, er
 	if err := checkLogConfigFile(path, paths.ConfigFile.Value); err != nil {
 		return logging.Config{}, err
 	}
-	return logging.Config{Level: level, File: path, ExistingStateDir: stateRoot}, nil
+	return logging.Config{Level: level, File: path, ExistingStateDir: stateRoot, MaxFileBytes: int64(maxBytes), OldFiles: backups}, nil
 }
 
 func observeCommands(root *cobra.Command, opts *commandOptions) {
@@ -205,6 +209,8 @@ func (opts *commandOptions) service() (*bus.Service, error) {
 		}),
 		bus.WithUnconfirmedAfter(opts.snapshot.Settings.UnconfirmedAfter.Value),
 		bus.WithWakeLimits(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value),
+		bus.WithSendLimits(model.FloodLimits{PairPerHour: opts.snapshot.Settings.SendsPerPair.Value, InboundPerHour: opts.snapshot.Settings.SendsPerReceiver.Value}),
+		bus.WithWatchTTL(opts.snapshot.Settings.WatchExpireAfter.Value),
 		bus.WithConfigFile(opts.snapshot.Paths.ConfigFile.Value),
 		bus.WithPluginDelivery(pluginfeed.CheckPluginDelivery))
 	if err != nil {

@@ -211,6 +211,9 @@ func TestAdvisoryProbeInheritsCanceledParentBeforeLaunch(t *testing.T) {
 }
 
 func TestAdvisoryProbeInheritsParentCancellationDuringExecution(t *testing.T) {
+	// The test waits for the client to say it is ready and then cancels. Only the parent may
+	// stop the client, so the probe's own limit is just a far safety bound.
+	slowVersionProbes(t)
 	for _, chain := range []string{"probe", "diagnostics", "hook"} {
 		t.Run(chain, func(t *testing.T) {
 			f := newAdvisoryFixture(t)
@@ -267,32 +270,38 @@ func advisoryCanceledVersion(chain string) string {
 	return ""
 }
 
+// The limit under test is short and the other one is far past the outer bound, so the probe can
+// only come back in time through the short one. How fast the client starts does not matter.
 func TestAdvisoryProbeParentDeadlineAndLocalCeiling(t *testing.T) {
+	if clientVersionProbeTimeout != 5*time.Second {
+		t.Fatalf("local ceiling %s", clientVersionProbeTimeout)
+	}
+	const far, outer = 2 * time.Minute, time.Minute
 	for _, test := range []struct {
 		name                 string
-		parentLimit, maximum time.Duration
+		parentLimit, ceiling time.Duration
 	}{
-		{"shorter_parent", 1500 * time.Millisecond, 3 * time.Second},
-		{"local_ceiling", 20 * time.Second, 7 * time.Second},
+		{"shorter_parent", 1500 * time.Millisecond, far},
+		{"local_ceiling", far, 5 * time.Second},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newAdvisoryFixture(t)
-			gate := f.gate(t)
+			f.gate(t)
+			before := clientVersionProbeTimeout
+			clientVersionProbeTimeout = test.ceiling
+			t.Cleanup(func() { clientVersionProbeTimeout = before })
+			started := time.Now()
 			ctx, cancel := context.WithTimeout(t.Context(), test.parentLimit)
 			defer cancel()
-			started := time.Now()
 			if version := probeClientVersion(ctx, f.path); version != "" {
 				t.Fatalf("blocked probe version=%q", version)
 			}
-			gate.awaitReady(t)
-			if elapsed := time.Since(started); elapsed > test.maximum {
-				t.Fatalf("probe took %s, limit %s", elapsed, test.maximum)
+			elapsed, short := time.Since(started), min(test.parentLimit, test.ceiling)
+			if elapsed < short || elapsed > outer {
+				t.Fatalf("probe took %s, limit %s", elapsed, short)
 			}
-			if test.name == "shorter_parent" && ctx.Err() != context.DeadlineExceeded {
-				t.Fatal("shorter parent deadline was not the stopping condition")
-			}
-			if test.name == "local_ceiling" && ctx.Err() != nil {
-				t.Fatal("probe exhausted the longer parent")
+			if byParent := errors.Is(ctx.Err(), context.DeadlineExceeded); byParent != (test.parentLimit < test.ceiling) {
+				t.Fatalf("stopped by the parent: %v", byParent)
 			}
 		})
 	}

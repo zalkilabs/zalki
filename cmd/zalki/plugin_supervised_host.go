@@ -39,10 +39,11 @@ func newPluginRunCommand(opts *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			options := &plugins.RunOptions{Control: control, FeedWriteTimeout: opts.snapshot.Settings.FeedWriteTimeout.Value}
 			if control == nil {
-				return plugins.Run(cmd.Context(), service.Store, args[0], cmd.OutOrStdout(), nil)
+				return plugins.Run(cmd.Context(), service.Store, args[0], cmd.OutOrStdout(), options)
 			}
-			return runSupervisedHost(cmd.Context(), service.Store, args[0], control)
+			return runSupervisedHost(cmd.Context(), service.Store, args[0], options)
 		},
 	}
 	cmd.Flags().IntVar(&controlFD, "supervised-control-fd", 0, "internal: the supervisor's control pipe")
@@ -54,9 +55,9 @@ func newPluginRunCommand(opts *commandOptions) *cobra.Command {
 // supervisor's lifeline: EOF (a stop, or the supervisor's death) cancels the
 // host. After that, as its last action, the host ends its own verified group,
 // itself included, so no ordinary descendant outlives a dead supervisor.
-func runSupervisedHost(ctx context.Context, store bus.Store, name string, control *os.File) error {
+func runSupervisedHost(ctx context.Context, store bus.Store, name string, options *plugins.RunOptions) error {
 	return superviseLifeline(ctx, os.Stdin, func(ctx context.Context) error {
-		return plugins.Run(ctx, store, name, io.Discard, control)
+		return plugins.Run(ctx, store, name, io.Discard, options)
 	})
 }
 

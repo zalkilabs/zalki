@@ -22,7 +22,7 @@ func editValue(t *testing.T, input Inputs, key, value string) Snapshot {
 }
 
 func TestConfigEditKeys(t *testing.T) {
-	want := []string{"antigravity.idle_wake", "codex.allow_queue_fallback", "codex.daemon_check_wait", "codex.daemon_restart_wait", "list.hide_idle_after", "logging.file", "logging.level", "messages.max_body_bytes", "messages.unconfirmed_after", "prune.retired_older_than", "sessions.busy_stale_after", "sessions.inactive_warning_after", "wakes.per_pair_per_hour", "wakes.per_receiver_per_hour"}
+	want := []string{"antigravity.idle_wake", "antigravity.wakes_per_hour", "codex.allow_queue_fallback", "codex.daemon_check_wait", "codex.daemon_restart_wait", "list.hide_idle_after", "logging.file", "logging.level", "logging.max_file_bytes", "logging.old_files", "messages.max_body_bytes", "messages.unconfirmed_after", "plugins.feed_write_timeout", "plugins.install_timeout", "prune.retired_older_than", "sends.per_pair_per_hour", "sends.per_receiver_per_hour", "sessions.busy_stale_after", "sessions.inactive_warning_after", "wakes.per_pair_per_hour", "wakes.per_receiver_per_hour", "watches.expire_after"}
 	if !reflect.DeepEqual(editableKeys(), want) {
 		t.Fatal("schema leaves differ", editableKeys())
 	}
@@ -75,6 +75,7 @@ func TestConfigEditValueValidation(t *testing.T) {
 		{"messages.max_body_bytes", "0"}, {"messages.max_body_bytes", "16385"}, {"messages.max_body_bytes", "1.5"},
 		{"messages.max_body_bytes", `"12"`}, {"messages.max_body_bytes", "null"}, {"logging.level", "bogus"},
 		{"logging.file", "bad\npath"}, {"prune.retired_older_than", "-1h"}, {"prune.retired_older_than", "999999999h"},
+		{"plugins.feed_write_timeout", "0"}, {"plugins.feed_write_timeout", "-1s"}, {"plugins.feed_write_timeout", "soon"},
 	}
 	for _, test := range cases {
 		t.Run(test.key+"/"+test.value, func(t *testing.T) {

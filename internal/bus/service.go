@@ -214,9 +214,8 @@ func (s *Service) Reply(ctx context.Context, request ReplyRequest) (result model
 	return s.deliverReserved(ctx, msg, target)
 }
 
-// reservedMessageID reports a UUID of version 8, the version of every id the
-// server derives itself (replies and plugin sends). A sender may not choose
-// one, so it cannot take such an id before the server does.
+// reservedMessageID reports a version 8 UUID, used for server-derived replies,
+// plugin sends and watch notices. A sender cannot claim such an ID.
 func reservedMessageID(id string) bool {
 	return len(id) == 36 && id[14] == '8'
 }

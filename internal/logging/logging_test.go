@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -223,5 +225,32 @@ func TestRotationSerializesAcrossProcesses(t *testing.T) {
 	}
 	if len(seen) != 60 {
 		t.Fatalf("concurrent rotation lost entries within retention: %d", len(seen))
+	}
+}
+
+func TestFileSizeAndOldFileCountCanBeSet(t *testing.T) {
+	for _, test := range []struct {
+		bytes int64
+		files int
+		kept  int
+	}{{400, 1, 1}, {400, 5, 5}, {0, 0, 0}} {
+		// The writer makes the private log folder itself.
+		path := filepath.Join(t.TempDir(), "logs", "zalki.jsonl")
+		logger, err := New(Config{Level: "info", File: path, MaxFileBytes: test.bytes, OldFiles: test.files}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 40 {
+			logger.Info(strings.Repeat("x", 200))
+		}
+		files, err := filepath.Glob(path + "*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = slices.DeleteFunc(files, func(name string) bool { return strings.HasSuffix(name, ".lock") })
+		// With the defaults 40 short lines stay in one file.
+		if len(files) != test.kept+1 {
+			t.Fatalf("%+v: files %v", test, files)
+		}
 	}
 }

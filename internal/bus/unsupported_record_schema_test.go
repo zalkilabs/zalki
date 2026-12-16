@@ -71,7 +71,7 @@ func unversionedReadFixture(t *testing.T, family string) (path string, read func
 		}
 		path, err = store.watchPath(watch.Watcher, target.ID)
 		read = func() error {
-			due, err := store.consumeWatches(target.ID, time.Now())
+			due, err := store.consumeWatches(target.ID, time.Now(), claimNothing)
 			if due != nil {
 				t.Fatal("unsupported watch returned due items", due)
 			}

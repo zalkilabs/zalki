@@ -97,9 +97,6 @@ type configShowOutput struct {
 	} `json:"paths"`
 	FileExists bool `json:"file_exists"`
 	Settings   struct {
-		Antigravity struct {
-			IdleWake config.Value[bool] `json:"idle_wake"`
-		} `json:"antigravity"`
 		Codex struct {
 			AllowQueueFallback    config.Value[bool]   `json:"allow_queue_fallback"`
 			QueueFallbackExposure string               `json:"queue_fallback_exposure"`
@@ -111,9 +108,15 @@ type configShowOutput struct {
 			UnconfirmedAfter config.Value[string] `json:"unconfirmed_after"`
 		} `json:"messages"`
 		Logging struct {
-			Level config.Value[string] `json:"level"`
-			File  config.Value[string] `json:"file"`
+			Level        config.Value[string] `json:"level"`
+			File         config.Value[string] `json:"file"`
+			MaxFileBytes config.Value[int]    `json:"max_file_bytes"`
+			OldFiles     config.Value[int]    `json:"old_files"`
 		} `json:"logging"`
+		Plugins struct {
+			FeedWriteTimeout config.Value[string] `json:"feed_write_timeout"`
+			InstallTimeout   config.Value[string] `json:"install_timeout"`
+		} `json:"plugins"`
 		Prune struct {
 			RetiredOlderThan config.Value[string] `json:"retired_older_than"`
 		} `json:"prune"`
@@ -124,10 +127,22 @@ type configShowOutput struct {
 			BusyStaleAfter       config.Value[string] `json:"busy_stale_after"`
 			InactiveWarningAfter config.Value[string] `json:"inactive_warning_after"`
 		} `json:"sessions"`
+		Sends struct {
+			PerPairPerHour     config.Value[int] `json:"per_pair_per_hour"`
+			PerReceiverPerHour config.Value[int] `json:"per_receiver_per_hour"`
+		} `json:"sends"`
+		Watches struct {
+			ExpireAfter config.Value[string] `json:"expire_after"`
+		} `json:"watches"`
 		Wakes struct {
 			PerPairPerHour     config.Value[int] `json:"per_pair_per_hour"`
 			PerReceiverPerHour config.Value[int] `json:"per_receiver_per_hour"`
 		} `json:"wakes"`
+		// Antigravity comes after wakes: its own wake limit adds to those.
+		Antigravity struct {
+			IdleWake     config.Value[bool] `json:"idle_wake"`
+			WakesPerHour config.Value[int]  `json:"wakes_per_hour"`
+		} `json:"antigravity"`
 	} `json:"settings"`
 }
 
@@ -151,6 +166,14 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Settings.Sessions.InactiveWarningAfter = durationValue(snapshot.Settings.InactiveWarningAfter)
 	output.Settings.Wakes.PerPairPerHour = snapshot.Settings.WakesPerPair
 	output.Settings.Wakes.PerReceiverPerHour = snapshot.Settings.WakesPerReceiver
+	output.Settings.Antigravity.WakesPerHour = snapshot.Settings.AntigravityWakesPerHour
+	output.Settings.Logging.MaxFileBytes = snapshot.Settings.LogMaxFileBytes
+	output.Settings.Logging.OldFiles = snapshot.Settings.LogOldFiles
+	output.Settings.Plugins.FeedWriteTimeout = durationValue(snapshot.Settings.FeedWriteTimeout)
+	output.Settings.Plugins.InstallTimeout = durationValue(snapshot.Settings.PluginInstallTimeout)
+	output.Settings.Sends.PerPairPerHour = snapshot.Settings.SendsPerPair
+	output.Settings.Sends.PerReceiverPerHour = snapshot.Settings.SendsPerReceiver
+	output.Settings.Watches.ExpireAfter = durationValue(snapshot.Settings.WatchExpireAfter)
 	return output
 }
 

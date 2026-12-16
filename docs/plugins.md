@@ -78,6 +78,9 @@ run `zalki plugins restart NAME`. If you have enabled plugins,
 supervisor. It asks first. Turn it off in System Settings > General > Login
 Items & Extensions.
 
+The feed pipe timeout is 1s per write attempt and is shared across its parts.
+Set a positive duration with `zalki config set plugins.feed_write_timeout 2s`.
+
 The first time a background plugin starts, Zalki queues one macOS notification.
 `zalki plugins logs NAME` shows the last 50 lines of the plugin's private log,
 which may hold secrets the plugin prints.

@@ -101,6 +101,8 @@ type v2Host struct {
 	stagePart int
 	emptyAt   time.Time
 	enabled   []string
+
+	feedWriteTimeout time.Duration
 	// refusedOp holds the known operation (a string) the host refused: one
 	// the hello did not enable. Set by the pump, read by the loop; never
 	// plugin text.
@@ -110,6 +112,8 @@ type v2Host struct {
 	requested bool
 	// ackFeed replaces the feed's ack call. Only tests set it.
 	ackFeed func(*pluginfeed.PluginFeedStatus, string) (string, error)
+	// nextFeedPart replaces the per-part preflight. Only tests set it.
+	nextFeedPart func(context.Context, *pluginfeed.PluginFeedStatus, string, int) (pluginfeed.PluginDelivery, error)
 	// heldAck is the ack the feed could not take yet for lack of work
 	// allowance; heldSince is when it first failed. Only the loop sets them.
 	heldAck   string
@@ -122,13 +126,13 @@ type v2Host struct {
 // runV2Host serves one child after its hello, with the enabled names.
 // requested is true only when the host itself stopped the child because the
 // owner disabled this installation; err is then nil.
-func runV2Host(ctx context.Context, feed pluginfeed.PluginFeed, service Sender, binding *pluginfeed.PluginFeedStatus, c *child, out io.Writer, ready string, enabled []string) (requested bool, err error) {
+func runV2Host(ctx context.Context, feed pluginfeed.PluginFeed, service Sender, binding *pluginfeed.PluginFeedStatus, c *child, out io.Writer, ready string, enabled []string, feedWriteTimeout time.Duration) (requested bool, err error) {
 	if c.reader.Buffered() != 0 {
 		return false, errHelloVersion // a frame before hello_ok: the plugin did not wait for it
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	binding = captureFeedFeatures(binding, enabled)
-	h := &v2Host{ctx: ctx, feed: feed, service: service, binding: binding, child: c, acks: make(chan string, 1), ops: make(chan *v2Command, 1), failed: make(chan string, 1), done: make(chan struct{}), enabled: enabled}
+	h := &v2Host{ctx: ctx, feed: feed, service: service, binding: binding, child: c, acks: make(chan string, 1), ops: make(chan *v2Command, 1), failed: make(chan string, 1), done: make(chan struct{}), enabled: enabled, feedWriteTimeout: feedWriteTimeout}
 	go h.pump()
 	defer func() { cancel(); c.cancel(); <-h.done }()
 	err = h.loop(out, ready)
@@ -332,13 +336,22 @@ func (h *v2Host) feedUnavailable(err error) error {
 }
 
 func (h *v2Host) writeFeedBatch() error {
-	deadline := time.Now().Add(time.Second)
+	// One write attempt shares an allowance across parts. A later tick can
+	// retry a stalled preflight with a fresh allowance.
+	remaining := h.feedWriteTimeout
+	if remaining <= 0 {
+		remaining = time.Second
+	}
+	nextPart := h.feed.NextPluginFeed
+	if h.nextFeedPart != nil {
+		nextPart = h.nextFeedPart
+	}
 	for resets := 0; resets < 2; {
 		if err := h.ctx.Err(); err != nil {
 			return err
 		}
 		delivery := h.staged
-		current, err := h.feed.NextPluginFeed(h.ctx, h.binding, delivery.ID, h.stagePart)
+		current, err := nextPart(h.ctx, h.binding, delivery.ID, h.stagePart)
 		if err != nil {
 			return h.feedUnavailable(err)
 		}
@@ -354,9 +367,11 @@ func (h *v2Host) writeFeedBatch() error {
 		if part < 0 || part >= len(current.Frames) || len(current.Frames[part]) == 0 {
 			return h.terminal("unavailable")
 		}
-		if err := h.writeFeedPart(current.Frames[part], deadline); err != nil {
+		elapsed, err := h.writeFeedPart(current.Frames[part], h.stagePart, remaining)
+		if err != nil {
 			return err
 		}
+		remaining -= elapsed
 		h.stagePart++
 		if h.stagePart > len(current.Frames) {
 			h.offer, h.offerAt = &current, time.Now() // END was completely written
@@ -367,15 +382,37 @@ func (h *v2Host) writeFeedBatch() error {
 	return nil
 }
 
-func (h *v2Host) writeFeedPart(raw []byte, deadline time.Time) error {
+// feedWriteError reports only host-generated details. The cause remains
+// available for cancellation and I/O checks.
+type feedWriteError struct {
+	stage   string
+	part    int
+	written int
+	cause   error
+}
+
+func (e *feedWriteError) Error() string {
+	return fmt.Sprintf("plugin feed %s part %d (%d bytes written)", e.stage, e.part, e.written)
+}
+
+func (e *feedWriteError) Unwrap() error { return e.cause }
+
+func (h *v2Host) writeFeedPart(raw []byte, part int, remaining time.Duration) (time.Duration, error) {
 	if len(raw)+1 > maxFrame {
-		return h.terminal("unavailable")
+		return 0, &feedWriteError{stage: "frame", part: part, cause: h.terminal("unavailable")}
 	}
-	if err := h.child.input.SetWriteDeadline(deadline); err != nil {
-		return h.child.deadlineError(h.child.input, err)
+	frame := append(bytes.Clone(raw), '\n')
+	// The per-part preflight and frame preparation are outside the pipe budget.
+	started := time.Now()
+	if err := h.child.input.SetWriteDeadline(started.Add(remaining)); err != nil {
+		return 0, &feedWriteError{stage: "write deadline for", part: part, cause: h.child.deadlineError(h.child.input, err)}
 	}
-	_, err := io.Copy(h.child.input, bytes.NewReader(append(bytes.Clone(raw), '\n')))
-	return h.child.pipeError(err)
+	n, err := h.child.input.Write(frame)
+	elapsed := time.Since(started)
+	if err != nil {
+		return elapsed, &feedWriteError{stage: "write", part: part, written: n, cause: h.child.pipeError(err)}
+	}
+	return elapsed, nil
 }
 
 func (h *v2Host) handle(f *v2Command) error {

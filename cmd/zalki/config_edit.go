@@ -22,7 +22,9 @@ func newConfigEditCommand(opts *commandOptions, unset bool) *cobra.Command {
 			"wakes.per_pair_per_hour (default 20) is on by default; wakes.per_receiver_per_hour (default 0) is off by default " +
 			"and is meant for a user who wants to protect one busy chat. 0 turns a limit off. " +
 			"codex.daemon_restart_wait (default 7m) and codex.daemon_check_wait (default 15s) bound the restart of " +
-			"Codex's background server that upgrade may offer.",
+			"Codex's background server that upgrade may offer. " +
+			"antigravity.wakes_per_hour (default 20) is one more limit, for the Antigravity wake helper of each chat; " +
+			"it applies when the helper next starts. sends.* can only lower the hourly message limits.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != arity {
 				return failure(fmt.Sprintf("config %s needs %s.", verb, editNeeds(unset)), fmt.Sprintf("zalki config %s (zalki config show lists the keys).", usage), nil)
@@ -105,6 +107,32 @@ func configEditOutput(snapshot config.Snapshot, key string) configEditResult {
 		result = editResult(key, output.Settings.Wakes.PerPairPerHour)
 	case "wakes.per_receiver_per_hour":
 		result = editResult(key, output.Settings.Wakes.PerReceiverPerHour)
+	default:
+		result = limitEditResult(output, result)
+	}
+	return result
+}
+
+// limitEditResult fills the result for the keys that bound a limit.
+func limitEditResult(output configShowOutput, result configEditResult) configEditResult {
+	key := result.Key
+	switch key {
+	case "antigravity.wakes_per_hour":
+		return editResult(key, output.Settings.Antigravity.WakesPerHour)
+	case "logging.max_file_bytes":
+		return editResult(key, output.Settings.Logging.MaxFileBytes)
+	case "logging.old_files":
+		return editResult(key, output.Settings.Logging.OldFiles)
+	case "plugins.feed_write_timeout":
+		return editResult(key, output.Settings.Plugins.FeedWriteTimeout)
+	case "plugins.install_timeout":
+		return editResult(key, output.Settings.Plugins.InstallTimeout)
+	case "sends.per_pair_per_hour":
+		return editResult(key, output.Settings.Sends.PerPairPerHour)
+	case "sends.per_receiver_per_hour":
+		return editResult(key, output.Settings.Sends.PerReceiverPerHour)
+	case "watches.expire_after":
+		return editResult(key, output.Settings.Watches.ExpireAfter)
 	}
 	return result
 }

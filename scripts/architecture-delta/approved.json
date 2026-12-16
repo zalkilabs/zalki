@@ -11244,5 +11244,215 @@
       }
     },
     "reason": "Diagnostics report incomplete session lists, unusable state paths and unusable log paths, and retain the rest of the report. These are the API changes for collecting and reporting those results and checking whether a configured file log can be used."
+  },
+  {
+    "base_commit": "0dbe3210a6cb1746f3744384a79baf8a3d6fb071",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.WithSendLimits",
+          "internal/bus.WithWatchTTL",
+          "internal/model.FloodLimits",
+          "internal/model.MaxFloodInboundPerHour",
+          "internal/model.MaxFloodPairPerHour",
+          "internal/plugins.RunOptions",
+          "internal/plugins.feedWriteError.Error",
+          "internal/plugins.feedWriteError.Unwrap"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.MaxFloodInboundPerHour": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+          "const:internal/model.MaxFloodPairPerHour": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+          "function:internal/bus.WithSendLimits": "func(limits model.FloodLimits) StoreOption",
+          "function:internal/bus.WithWatchTTL": "func(ttl time.Duration) StoreOption",
+          "function:internal/plugins.feedWriteError.Error": "func(*feedWriteError) func() string",
+          "function:internal/plugins.feedWriteError.Unwrap": "func(*feedWriteError) func() error",
+          "type:internal/model.FloodLimits": "FloodLimits struct{ PairPerHour, InboundPerHour int }",
+          "type:internal/plugins.RunOptions": "RunOptions struct {\n\tControl\t\t\t*os.File\n\tFeedWriteTimeout\ttime.Duration\n}"
+        },
+        "removed": {},
+        "changed": {
+          "function:internal/model.DecideFloodAdmission": {
+            "before": "func(state FloodState, senderID, messageID string, now time.Time) FloodAdmission",
+            "after": "func(state FloodState, limits FloodLimits, senderID, messageID string, now time.Time) FloodAdmission"
+          },
+          "function:internal/plugins.Run": {
+            "before": "func(ctx context.Context, store bus.Store, name string, output io.Writer, supervisedControl *os.File) (resultErr error)",
+            "after": "func(ctx context.Context, store bus.Store, name string, output io.Writer, options *RunOptions) (resultErr error)"
+          },
+          "function:internal/plugins.RunInstallBuild": {
+            "before": "func(ctx context.Context, tool InstallTool, argv []string, dir, log string) (err error)",
+            "after": "func(ctx context.Context, timeout time.Duration, tool InstallTool, argv []string, dir, log string) (err error)"
+          },
+          "type:internal/adapters/antigravity.Waker": {
+            "before": "Waker struct {\n\tenv\t\tWakeEnv\n\tprobe\t\tProbe\n\tStop\t\tfunc(reason string)\n\tNow\t\tfunc() time.Time\n\tSleep\t\tfunc(time.Duration)\n\tmu\t\tsync.Mutex\n\tlast\t\ttime.Time\n\thour\t\t[]time.Time\n\tawaiting\tstring\n\tmisses\t\tint\n}",
+            "after": "Waker struct {\n\tenv\t\tWakeEnv\n\tprobe\t\tProbe\n\tPerHour\t\tint\n\tStop\t\tfunc(reason string)\n\tNow\t\tfunc() time.Time\n\tSleep\t\tfunc(time.Duration)\n\tmu\t\tsync.Mutex\n\tlast\t\ttime.Time\n\thour\t\t[]time.Time\n\tawaiting\tstring\n\tmisses\t\tint\n}"
+          },
+          "type:internal/agent.WakeOptions": {
+            "before": "WakeOptions struct {\n\tEnv\t\tWakeEnv\n\tOwnerAlive\tfunc() bool\n\tEnabled\t\tfunc() bool\n\tReady\t\tfunc() error\n\tInterval\ttime.Duration\n}",
+            "after": "WakeOptions struct {\n\tEnv\t\tWakeEnv\n\tOwnerAlive\tfunc() bool\n\tEnabled\t\tfunc() bool\n\tReady\t\tfunc() error\n\tInterval\ttime.Duration\n\tPerHour\t\tint\n}"
+          },
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\tunconfirmedAfter\t\ttime.Duration\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n\tadmissionIO\t\t\t*admissionFiles\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tsendLimits\t\t\tmodel.FloodLimits\n\twatchLife\t\t\ttime.Duration\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\tunconfirmedAfter\t\ttime.Duration\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n\tadmissionIO\t\t\t*admissionFiles\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n\tAntigravityWakesPerHour\tValue[int]\n\tSendsPerPair\t\tValue[int]\n\tSendsPerReceiver\tValue[int]\n\tWatchExpireAfter\tValue[time.Duration]\n\tLogMaxFileBytes\t\tValue[int]\n\tLogOldFiles\t\tValue[int]\n\tFeedWriteTimeout\tValue[time.Duration]\n\tPluginInstallTimeout\tValue[time.Duration]\n}"
+          },
+          "type:internal/logging.Config": {
+            "before": "Config struct {\n\tLevel\t\t\tstring\n\tFile\t\t\tstring\n\tExistingStateDir\tstring\n}",
+            "after": "Config struct {\n\tLevel\t\t\tstring\n\tFile\t\t\tstring\n\tExistingStateDir\tstring\n\tMaxFileBytes\t\tint64\n\tOldFiles\t\tint\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/model.FloodLimits": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/model.floodReplay": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/plugins.feedWriteError": {
+            "Methods": 2,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "cmd/zalki.commandOptions": {
+            "before": {
+              "Methods": 6,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 7,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Configurable send, watch, wake, log and plugin limits pass through the settings, runtime options and receiving package APIs. The plugin feed error reports the write stage, part and byte count while preserving the underlying error."
+  },
+  {
+    "base_commit": "0dbe3210a6cb1746f3744384a79baf8a3d6fb071",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.WithSendLimits",
+          "internal/bus.WithWatchTTL",
+          "internal/model.FloodLimits",
+          "internal/model.MaxFloodInboundPerHour",
+          "internal/model.MaxFloodPairPerHour",
+          "internal/plugins.RunOptions",
+          "internal/plugins.feedWriteError.Error",
+          "internal/plugins.feedWriteError.Unwrap"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.MaxFloodInboundPerHour": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+          "const:internal/model.MaxFloodPairPerHour": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+          "function:internal/bus.WithSendLimits": "func(limits model.FloodLimits) StoreOption",
+          "function:internal/bus.WithWatchTTL": "func(ttl time.Duration) StoreOption",
+          "function:internal/plugins.feedWriteError.Error": "func(*feedWriteError) func() string",
+          "function:internal/plugins.feedWriteError.Unwrap": "func(*feedWriteError) func() error",
+          "type:internal/model.FloodLimits": "FloodLimits struct{ PairPerHour, InboundPerHour int }",
+          "type:internal/plugins.RunOptions": "RunOptions struct {\n\tControl\t\t\t*os.File\n\tFeedWriteTimeout\ttime.Duration\n}"
+        },
+        "removed": {},
+        "changed": {
+          "function:internal/model.DecideFloodAdmission": {
+            "before": "func(state FloodState, senderID, messageID string, now time.Time) FloodAdmission",
+            "after": "func(state FloodState, limits FloodLimits, senderID, messageID string, now time.Time) FloodAdmission"
+          },
+          "function:internal/plugins.Run": {
+            "before": "func(ctx context.Context, store bus.Store, name string, output io.Writer, supervisedControl *os.File) (resultErr error)",
+            "after": "func(ctx context.Context, store bus.Store, name string, output io.Writer, options *RunOptions) (resultErr error)"
+          },
+          "function:internal/plugins.RunInstallBuild": {
+            "before": "func(ctx context.Context, tool InstallTool, argv []string, dir, log string) (err error)",
+            "after": "func(ctx context.Context, timeout time.Duration, tool InstallTool, argv []string, dir, log string) (err error)"
+          },
+          "type:internal/adapters/antigravity.Waker": {
+            "before": "Waker struct {\n\tenv\t\tWakeEnv\n\tprobe\t\tProbe\n\tStop\t\tfunc(reason string)\n\tNow\t\tfunc() time.Time\n\tSleep\t\tfunc(time.Duration)\n\tmu\t\tsync.Mutex\n\tlast\t\ttime.Time\n\thour\t\t[]time.Time\n\tawaiting\tstring\n\tmisses\t\tint\n}",
+            "after": "Waker struct {\n\tenv\t\tWakeEnv\n\tprobe\t\tProbe\n\tPerHour\t\tint\n\tStop\t\tfunc(reason string)\n\tNow\t\tfunc() time.Time\n\tSleep\t\tfunc(time.Duration)\n\tmu\t\tsync.Mutex\n\tlast\t\ttime.Time\n\thour\t\t[]time.Time\n\tawaiting\tstring\n\tmisses\t\tint\n}"
+          },
+          "type:internal/agent.WakeOptions": {
+            "before": "WakeOptions struct {\n\tEnv\t\tWakeEnv\n\tOwnerAlive\tfunc() bool\n\tEnabled\t\tfunc() bool\n\tReady\t\tfunc() error\n\tInterval\ttime.Duration\n}",
+            "after": "WakeOptions struct {\n\tEnv\t\tWakeEnv\n\tOwnerAlive\tfunc() bool\n\tEnabled\t\tfunc() bool\n\tReady\t\tfunc() error\n\tInterval\ttime.Duration\n\tPerHour\t\tint\n}"
+          },
+          "type:internal/bus.Store": {
+            "before": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\tunconfirmedAfter\t\ttime.Duration\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n\tadmissionIO\t\t\t*admissionFiles\n}",
+            "after": "Store struct {\n\tpluginDelivery\t\t\tpluginDeliveryCheck\n\tdir\t\t\t\tstring\n\tregistry\t\t\t*agent.Registry\n\tlogger\t\t\t\t*slog.Logger\n\tmaxBodyBytes\t\t\tint\n\tsendLimits\t\t\tmodel.FloodLimits\n\twatchLife\t\t\ttime.Duration\n\tconfigFile\t\t\tstring\n\tsessionLimits\t\t\tSessionLimits\n\tunconfirmedAfter\t\ttime.Duration\n\twakePerPair, wakePerReceiver\tint\n\tgrants\t\t\t\t*callGrants\n\tadmissionIO\t\t\t*admissionFiles\n}"
+          },
+          "type:internal/config.Settings": {
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n}",
+            "after": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n\tAntigravityWakesPerHour\tValue[int]\n\tSendsPerPair\t\tValue[int]\n\tSendsPerReceiver\tValue[int]\n\tWatchExpireAfter\tValue[time.Duration]\n\tLogMaxFileBytes\t\tValue[int]\n\tLogOldFiles\t\tValue[int]\n\tFeedWriteTimeout\tValue[time.Duration]\n\tPluginInstallTimeout\tValue[time.Duration]\n}"
+          },
+          "type:internal/logging.Config": {
+            "before": "Config struct {\n\tLevel\t\t\tstring\n\tFile\t\t\tstring\n\tExistingStateDir\tstring\n}",
+            "after": "Config struct {\n\tLevel\t\t\tstring\n\tFile\t\t\tstring\n\tExistingStateDir\tstring\n\tMaxFileBytes\t\tint64\n\tOldFiles\t\tint\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {
+          "internal/model.FloodLimits": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/model.floodReplay": {
+            "Methods": 1,
+            "Files": 1
+          },
+          "internal/plugins.feedWriteError": {
+            "Methods": 2,
+            "Files": 1
+          }
+        },
+        "removed": {},
+        "changed": {
+          "cmd/zalki.commandOptions": {
+            "before": {
+              "Methods": 6,
+              "Files": 2
+            },
+            "after": {
+              "Methods": 7,
+              "Files": 3
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Configurable send, watch, wake, log and plugin limits pass through the settings, runtime options and receiving package APIs. The plugin feed error reports the write stage, part and byte count while preserving the underlying error."
   }
 ]

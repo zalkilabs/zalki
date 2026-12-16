@@ -196,7 +196,7 @@ func toolTable() []toolSpec {
 			return messagePage(messages, args.MessageID != "", args.Actor, sentNames(service, args, messages.Messages), service.UncertainDelivery), err
 		}),
 		defineTool(toolDefinition{
-			name: "watch_agent", description: "One notice when an agent next finishes or ends; expires in 12h. Needs to; actor, capability if given.",
+			name: "watch_agent", description: "Notice when an agent next finishes or ends. Default expiry 12h. Needs to and any actor or capability.",
 			input: schema(watch, "to"), credentials: true,
 		}, func(_ context.Context, service Bus, args toolArgs) (bus.WatchResult, error) {
 			return localWatch(service.Watch(args.Actor, args.Capability, args.To))

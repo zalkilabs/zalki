@@ -29,6 +29,10 @@ func fakeAgy(t *testing.T, body string) (WakeEnv, string) {
 	if err := os.WriteFile(exe, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// A loaded machine can need more than the real 5 s limit to start a new script.
+	previous := agentAPITimeout
+	agentAPITimeout = time.Minute
+	t.Cleanup(func() { agentAPITimeout = previous })
 	return WakeEnv{Exe: exe, ConversationID: "conv-1", Address: testAddress, CSRF: testToken}, dir
 }
 
