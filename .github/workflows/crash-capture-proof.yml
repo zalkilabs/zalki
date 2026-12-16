@@ -1,0 +1,30 @@
+name: Crash capture proof
+
+on:
+  push:
+    branches:
+      - diagnostics/crash-capture-proof
+    paths:
+      - .github/workflows/crash-capture-proof.yml
+      - scripts/crash-capture/**
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    name: Crash capture proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Run the capture tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s scripts/crash-capture -p 'test_*.py'
+      - name: Crash the zalki command line on purpose and read the core
+        run: bash scripts/crash-capture/proof.sh
