@@ -1,0 +1,397 @@
+name: Plugin install cancellation diagnostics
+
+on:
+  push:
+    branches:
+      - diagnostics/plugin-install-cancel
+
+permissions:
+  contents: read
+
+jobs:
+  cancel:
+    name: Install cancellation (CLI CGO=${{ matrix.cli_cgo }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        cli_cgo: ['0', '1']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 97da0ab9fa6bcd8bde85295095ece487c1614d7f
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Run the existing PTY test under concurrent load
+        shell: bash
+        env:
+          CLI_CGO: ${{ matrix.cli_cgo }}
+          GOTOOLCHAIN: local
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          umask 077
+          run_dir="$(mktemp -d "$RUNNER_TEMP/plugin-install-cancel.XXXXXXXX")"
+          public="$RUNNER_TEMP/plugin-install-cancel-public"
+          mkdir "$public" "$run_dir/debug-home"
+          test "$(git rev-parse HEAD)" = 97da0ab9fa6bcd8bde85295095ece487c1614d7f
+          grep -qx 'VERSION_ID="26.04"' /etc/os-release
+          test "$(go env GOOS GOARCH GOVERSION | paste -sd ' ')" = 'linux amd64 go1.26.12'
+          image_version="${ImageVersion:-unavailable}"
+          if [[ ! "$image_version" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then image_version=unavailable; fi
+          printf 'runner_image\tubuntu-26.04\nrunner_image_version\t%s\ngo_version\tgo1.26.12\n' \
+            "$image_version" > "$public/metadata.tsv"
+          gdb_path="$(command -v gdb)" || { echo 'Core preflight failed: GDB is unavailable on this runner.' >&2; exit 1; }
+
+          fixture_root="$(mktemp -d /tmp/plugin-install-cancel.XXXXXXXX)"
+          chmod 0711 "$fixture_root"
+          test_name=TestPluginInstallRealTerminalCtrlCDuringBuild
+          cli="$fixture_root/zalki"
+          test_driver="$fixture_root/zalki.test"
+          converter="$fixture_root/test2json"
+          probe="$fixture_root/probe"
+
+          cat > "$fixture_root/read-core.py" <<'PYTHON'
+          import os
+          import re
+          import shutil
+          import stat
+          import sys
+
+          mode, path, executable = sys.argv[1:]
+          directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+          core_name = re.compile(r"core\.(?:zalki(?:\.test)?|probe)\.[0-9]+")
+          names = [name for name in os.listdir(directory) if core_name.fullmatch(name)]
+          if mode == "clear":
+              for name in names:
+                  os.unlink(name, dir_fd=directory)
+              sys.exit(0)
+
+          candidates = [name for name in names if name.startswith(f"core.{executable}.")
+                        and name.removeprefix(f"core.{executable}.").isdigit()]
+          if not candidates:
+              sys.exit(4)
+          if len(candidates) != 1:
+              sys.exit(5)
+          try:
+              fd = os.open(candidates[0], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                           dir_fd=directory)
+              with os.fdopen(fd, "rb") as core:
+                  if not stat.S_ISREG(os.fstat(core.fileno()).st_mode):
+                      sys.exit(5)
+                  header = core.read(20)
+                  if (len(header) != 20 or header[:6] != b"\x7fELF\x02\x01"
+                          or header[16:20] != b"\x04\x00\x3e\x00"):
+                      sys.exit(5)
+                  sys.stdout.buffer.write(header)
+                  shutil.copyfileobj(core, sys.stdout.buffer)
+          except OSError:
+              sys.exit(5)
+          PYTHON
+          chmod 0444 "$fixture_root/read-core.py"
+          cat > "$run_dir/diagnose.py" <<'PYTHON'
+          import json
+          import os
+          import re
+
+          import gdb
+
+          UNAVAILABLE = "unavailable"
+          FIELDS = ("stack_lo", "stack_hi", "stack_guard", "sched_pc", "sched_sp", "sched_function")
+
+
+          def read(get, convert):
+              try:
+                  return convert(get())
+              except (gdb.error, ValueError, TypeError, OverflowError):
+                  return UNAVAILABLE
+
+
+          def address(value):
+              value = int(value)
+              if value < 0 or value >= 2**64:
+                  return UNAVAILABLE
+              return hex(value)
+
+
+          def signal_value(value):
+              value = int(value)
+              return value if -(2**31) <= value < 2**31 else UNAVAILABLE
+
+
+          def function_name(value):
+              if value and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.*/$()<>\[\],:+ -]{0,191}", value):
+                  return value
+              return UNAVAILABLE
+
+
+          def function_for_pc(value):
+              block = gdb.block_for_pc(int(value))
+              while block is not None:
+                  if block.function is not None:
+                      return function_name(block.function.name)
+                  block = block.superblock
+              return UNAVAILABLE
+
+
+          def stack_by_lwp():
+              result = {}
+              try:
+                  current = gdb.parse_and_eval("'runtime.allm'")
+                  for _ in range(512):
+                      if not int(current):
+                          break
+                      thread = current.dereference()
+                      lwp = int(thread["procid"])
+                      gsignal = thread["gsignal"]
+                      if lwp and lwp not in result and int(gsignal):
+                          signal = gsignal.dereference()
+                          result[lwp] = {
+                              "stack_lo": read(lambda: signal["stack"]["lo"], address),
+                              "stack_hi": read(lambda: signal["stack"]["hi"], address),
+                              "stack_guard": read(lambda: signal["stackguard0"], address),
+                              "sched_pc": read(lambda: signal["sched"]["pc"], address),
+                              "sched_sp": read(lambda: signal["sched"]["sp"], address),
+                              "sched_function": read(lambda: signal["sched"]["pc"], function_for_pc),
+                          }
+                      current = thread["alllink"]
+              except (gdb.error, ValueError, TypeError):
+                  pass
+              return result
+
+
+          def thread_snapshot(thread, stacks):
+              thread.switch()
+              lwp = int(thread.ptid[1])
+              frame = gdb.newest_frame()
+              pc = read(lambda: frame.pc(), address) if frame else UNAVAILABLE
+              sp = read(lambda: frame.read_register("sp"), address) if frame else UNAVAILABLE
+              frames = []
+              while frame and len(frames) < 96:
+                  function = read(frame.name, function_name)
+                  detail = {"function": function, "pc": read(frame.pc, address)}
+                  if function in ("runtime.sigtrampgo", "runtime.sighandler"):
+                      detail["handler_signal_number"] = read(lambda: frame.read_var("sig"), signal_value)
+                      detail["handler_signal_code"] = read(
+                          lambda: frame.read_var("info").dereference()["siginfoFields"]["si_code"],
+                          signal_value,
+                      )
+                  frames.append(detail)
+                  try:
+                      frame = frame.older()
+                  except gdb.error:
+                      break
+              return {
+                  "lwp": lwp,
+                  "core_snapshot": {"pc": pc, "sp": sp},
+                  "frames": frames,
+                  "saved_gsignal": stacks.get(lwp, dict.fromkeys(FIELDS, UNAVAILABLE)),
+              }
+
+
+          selected = gdb.selected_thread()
+          if selected is None:
+              raise RuntimeError("no core thread")
+          selected_lwp = int(selected.ptid[1])
+          signal_number = read(lambda: gdb.parse_and_eval("$_siginfo.si_signo"), signal_value)
+          signal_code = read(lambda: gdb.parse_and_eval("$_siginfo.si_code"), signal_value)
+          stacks = stack_by_lwp()
+          threads = [thread_snapshot(thread, stacks) for thread in gdb.selected_inferior().threads()]
+          if not any(thread["core_snapshot"]["pc"] != UNAVAILABLE for thread in threads):
+              raise RuntimeError("no core PC")
+          with open(os.environ["DIAGNOSTIC_JSON"], "x", encoding="ascii") as diagnostic:
+              json.dump({
+                  "core_signal": {"lwp": selected_lwp, "number": signal_number, "code": signal_code},
+                  "threads": threads,
+              }, diagnostic, indent=2)
+              diagnostic.write("\n")
+          PYTHON
+          cat > "$run_dir/probe.c" <<'C'
+          #define _GNU_SOURCE
+          #include <signal.h>
+
+          static unsigned char alternate_stack[64 * 1024];
+
+          static void probe_handler(int signal_number)
+          {
+              (void)signal_number;
+              __asm__ volatile("int3");
+          }
+
+          int main(void)
+          {
+              stack_t stack = {.ss_sp = alternate_stack, .ss_size = sizeof alternate_stack};
+              struct sigaction action = {.sa_handler = probe_handler, .sa_flags = SA_ONSTACK};
+              if (sigaltstack(&stack, 0) != 0 || sigfillset(&action.sa_mask) != 0 ||
+                  sigaction(SIGUSR1, &action, 0) != 0)
+                  return 2;
+              return raise(SIGUSR1);
+          }
+          C
+          cc -g -O0 -o "$probe" "$run_dir/probe.c"
+          chmod 0555 "$probe"
+
+          sudo -n sysctl -w 'kernel.core_pattern=core.%e.%p' > "$run_dir/core-pattern.txt"
+          fixture_gid="$(id -g nobody)"
+          as_fixture=(sudo -n -- /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C
+            /usr/bin/prlimit --core=unlimited:unlimited --
+            /usr/bin/setpriv --reuid=nobody --regid="$fixture_gid" --clear-groups --no-new-privs --)
+          for lane in 1 2 3 4; do
+            lane_root="$fixture_root/lane-$lane"
+            sudo -n install -d -m 0700 -o nobody "$lane_root"
+            "${as_fixture[@]}" /usr/bin/mkdir -m 0700 "$lane_root/work" "$lane_root/home" "$lane_root/tmp"
+            mkdir "$run_dir/lane-$lane"
+          done
+
+          run_fixture() {
+            local scope=$1
+            shift
+            timeout --kill-after=5s 55s "${as_fixture[@]}" /usr/bin/env \
+              HOME="$scope/home" TMPDIR="$scope/tmp" ZALKI_TEST_BINARY="$cli" \
+              /bin/bash -c 'set -eu; umask 077; test "$(ulimit -Sc)" = unlimited; cd "$1"; shift; exec "$@"' \
+              fixture "$scope/work" "$@" < /dev/null
+          }
+
+          diagnose_core() {
+            local work=$1 executable=$2 binary=$3 private=$4 output=$5
+            local copy_status=0
+            "${as_fixture[@]}" /usr/bin/python3 -I "$fixture_root/read-core.py" copy "$work" "$executable" \
+              > "$private/core" 2> "$private/core-copy.log" || copy_status=$?
+            if [[ "$copy_status" -ne 0 ]]; then return "$copy_status"; fi
+            if ! timeout --kill-after=5s 30s env -i PATH=/usr/bin:/bin HOME="$run_dir/debug-home" LC_ALL=C \
+              DIAGNOSTIC_JSON="$private/diagnostic.json" "$gdb_path" -nx -batch \
+              -iex 'set auto-load off' -iex 'set debuginfod enabled off' \
+              -x "$run_dir/diagnose.py" "$binary" "$private/core" > "$private/gdb.log" 2>&1; then
+              return 6
+            fi
+            if [[ ! -s "$private/diagnostic.json" ]]; then return 6; fi
+            mv "$private/diagnostic.json" "$output"
+          }
+
+          clear_core() {
+            "${as_fixture[@]}" /usr/bin/python3 -I "$fixture_root/read-core.py" clear "$1" unused
+            rm -f -- "$2/core"
+          }
+
+          scope="$fixture_root/lane-1"
+          private="$run_dir/lane-1"
+          probe_status=0
+          run_fixture "$scope" "$probe" > "$private/probe.log" 2>&1 || probe_status=$?
+          if [[ "$probe_status" -ne 133 ]]; then
+            printf 'Core preflight failed: expected trap status 133, got %d.\n' "$probe_status" >&2
+            exit 1
+          fi
+          probe_diagnostic_status=0
+          diagnose_core "$scope/work" probe "$probe" "$private" "$public/preflight.json" || probe_diagnostic_status=$?
+          clear_core "$scope/work" "$private"
+          if [[ "$probe_diagnostic_status" -ne 0 ]]; then
+            printf 'Core preflight failed: no usable GDB report (status %d).\n' "$probe_diagnostic_status" >&2
+            exit 1
+          fi
+          if ! jq -e '
+            .core_signal as $signal
+            | $signal.number == 5 and ($signal.code | type) == "number"
+            and any(.threads[]; .lwp == $signal.lwp
+              and (.core_snapshot.pc | test("^0x[1-9a-f][0-9a-f]*$"))
+              and (.core_snapshot.sp | test("^0x[1-9a-f][0-9a-f]*$"))
+              and .frames[0].function == "probe_handler")
+            ' "$public/preflight.json" > /dev/null; then
+            echo 'Core preflight failed: GDB did not recover the expected trap thread, frame, PC and SP.' >&2
+            exit 1
+          fi
+
+          CGO_ENABLED="$CLI_CGO" go build -p=1 -o "$cli" ./cmd/zalki
+          CGO_ENABLED=1 go test -c -race -p=1 -o "$test_driver" ./cmd/zalki
+          CGO_ENABLED=0 go build -p=1 -o "$converter" cmd/test2json
+          chmod 0555 "$cli" "$test_driver" "$converter"
+          for binary in "$cli" "$test_driver" "$converter"; do
+            printf '%s_sha256\t%s\n' "${binary##*/}" "$(sha256sum "$binary" | cut -d ' ' -f1)"
+          done >> "$public/metadata.tsv"
+
+          run_lane() {
+            local lane=$1 scope="$fixture_root/lane-$1" private="$run_dir/lane-$1"
+            local attempt=0 status terminal outcome diagnostic_status
+            : > "$private/results.tsv"
+            while ((SECONDS < deadline)); do
+              attempt=$((attempt + 1))
+              status=0
+              run_fixture "$scope" "$converter" -t -p github.com/zalkilabs/zalki/cmd/zalki \
+                "$test_driver" "-test.run=^${test_name}$" -test.count=1 -test.v=test2json \
+                -test.timeout=45s > "$private/test.log" 2>&1 || status=$?
+              terminal="$(jq -rs --arg test "$test_name" '
+                [.[] | select(.Test == $test and (.Action == "pass" or .Action == "fail" or .Action == "skip")) | .Action]
+                | last // "unfinished"' "$private/test.log" 2>/dev/null)" || terminal=unfinished
+              if [[ "$status" -eq 0 && "$terminal" == pass ]]; then
+                outcome=pass
+              elif grep -Fq 'fatal: morestack on gsignal' "$private/test.log"; then
+                diagnostic_status=0
+                diagnose_core "$scope/work" zalki "$cli" "$private" "$public/diagnostic-$lane-$attempt.json" || diagnostic_status=$?
+                case "$diagnostic_status" in
+                  0) outcome=matching-core-read ;;
+                  4) outcome=matching-no-core ;;
+                  5) outcome=matching-unusable-core ;;
+                  *) outcome=matching-debugger-unreadable ;;
+                esac
+              else
+                outcome=other-non-pass
+              fi
+              printf '%s\t%s\t%s\n' "$terminal" "$status" "$outcome" >> "$private/results.tsv"
+              clear_core "$scope/work" "$private"
+              rm -f -- "$private/diagnostic.json"
+            done
+          }
+
+          deadline=$((SECONDS + 900))
+          pids=()
+          for lane in 1 2 3 4; do
+            run_lane "$lane" &
+            pids+=("$!")
+          done
+          result=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || result=1
+          done
+          printf 'lane\tattempted\tcompleted\tpassed\tmatching_core_read\tmatching_no_core\tmatching_unusable_core\tmatching_debugger_unreadable\tother_non_pass\n' > "$public/summary.tsv"
+          awk -F '\t' '
+            {
+              attempts[FILENAME]++
+              attempts["total"]++
+              if ($1 != "unfinished") {
+                completed[FILENAME]++
+                completed["total"]++
+              }
+              outcome[FILENAME,$3]++
+              outcome["total",$3]++
+            }
+            function report(label, group) {
+              printf "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", label, attempts[group], completed[group],
+                     outcome[group,"pass"], outcome[group,"matching-core-read"], outcome[group,"matching-no-core"],
+                     outcome[group,"matching-unusable-core"], outcome[group,"matching-debugger-unreadable"],
+                     outcome[group,"other-non-pass"]
+              if (attempts[group] == 0 || attempts[group] != outcome[group,"pass"]) failed = 1
+            }
+            END {
+              for (i = 1; i < ARGC; i++) {
+                n = split(ARGV[i], parts, "/")
+                report(parts[n-1], ARGV[i])
+              }
+              report("total", "total")
+              exit failed
+            }' "$run_dir"/lane-*/results.tsv >> "$public/summary.tsv" || result=1
+          cat "$public/summary.tsv"
+          exit "$result"
+      - name: Preserve structured diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-install-cancel-cgo-${{ matrix.cli_cgo }}
+          path: |
+            ${{ runner.temp }}/plugin-install-cancel-public/metadata.tsv
+            ${{ runner.temp }}/plugin-install-cancel-public/summary.tsv
+            ${{ runner.temp }}/plugin-install-cancel-public/preflight.json
+            ${{ runner.temp }}/plugin-install-cancel-public/diagnostic-*.json
+          retention-days: 7
