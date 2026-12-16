@@ -13,7 +13,7 @@ import (
 // This fixture drives the real event-retention preparation and admission floor.
 // Applying its already-prepared event/meta bytes with plain file writes keeps
 // >12,288 events practical. It makes no new WAL/crash-durability claim; the
-// separate 4,100 ordinary Store.Update integration still uses the production WAL.
+// separate integration test prepares only the first events this way, and sends the rest through production Store.Update and its WAL.
 func appendCorrectionEvent(t *testing.T, store Store, grok bool) {
 	t.Helper()
 	writer := commitWriter{dir: store.dir}

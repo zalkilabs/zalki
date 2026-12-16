@@ -70,13 +70,24 @@ func runAdmissionRegistrationCut(t *testing.T, failAt int, after bool) int {
 }
 
 func TestAdmissionUnrelatedRetainedTrafficDoesNotReholdHealthyIdleChat(t *testing.T) {
+	const total = 4100
 	b := newAdmissionBed(t)
 	before, err := os.ReadFile(filepath.Join(b.store.dir, "admission", "grok-v1", admissionSubjectOf(b.chat).filename()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// These are real ordinary core events through the production retention path.
-	for n := 0; n < 4100; n++ {
+	start, _, err := admissionHead(b.store.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first events fill the retained window with prepared records written
+	// without disk flushes. Every event after those goes through the production journal,
+	// so each eviction of the chat's own history runs through production retention.
+	fill := int(maxRetainedEvents - start.Count)
+	for range fill {
+		appendCorrectionEvent(t, b.store, false)
+	}
+	for n := fill; n < total; n++ {
 		state := model.StateBusy
 		if n%2 == 1 {
 			state = model.StateReady
@@ -84,6 +95,13 @@ func TestAdmissionUnrelatedRetainedTrafficDoesNotReholdHealthyIdleChat(t *testin
 		if err := b.store.Update(b.sender.ID, state, false); err != nil {
 			t.Fatal(n, err)
 		}
+	}
+	end, _, err := admissionHead(b.store.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end.Last != start.Last+total || end.Count != maxRetainedEvents || end.First <= start.Last {
+		t.Fatalf("the events the chat started with were not all evicted: start %+v, end %+v", start, end)
 	}
 	fresh := StoreAt(b.store.dir, WithRegistry(b.store.registry))
 	service := &Service{Store: fresh}
