@@ -137,12 +137,7 @@ func (s *supervisor) consumeRestart(name string, p *supervised, key bindingKey) 
 		case request.Installation != key.id || request.Epoch != key.epoch || request.Revision != key.revision:
 			s.logf("%s: restart request ignored: stale_binding", name)
 		default:
-			next := p.run
-			next.RestartSeq, next.Restarts, next.BackoffStep, next.NextRetryAt = request.Seq, nil, 0, nil
-			if next.State == runCrashed || next.State == runBackoff {
-				next.State = runStopped
-			}
-			next.setReason(s.now(), "restart_requested")
+			next := restartedRunState(p.run, request.Seq, s.now())
 			if err := s.saveRun(s.state, name, next); err != nil {
 				// The write may have been published (an error after the
 				// rename): keep the new mark in memory and hold every start

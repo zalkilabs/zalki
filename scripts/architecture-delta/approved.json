@@ -11454,5 +11454,87 @@
       }
     },
     "reason": "Configurable send, watch, wake, log and plugin limits pass through the settings, runtime options and receiving package APIs. The plugin feed error reports the write stage, part and byte count while preserving the underlying error."
+  },
+  {
+    "base_commit": "536fc143bbeaf36ea2bb5530ab5d44b3406f7876",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "cmd/zalki.supervisor": {
+            "before": {
+              "Methods": 31,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 31,
+              "Files": 5
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The supervisor keeps its 31 methods across five files, including the extracted run-state decisions and event callbacks."
+  },
+  {
+    "base_commit": "536fc143bbeaf36ea2bb5530ab5d44b3406f7876",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "shapes": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "cmd/zalki.supervisor": {
+            "before": {
+              "Methods": 31,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 31,
+              "Files": 5
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The supervisor keeps its 31 methods across five files, including the extracted run-state decisions and event callbacks."
   }
 ]
