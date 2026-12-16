@@ -94,14 +94,26 @@ func decodeFrame(raw []byte, target any) error {
 }
 
 func writeFrame(output io.Writer, value any) error {
-	raw, err := json.Marshal(value)
+	raw, err := encodeFrame(value)
 	if err != nil {
 		return err
 	}
+	return writeFrameBytes(output, raw)
+}
+
+func encodeFrame(value any) ([]byte, error) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
 	raw = append(raw, '\n')
 	if len(raw) > maxFrame {
-		return errors.New("plugin frame exceeds 64KiB")
+		return nil, errors.New("plugin frame exceeds 64KiB")
 	}
+	return raw, nil
+}
+
+func writeFrameBytes(output io.Writer, raw []byte) error {
 	n, err := output.Write(raw)
 	if err == nil && n != len(raw) {
 		return io.ErrShortWrite

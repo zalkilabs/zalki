@@ -532,16 +532,14 @@ func (h *v2Host) terminal(code string) error {
 var errDisabled = errors.New("plugin disabled")
 
 func (h *v2Host) write(value any) error {
-	raw, err := json.Marshal(value)
+	raw, err := encodeFrame(value)
 	if err != nil {
 		return h.failure()
 	}
-	raw = append(raw, '\n')
-	if len(raw) > maxFrame || h.child.input.SetWriteDeadline(time.Now().Add(time.Second)) != nil {
+	if h.child.input.SetWriteDeadline(time.Now().Add(time.Second)) != nil {
 		return h.failure()
 	}
-	n, err := h.child.input.Write(raw)
-	if err != nil || n != len(raw) {
+	if err := writeFrameBytes(h.child.input, raw); err != nil {
 		return h.failure()
 	}
 	return nil
