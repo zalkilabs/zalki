@@ -26,6 +26,121 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - name: Check hosted runner prerequisites
+        shell: bash
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          missing=()
+          for tool in awk cat cc chmod cut git go grep id install jq mkdir mktemp mv paste rm sha256sum sudo sysctl timeout; do
+            if ! command -v "$tool" >/dev/null; then missing+=("$tool"); fi
+          done
+          for executable in /bin/bash /usr/bin/apt-get /usr/bin/env /usr/bin/mkdir /usr/bin/prlimit /usr/bin/python3 /usr/bin/setpriv /usr/bin/true; do
+            if [[ ! -x "$executable" ]]; then missing+=("$executable"); fi
+          done
+          if [[ ! -r /usr/share/keyrings/ubuntu-archive-keyring.gpg ]]; then
+            missing+=("readable Ubuntu archive keyring")
+          fi
+
+          ubuntu_ok=0
+          if command -v grep >/dev/null &&
+            grep -Eqx 'ID="?ubuntu"?' /etc/os-release &&
+            grep -Eqx 'VERSION_CODENAME="?resolute"?' /etc/os-release; then
+            ubuntu_ok=1
+          else
+            missing+=("Ubuntu 26.04 (resolute)")
+          fi
+
+          if command -v id >/dev/null && ! id -g nobody >/dev/null 2>&1; then
+            missing+=("nobody fixture account")
+          fi
+          if command -v sudo >/dev/null && [[ -x /usr/bin/true ]]; then
+            if ! sudo -n -- /usr/bin/true >/dev/null 2>&1; then
+              missing+=("passwordless sudo")
+            elif ((ubuntu_ok)) && command -v sysctl >/dev/null; then
+              if ! sudo -n -- "$(command -v sysctl)" -w 'kernel.core_pattern=core.%e.%p' >/dev/null 2>&1 ||
+                [[ "$(sysctl -n kernel.core_pattern 2>/dev/null)" != 'core.%e.%p' ]]; then
+                missing+=("writable kernel.core_pattern with local core files")
+              fi
+            fi
+          fi
+
+          if ((${#missing[@]} > 0)); then
+            printf 'Runner preflight failed. Missing or unusable prerequisites:\n' >&2
+            printf '  - %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
+      - name: Install GDB from Ubuntu
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          apt_work="$(mktemp -d /tmp/plugin-install-debugger.XXXXXXXX)"
+          chmod 0755 "$apt_work"
+          mkdir -m 0755 "$apt_work/lists" "$apt_work/archives"
+          cat > "$apt_work/ubuntu.sources" <<'APT'
+          Types: deb
+          URIs: https://archive.ubuntu.com/ubuntu/
+          Suites: resolute resolute-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+          Types: deb
+          URIs: https://security.ubuntu.com/ubuntu/
+          Suites: resolute-security
+          Components: main
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          APT
+          apt_command=(timeout --kill-after=5s 75s sudo -n -- /usr/bin/env
+            LC_ALL=C DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get
+            -o "Dir::Etc::sourcelist=$apt_work/ubuntu.sources" -o 'Dir::Etc::sourceparts=-'
+            -o "Dir::State::lists=$apt_work/lists" -o "Dir::Cache::archives=$apt_work/archives"
+            -o 'Dir::Cache::pkgcache=' -o 'Dir::Cache::srcpkgcache='
+            -o 'Acquire::Retries=0' -o 'Acquire::https::Timeout=15' -o 'Acquire::Languages=none')
+          log="$apt_work/apt.log"
+
+          network_connection='Temporary failure resolving|Could not resolve|Could not connect|Connection (failed|reset|refused)|Network is unreachable|502[[:space:]]+Bad Gateway|503[[:space:]]+Service Unavailable'
+          network_timeout='Connection timed out|Operation timed out|504[[:space:]]+Gateway Time-?out'
+          retry_available=1
+
+          apt_cause() {
+            local status=$1
+            if grep -Eiq 'NO_PUBKEY|EXPKEYSIG|BADSIG|GPG error|not signed|signature verification failed|keyring.*(unreadable|missing)' "$log"; then
+              echo 'signature or keyring'
+            elif grep -Eiq 'Unable to locate package|has no installation candidate|Could not find package' "$log"; then
+              echo 'package not found'
+            elif grep -Eiq 'unmet dependencies|held broken packages|dpkg: error|dpkg was interrupted|dpkg returned an error code|Could not get lock.*dpkg' "$log"; then
+              echo 'dependency or dpkg'
+            elif ((status == 124)) || grep -Eiq "$network_timeout" "$log"; then
+              echo 'timeout'
+            elif grep -Eiq "$network_connection" "$log"; then
+              echo 'DNS or connection'
+            else
+              echo 'unknown'
+            fi
+          }
+
+          run_apt() {
+            local phase=$1 status=0 cause
+            shift
+            "${apt_command[@]}" "$@" > "$log" 2>&1 || status=$?
+            if ((status == 0)); then return 0; fi
+            cause="$(apt_cause "$status")"
+            if ((retry_available)) &&
+              { [[ "$cause" == 'DNS or connection' ]] ||
+                { [[ "$cause" == timeout ]] && grep -Eiq "$network_timeout" "$log"; }; }; then
+              retry_available=0
+              status=0
+              "${apt_command[@]}" "$@" > "$log" 2>&1 || status=$?
+              if ((status == 0)); then return 0; fi
+              cause="$(apt_cause "$status")"
+            fi
+            printf 'GDB setup failed: could not %s (exit %s, %s).\n' "$phase" "$status" "$cause" >&2
+            return "$status"
+          }
+
+          run_apt 'update the Ubuntu package indexes' -o 'APT::Update::Error-Mode=any' update
+          run_apt 'install gdb' install --yes --no-install-recommends --no-remove gdb
       - name: Run the existing PTY test under concurrent load
         shell: bash
         env:
@@ -45,7 +160,24 @@ jobs:
           if [[ ! "$image_version" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then image_version=unavailable; fi
           printf 'runner_image\tubuntu-26.04\nrunner_image_version\t%s\ngo_version\tgo1.26.12\n' \
             "$image_version" > "$public/metadata.tsv"
-          gdb_path="$(command -v gdb)" || { echo 'Core preflight failed: GDB is unavailable on this runner.' >&2; exit 1; }
+          gdb_path=/usr/bin/gdb
+          if [[ ! -x "$gdb_path" ]]; then
+            echo 'Core preflight failed: GDB is unavailable after installation.' >&2
+            exit 1
+          fi
+          if ! gdb_info="$(timeout --kill-after=5s 15s env -i PATH=/usr/bin:/bin HOME="$run_dir/debug-home" LC_ALL=C \
+            "$gdb_path" -nx -batch -iex 'set auto-load off' \
+            -ex 'python import gdb; print("GDB_PYTHON:" + str(getattr(gdb, "VERSION", "")))' 2>"$run_dir/gdb-python.log")" ||
+            [[ "$gdb_info" != GDB_PYTHON:* ]]; then
+            echo 'Core preflight failed: the installed GDB could not run its Python API.' >&2
+            exit 1
+          fi
+          gdb_version="${gdb_info#GDB_PYTHON:}"
+          gdb_version="${gdb_version#Ubuntu }"
+          if [[ ! "$gdb_version" =~ ^[0-9]+(\.[0-9]+)+([+~.-][A-Za-z0-9][A-Za-z0-9+~.:-]*)?$ ]]; then
+            gdb_version=unavailable
+          fi
+          printf 'gdb_version\t%s\n' "$gdb_version" >> "$public/metadata.tsv"
 
           fixture_root="$(mktemp -d /tmp/plugin-install-cancel.XXXXXXXX)"
           chmod 0711 "$fixture_root"
@@ -235,7 +367,6 @@ jobs:
           cc -g -O0 -o "$probe" "$run_dir/probe.c"
           chmod 0555 "$probe"
 
-          sudo -n sysctl -w 'kernel.core_pattern=core.%e.%p' > "$run_dir/core-pattern.txt"
           fixture_gid="$(id -g nobody)"
           as_fixture=(sudo -n -- /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C
             /usr/bin/prlimit --core=unlimited:unlimited --
