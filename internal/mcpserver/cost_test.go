@@ -145,7 +145,8 @@ func TestCollaborationCost(t *testing.T) {
 	// 12289 adds the optional history (a list of objects with at and event) and
 	// held_for to the sent messages of list_messages (+119 bytes).
 	// 12300 adds the optional unavailable flag to the list_agents rows.
-	if metrics.SchemaBytes > 12300 {
+	// 12330 adds the optional last_turn value to the list_agents rows (+30 bytes).
+	if metrics.SchemaBytes > 12330 {
 		t.Fatalf("tool schemas exceeded budget: %d bytes", metrics.SchemaBytes)
 	}
 	encoded, _ := json.Marshal(metrics)

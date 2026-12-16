@@ -139,6 +139,24 @@ func (b grokBus) DiscoverWithWarnings(actor, key string) ([]bus.AgentInfo, int, 
 	return rows, skipped, refusedKey(err)
 }
 
+func (b grokBus) ShowFailedTurns(actor, key string, rows []bus.AgentInfo) []bus.AgentInfo {
+	return withFailedTurns(b.Bus, actor, key, rows)
+}
+
+// failedTurnShower is implemented by a bus that can show a busy session as ready
+// after a failed turn. Only list_agents asks it.
+type failedTurnShower interface {
+	ShowFailedTurns(actor, key string, rows []bus.AgentInfo) []bus.AgentInfo
+}
+
+// withFailedTurns shows the rows as the bus says, when it can. It changes nothing stored.
+func withFailedTurns(service Bus, actor, key string, rows []bus.AgentInfo) []bus.AgentInfo {
+	if shower, ok := service.(failedTurnShower); ok {
+		return shower.ShowFailedTurns(actor, key, rows)
+	}
+	return rows
+}
+
 func (b grokBus) IssueListenNonce(actor, key string) (string, error) {
 	nonce, err := b.Bus.IssueListenNonce(actor, key)
 	if bus.IsWrongCapability(err) {

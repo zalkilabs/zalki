@@ -11536,5 +11536,157 @@
       }
     },
     "reason": "The supervisor keeps its 31 methods across five files, including the extracted run-state decisions and event callbacks."
+  },
+  {
+    "base_commit": "ed8bc683e25c7bb38c4b9a0c56fe891a4507445a",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.LastTurnFailed",
+          "internal/agent.TurnFailedAdapter",
+          "internal/bus.Service.ShowFailedTurns",
+          "internal/mcpserver.grokBus.ShowFailedTurns"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.LastTurnFailed": "func(Adapter) func(ctx context.Context, v model.Session) bool",
+          "function:internal/bus.Service.ShowFailedTurns": "func(*Service) func(actor, key string, rows []AgentInfo) []AgentInfo",
+          "function:internal/mcpserver.grokBus.ShowFailedTurns": "func(grokBus) func(actor, key string, rows []bus.AgentInfo) []bus.AgentInfo",
+          "type:internal/agent.TurnFailedAdapter": "TurnFailedAdapter interface {\n\tLastTurnFailed(ctx context.Context, v model.Session) bool\n}"
+        },
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}",
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n}"
+          }
+        },
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "after": {
+              "Files": 7,
+              "Methods": 23
+            },
+            "before": {
+              "Files": 6,
+              "Methods": 22
+            }
+          },
+          "internal/bus.Service": {
+            "after": {
+              "Files": 17,
+              "Methods": 41
+            },
+            "before": {
+              "Files": 16,
+              "Methods": 40
+            }
+          },
+          "internal/mcpserver.grokBus": {
+            "after": {
+              "Files": 1,
+              "Methods": 9
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 8
+            }
+          }
+        },
+        "removed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "The list can show a Codex chat as ready after a failed turn: a client interface with one question, one Codex method, one bus method that only changes the shown rows, a Grok passthrough, and one new row field."
+  },
+  {
+    "base_commit": "ed8bc683e25c7bb38c4b9a0c56fe891a4507445a",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.LastTurnFailed",
+          "internal/agent.TurnFailedAdapter",
+          "internal/bus.Service.ShowFailedTurns",
+          "internal/mcpserver.grokBus.ShowFailedTurns"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.LastTurnFailed": "func(Adapter) func(ctx context.Context, v model.Session) bool",
+          "function:internal/bus.Service.ShowFailedTurns": "func(*Service) func(actor, key string, rows []AgentInfo) []AgentInfo",
+          "function:internal/mcpserver.grokBus.ShowFailedTurns": "func(grokBus) func(actor, key string, rows []bus.AgentInfo) []bus.AgentInfo",
+          "type:internal/agent.TurnFailedAdapter": "TurnFailedAdapter interface {\n\tLastTurnFailed(ctx context.Context, v model.Session) bool\n}"
+        },
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}",
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n}"
+          }
+        },
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "after": {
+              "Files": 7,
+              "Methods": 23
+            },
+            "before": {
+              "Files": 6,
+              "Methods": 22
+            }
+          },
+          "internal/bus.Service": {
+            "after": {
+              "Files": 17,
+              "Methods": 41
+            },
+            "before": {
+              "Files": 16,
+              "Methods": 40
+            }
+          },
+          "internal/mcpserver.grokBus": {
+            "after": {
+              "Files": 1,
+              "Methods": 9
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 8
+            }
+          }
+        },
+        "removed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "The list can show a Codex chat as ready after a failed turn: a client interface with one question, one Codex method, one bus method that only changes the shown rows, a Grok passthrough, and one new row field."
   }
 ]

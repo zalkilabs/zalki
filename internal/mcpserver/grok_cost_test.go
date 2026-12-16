@@ -33,11 +33,11 @@ func toolListBytes(t *testing.T, client string) int {
 }
 
 // The tool list of the Grok Build server is the common list plus connect and listen. Its budget is the
-// size including the approved optional unavailable flag in list_agents rows.
+// size including the approved optional unavailable flag and last_turn value in list_agents rows.
 func TestTheGrokToolListStaysInItsBudget(t *testing.T) {
 	common, grokBytes := toolListBytes(t, ""), toolListBytes(t, "grok")
 	t.Logf("common %d bytes, grok %d bytes", common, grokBytes)
-	if grokBytes > 14136 {
+	if grokBytes > 14166 {
 		t.Fatalf("the tool list for Grok Build exceeded its budget: %d bytes", grokBytes)
 	}
 }

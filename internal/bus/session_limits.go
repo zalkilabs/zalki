@@ -87,11 +87,11 @@ func idleFor(limit time.Duration, state model.SessionState, liveness model.Liven
 
 // HideIdleRows leaves out the sessions of unknown liveness that have been idle
 // longer than the limit, and says how many it left out. The caller's own row is
-// never left out.
+// never left out, and neither is a row that shows a failed last turn.
 func (l SessionLimits) HideIdleRows(rows []AgentInfo, now time.Time) (shown []AgentInfo, hidden int) {
 	shown = make([]AgentInfo, 0, len(rows))
 	for _, row := range rows {
-		if !row.Self && idleFor(l.HideIdleAfter, row.State, row.Liveness, row.UpdatedAt, now) {
+		if !row.Self && row.LastTurn == "" && idleFor(l.HideIdleAfter, row.State, row.Liveness, row.UpdatedAt, now) {
 			hidden++
 			continue
 		}
