@@ -47,7 +47,16 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
+      - name: Check the crash capture
+        if: runner.os == 'Linux'
+        run: make crash-capture-test
+      # The Linux run keeps the result of the command. When it fails, a core of
+      # the zalki command line is read and a short typed summary is printed.
+      - name: Check, test and vet with crash capture
+        if: runner.os == 'Linux'
+        run: python3 -I scripts/crash-capture/capture.py run --cli bin/zalki -- make fmt-check test-required vet
       - run: make fmt-check test-required vet
+        if: runner.os != 'Linux'
       - name: Check Homebrew cask syntax
         if: runner.os == 'macOS'
         run: |

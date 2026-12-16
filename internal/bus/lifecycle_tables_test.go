@@ -144,7 +144,10 @@ func TestARetiredSessionStaysRetiredForEveryEventWithoutAPolicy(t *testing.T) {
 
 // Which events refresh the owner process of a session: only a prompt does. A
 // recorded owner that has exited is dropped by a prompt and kept by every other event.
+// No client process runs above the hook here, even when the test itself runs
+// inside a client session.
 func TestOnlyAPromptRefreshesTheOwner(t *testing.T) {
+	callerUnder(t, nil)
 	for _, test := range []struct {
 		event      string
 		wantKept   bool
