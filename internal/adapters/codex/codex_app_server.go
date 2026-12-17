@@ -297,6 +297,16 @@ func readCodexToolOutputThread(ctx context.Context, client *codexClient, threadI
 		return true, nil
 	case "notLoaded":
 		return false, errCodexNotLoaded
+	case "systemError":
+		// A turn ended with an error, or an error did not end the running turn. Only
+		// a failed newest turn is sure to have ended, so the message is delivered as
+		// for an idle chat, and Codex starts a turn or adds to one that just started.
+		// Anything else may be a turn that runs or waits for an approval, so nothing
+		// is sent.
+		if status, _ := codexNewestTurn(ctx, client, threadID); status == "failed" {
+			return false, nil
+		}
+		return false, errCodexUnavailable
 	default:
 		return false, errCodexUnavailable
 	}
