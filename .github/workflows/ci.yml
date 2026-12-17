@@ -18,7 +18,7 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     # Keep existing required check names authoritative for the new coverage.
-    needs: [test-alias, windows-vet, unraced-linux, unraced-darwin, fault-controls-linux, fault-controls-darwin, packaging]
+    needs: [test-alias, lint-darwin, windows-vet, unraced-linux, unraced-darwin, fault-controls-linux, packaging]
     if: always()
     strategy:
       fail-fast: false
@@ -32,15 +32,18 @@ jobs:
           persist-credentials: false
       - name: Require completed aliases, reporter, both owning tests and both focused controls
         env:
-          ALIAS_RESULT: ${{ needs['test-alias'].result }}
+          ALIAS_LINUX_RESULT: ${{ needs['test-alias'].result }}
+          ALIAS_DARWIN_JOB_RESULT: ${{ needs['lint-darwin'].result }}
+          ALIAS_DARWIN_RESULT: ${{ needs['lint-darwin'].outputs.alias_result }}
           WINDOWS_RESULT: ${{ needs['windows-vet'].result }}
           LINUX_OWNING_RESULT: ${{ needs['unraced-linux'].result }}
-          DARWIN_OWNING_RESULT: ${{ needs['unraced-darwin'].result }}
+          DARWIN_OWNING_JOB_RESULT: ${{ needs['unraced-darwin'].result }}
+          DARWIN_OWNING_RESULT: ${{ needs['unraced-darwin'].outputs.owning_result }}
           LINUX_FAULTS_RESULT: ${{ needs['fault-controls-linux'].result }}
-          DARWIN_FAULTS_RESULT: ${{ needs['fault-controls-darwin'].result }}
+          DARWIN_FAULTS_RESULT: ${{ needs['unraced-darwin'].outputs.controls_result }}
         run: |
-          if [[ "$ALIAS_RESULT" != success || "$WINDOWS_RESULT" != success || "$LINUX_OWNING_RESULT" != success || "$DARWIN_OWNING_RESULT" != success || "$LINUX_FAULTS_RESULT" != success || "$DARWIN_FAULTS_RESULT" != success ]]; then
-            echo "Required coverage incomplete: alias=$ALIAS_RESULT, windows=$WINDOWS_RESULT, linux_owning=$LINUX_OWNING_RESULT, darwin_owning=$DARWIN_OWNING_RESULT, linux_controls=$LINUX_FAULTS_RESULT, darwin_controls=$DARWIN_FAULTS_RESULT" >&2
+          if [[ "$ALIAS_LINUX_RESULT" != success || "$ALIAS_DARWIN_JOB_RESULT" != success || "$ALIAS_DARWIN_RESULT" != success || "$WINDOWS_RESULT" != success || "$LINUX_OWNING_RESULT" != success || "$DARWIN_OWNING_JOB_RESULT" != success || "$DARWIN_OWNING_RESULT" != success || "$LINUX_FAULTS_RESULT" != success || "$DARWIN_FAULTS_RESULT" != success ]]; then
+            echo "Required coverage incomplete: linux_alias=$ALIAS_LINUX_RESULT, darwin_alias=$ALIAS_DARWIN_RESULT, windows=$WINDOWS_RESULT, linux_owning=$LINUX_OWNING_RESULT, darwin_owning=$DARWIN_OWNING_RESULT, linux_controls=$LINUX_FAULTS_RESULT, darwin_controls=$DARWIN_FAULTS_RESULT" >&2
             exit 1
           fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -81,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     # Passing macOS runs take 14 to 20 minutes and a slow runner needs about 21.
     timeout-minutes: 30
@@ -112,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -142,22 +145,11 @@ jobs:
             --lint-result "${{ runner.temp }}/lint-delta/result.json" \
             --tools "${{ runner.temp }}/lint-tools" --output "${{ runner.temp }}/architecture-delta"
       - name: Verify CGO-disabled compile discovery and failure fixtures
-        if: matrix.os == 'ubuntu-latest'
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/platform-compile -p 'test_*.py' -v
       - name: Compile the original Linux CGO-disabled profiles
-        if: matrix.os == 'ubuntu-latest'
         run: |
           python3 scripts/platform-compile/run.py --repo "$GITHUB_WORKSPACE" \
             --output "${{ runner.temp }}/platform-compile"
-      - name: Verify on-demand checkpoint failure fixtures
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'macos-latest'
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/checkpoint-capture -p 'test_*.py' -v
-      - name: Capture the human architecture checkpoint and quiet coverage
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'macos-latest'
-        timeout-minutes: 20
-        run: |
-          python3 scripts/checkpoint-capture/run.py --repo "$GITHUB_WORKSPACE" \
-            --tools "${{ runner.temp }}/lint-tools" --output "${{ runner.temp }}/checkpoint-capture"
       - name: Retain strict and architecture comparison evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -187,6 +179,142 @@ jobs:
             ${{ runner.temp }}/checkpoint-capture/cli/*.log
             ${{ runner.temp }}/checkpoint-capture/cli/*.stdout
             ${{ runner.temp }}/checkpoint-capture/cli/*.stderr
+
+  lint-darwin:
+    name: Lint (macos-latest)
+    runs-on: macos-latest
+    # Leave room for both phases and the optional 20-minute checkpoint.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 80 || 60 }}
+    outputs:
+      lint_result: ${{ steps.lint_result.outcome }}
+      alias_result: ${{ steps.alias_suite.outcome }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: setup_go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Verify strict comparison fixtures
+        id: lint_fixtures
+        run: make lint-delta-test architecture-delta-test
+      - name: Build the versioned analysis tools
+        id: lint_tools
+        run: make ci-lint-tools CI_TOOL_DIR="${{ runner.temp }}/lint-tools"
+      - name: Compare base and head in both lint orders
+        id: lint_compare
+        env:
+          LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          LINT_EVENT: ${{ github.ref_type == 'tag' && 'tag' || github.event_name }}
+        run: |
+          python3 scripts/lint-delta/run.py --repo "$GITHUB_WORKSPACE" \
+            --base "$LINT_BASE" --head "$(git rev-parse HEAD)" --event "$LINT_EVENT" \
+            --tools "${{ runner.temp }}/lint-tools" --output "${{ runner.temp }}/lint-delta"
+      - name: Compare exact API shapes and architecture budgets
+        id: lint_architecture
+        run: |
+          python3 scripts/architecture-delta/run.py \
+            --lint-result "${{ runner.temp }}/lint-delta/result.json" \
+            --tools "${{ runner.temp }}/lint-tools" --output "${{ runner.temp }}/architecture-delta"
+      - name: Verify on-demand checkpoint failure fixtures
+        id: checkpoint_fixtures
+        if: github.event_name == 'workflow_dispatch'
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/checkpoint-capture -p 'test_*.py' -v
+      - name: Capture the human architecture checkpoint and quiet coverage
+        id: checkpoint_capture
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 20
+        run: |
+          python3 scripts/checkpoint-capture/run.py --repo "$GITHUB_WORKSPACE" \
+            --tools "${{ runner.temp }}/lint-tools" --output "${{ runner.temp }}/checkpoint-capture"
+      - name: Retain strict and architecture comparison evidence
+        id: lint_evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lint-delta-macos-latest
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/lint-delta/*.json
+            ${{ runner.temp }}/architecture-delta/*.json
+            ${{ runner.temp }}/lint-delta/base/modules.log
+            ${{ runner.temp }}/lint-delta/head/modules.log
+            ${{ runner.temp }}/lint-delta/base/*/strict.json
+            ${{ runner.temp }}/lint-delta/head/*/strict.json
+            ${{ runner.temp }}/lint-delta/base/*/scoped.json
+            ${{ runner.temp }}/lint-delta/head/*/scoped.json
+            ${{ runner.temp }}/lint-delta/base/*/make.log
+            ${{ runner.temp }}/lint-delta/head/*/make.log
+            ${{ runner.temp }}/platform-compile/**/*.json
+            ${{ runner.temp }}/platform-compile/**/*.stdout
+            ${{ runner.temp }}/platform-compile/**/*.stderr
+            ${{ runner.temp }}/checkpoint-capture/*.json
+            ${{ runner.temp }}/checkpoint-capture/*.stdout
+            ${{ runner.temp }}/checkpoint-capture/*.stderr
+            ${{ runner.temp }}/checkpoint-capture/*.md
+            ${{ runner.temp }}/checkpoint-capture/*.out
+            ${{ runner.temp }}/checkpoint-capture/cli/*.json
+            ${{ runner.temp }}/checkpoint-capture/cli/*.log
+            ${{ runner.temp }}/checkpoint-capture/cli/*.stdout
+            ${{ runner.temp }}/checkpoint-capture/cli/*.stderr
+      - name: Check macOS lint results
+        id: lint_result
+        if: ${{ !cancelled() }}
+        env:
+          CHECKOUT_RESULT: ${{ steps.checkout.outcome }}
+          SETUP_GO_RESULT: ${{ steps.setup_go.outcome }}
+          FIXTURES_RESULT: ${{ steps.lint_fixtures.outcome }}
+          TOOLS_RESULT: ${{ steps.lint_tools.outcome }}
+          COMPARE_RESULT: ${{ steps.lint_compare.outcome }}
+          ARCHITECTURE_RESULT: ${{ steps.lint_architecture.outcome }}
+          EVIDENCE_RESULT: ${{ steps.lint_evidence.outcome }}
+          CHECKPOINT_REQUIRED: ${{ github.event_name == 'workflow_dispatch' }}
+          CHECKPOINT_FIXTURES_RESULT: ${{ steps.checkpoint_fixtures.outcome }}
+          CHECKPOINT_CAPTURE_RESULT: ${{ steps.checkpoint_capture.outcome }}
+        run: |
+          if [[ "$CHECKOUT_RESULT" != success || "$SETUP_GO_RESULT" != success || "$FIXTURES_RESULT" != success || "$TOOLS_RESULT" != success || "$COMPARE_RESULT" != success || "$ARCHITECTURE_RESULT" != success || "$EVIDENCE_RESULT" != success ]]; then
+            echo 'Required macOS lint coverage incomplete' >&2
+            exit 1
+          fi
+          if [[ "$CHECKPOINT_REQUIRED" == true && ( "$CHECKPOINT_FIXTURES_RESULT" != success || "$CHECKPOINT_CAPTURE_RESULT" != success ) ]]; then
+            echo 'Required macOS checkpoint incomplete' >&2
+            exit 1
+          fi
+      - name: Download alias test modules
+        id: alias_modules
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_go.outcome == 'success' }}
+        run: go mod download
+      - name: Run the required suite with a proven temporary-path alias
+        id: alias_suite
+        if: ${{ !cancelled() && steps.alias_modules.outcome == 'success' }}
+        env:
+          ZALKI_TEST_ALIAS_REPORT: ${{ runner.temp }}/alias-test.json
+        run: make test-alias
+      - name: Retain the full alias test report
+        id: alias_evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alias-tests-macos-latest
+          path: ${{ runner.temp }}/alias-test.json
+          if-no-files-found: error
+      - name: Check macOS lint and alias results
+        id: lint_alias_result
+        if: always()
+        env:
+          LINT_RESULT: ${{ steps.lint_result.outcome }}
+          ALIAS_MODULES_RESULT: ${{ steps.alias_modules.outcome }}
+          ALIAS_RESULT: ${{ steps.alias_suite.outcome }}
+          ALIAS_EVIDENCE_RESULT: ${{ steps.alias_evidence.outcome }}
+        run: |
+          if [[ "$LINT_RESULT" != success || "$ALIAS_MODULES_RESULT" != success || "$ALIAS_RESULT" != success || "$ALIAS_EVIDENCE_RESULT" != success ]]; then
+            echo "Required macOS coverage incomplete: lint=$LINT_RESULT, alias=$ALIAS_RESULT" >&2
+            exit 1
+          fi
 
   unraced-linux:
     name: Full owning tests (ubuntu-latest)
@@ -230,7 +358,10 @@ jobs:
   unraced-darwin:
     name: Full owning tests (macos-latest)
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    outputs:
+      owning_result: ${{ steps.owning_suite.outcome }}
+      controls_result: ${{ steps.controls_suite.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -247,6 +378,7 @@ jobs:
           make ci-fault-tools CI_TOOL_DIR="${{ runner.temp }}/fault-tools"
           go test -count=1 ./scripts/assertion-sites
       - name: Run full unraced affected packages with a fresh unraced CLI
+        id: owning_suite
         env:
           FAULT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           FAULT_EVENT: ${{ github.ref_type == 'tag' && 'tag' || github.event_name }}
@@ -265,6 +397,39 @@ jobs:
             ${{ runner.temp }}/unraced-affected/*.log
             ${{ runner.temp }}/unraced-affected/cli/*.json
             ${{ runner.temp }}/unraced-affected/cli/*.log
+      - name: Execute affected compiled positive, intended and restored controls
+        id: controls_suite
+        env:
+          FAULT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FAULT_EVENT: ${{ github.ref_type == 'tag' && 'tag' || github.event_name }}
+        run: |
+          python3 scripts/fault-controls/run.py --repo "$GITHUB_WORKSPACE" \
+            --base "$FAULT_BASE" --head "$(git rev-parse HEAD)" --event "$FAULT_EVENT" \
+            --tools "${{ runner.temp }}/fault-tools" --output "${{ runner.temp }}/fault-controls"
+      - name: Retain Darwin focused control receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fault-controls-macos-latest
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/fault-controls/*.json
+            ${{ runner.temp }}/fault-controls/modules.log
+            ${{ runner.temp }}/fault-controls/*/*.json
+            ${{ runner.temp }}/fault-controls/*/*/*.log
+            ${{ runner.temp }}/fault-controls/*/baseline-cli/buildinfo.json
+            ${{ runner.temp }}/fault-controls/*/mutant-cli/buildinfo.json
+      - name: Check macOS owning and control results
+        id: owning_controls_result
+        if: always()
+        env:
+          OWNING_RESULT: ${{ steps.owning_suite.outcome }}
+          CONTROLS_RESULT: ${{ steps.controls_suite.outcome }}
+        run: |
+          if [[ "$OWNING_RESULT" != success || "$CONTROLS_RESULT" != success ]]; then
+            echo "Required macOS coverage incomplete: owning=$OWNING_RESULT, controls=$CONTROLS_RESULT" >&2
+            exit 1
+          fi
 
   fault-controls-linux:
     name: Focused mutation controls (ubuntu-latest)
@@ -308,57 +473,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fault-controls-ubuntu-latest
-          if-no-files-found: error
-          path: |
-            ${{ runner.temp }}/fault-controls/*.json
-            ${{ runner.temp }}/fault-controls/modules.log
-            ${{ runner.temp }}/fault-controls/*/*.json
-            ${{ runner.temp }}/fault-controls/*/*/*.log
-            ${{ runner.temp }}/fault-controls/*/baseline-cli/buildinfo.json
-            ${{ runner.temp }}/fault-controls/*/mutant-cli/buildinfo.json
-
-  fault-controls-darwin:
-    name: Focused mutation controls (macos-latest)
-    needs: [unraced-darwin]
-    if: always()
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - name: Require completed Darwin owning tests
-        env:
-          OWNING_RESULT: ${{ needs['unraced-darwin'].result }}
-        run: |
-          if [[ "$OWNING_RESULT" != success ]]; then
-            echo "Required Darwin owning coverage incomplete: owning=$OWNING_RESULT" >&2
-            exit 1
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          check-latest: true
-      - name: Verify mutation stream and phase fixtures
-        run: make fault-controls-test
-      - name: Build and verify current-source assertion attribution
-        run: |
-          make ci-fault-tools CI_TOOL_DIR="${{ runner.temp }}/fault-tools"
-          go test -count=1 ./scripts/assertion-sites
-      - name: Execute affected compiled positive, intended and restored controls
-        env:
-          FAULT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          FAULT_EVENT: ${{ github.ref_type == 'tag' && 'tag' || github.event_name }}
-        run: |
-          python3 scripts/fault-controls/run.py --repo "$GITHUB_WORKSPACE" \
-            --base "$FAULT_BASE" --head "$(git rev-parse HEAD)" --event "$FAULT_EVENT" \
-            --tools "${{ runner.temp }}/fault-tools" --output "${{ runner.temp }}/fault-controls"
-      - name: Retain Darwin focused control receipts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fault-controls-macos-latest
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/fault-controls/*.json

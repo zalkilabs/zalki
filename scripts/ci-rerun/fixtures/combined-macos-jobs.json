@@ -1,0 +1,413 @@
+{
+  "synthetic": true,
+  "scenarios": [
+    {
+      "name": "Lint (macos-latest) did not acquire a runner",
+      "jobs": [
+        {
+          "id": 1,
+          "name": "Lint (macos-latest)",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "runner_group_name": "",
+          "steps": [],
+          "completed_at": "2026-12-02T09:00:00Z"
+        },
+        {
+          "id": 2,
+          "name": "Test (macos-latest)",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 1",
+          "runner_group_name": "GitHub Actions",
+          "completed_at": "2026-12-02T09:20:00Z",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@abc",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Require completed aliases, reporter, both owning tests and both focused controls",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 1
+            },
+            {
+              "name": "Run make fmt-check test-required vet",
+              "status": "completed",
+              "conclusion": "skipped",
+              "number": 1
+            },
+            {
+              "name": "Post Run actions/checkout@abc",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "name": "Workflow lint",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 3",
+          "runner_group_name": "GitHub Actions",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            }
+          ]
+        }
+      ],
+      "annotations": {
+        "1": [
+          {
+            "annotation_level": "failure",
+            "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+          },
+          {
+            "annotation_level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      "expected": "rerun"
+    },
+    {
+      "name": "Full owning tests (macos-latest) did not acquire a runner",
+      "jobs": [
+        {
+          "id": 1,
+          "name": "Full owning tests (macos-latest)",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "runner_group_name": "",
+          "steps": [],
+          "completed_at": "2026-12-02T09:00:00Z"
+        },
+        {
+          "id": 2,
+          "name": "Test (macos-latest)",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 1",
+          "runner_group_name": "GitHub Actions",
+          "completed_at": "2026-12-02T09:20:00Z",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@abc",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Require completed aliases, reporter, both owning tests and both focused controls",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 1
+            },
+            {
+              "name": "Run make fmt-check test-required vet",
+              "status": "completed",
+              "conclusion": "skipped",
+              "number": 1
+            },
+            {
+              "name": "Post Run actions/checkout@abc",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "name": "Workflow lint",
+          "conclusion": "success",
+          "runner_name": "GitHub Actions 3",
+          "runner_group_name": "GitHub Actions",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            }
+          ]
+        }
+      ],
+      "annotations": {
+        "1": [
+          {
+            "annotation_level": "failure",
+            "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+          },
+          {
+            "annotation_level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      "expected": "rerun"
+    },
+    {
+      "name": "lint failed, alias passed",
+      "jobs": [
+        {
+          "id": 1,
+          "name": "Test (macos-latest)",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "runner_group_name": "",
+          "steps": [],
+          "completed_at": "2026-12-02T09:00:00Z"
+        },
+        {
+          "id": 3,
+          "name": "Lint (macos-latest)",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 2",
+          "runner_group_name": "GitHub Actions",
+          "completed_at": "2026-12-02T09:10:00Z",
+          "steps": [
+            {
+              "name": "Compare base and head in both lint orders",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 1
+            },
+            {
+              "name": "Run the required suite with a proven temporary-path alias",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Check macOS lint and alias results",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "annotations": {
+        "1": [
+          {
+            "annotation_level": "failure",
+            "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+          },
+          {
+            "annotation_level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      "expected": "real_failure"
+    },
+    {
+      "name": "alias failed, lint passed",
+      "jobs": [
+        {
+          "id": 1,
+          "name": "Test (macos-latest)",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "runner_group_name": "",
+          "steps": [],
+          "completed_at": "2026-12-02T09:00:00Z"
+        },
+        {
+          "id": 3,
+          "name": "Lint (macos-latest)",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 2",
+          "runner_group_name": "GitHub Actions",
+          "completed_at": "2026-12-02T09:10:00Z",
+          "steps": [
+            {
+              "name": "Compare base and head in both lint orders",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run the required suite with a proven temporary-path alias",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 2
+            },
+            {
+              "name": "Check macOS lint and alias results",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "annotations": {
+        "1": [
+          {
+            "annotation_level": "failure",
+            "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+          },
+          {
+            "annotation_level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      "expected": "real_failure"
+    },
+    {
+      "name": "owning failed, controls skipped",
+      "jobs": [
+        {
+          "id": 1,
+          "name": "Test (macos-latest)",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "runner_group_name": "",
+          "steps": [],
+          "completed_at": "2026-12-02T09:00:00Z"
+        },
+        {
+          "id": 3,
+          "name": "Full owning tests (macos-latest)",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 2",
+          "runner_group_name": "GitHub Actions",
+          "completed_at": "2026-12-02T09:10:00Z",
+          "steps": [
+            {
+              "name": "Run full unraced affected packages with a fresh unraced CLI",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 1
+            },
+            {
+              "name": "Execute affected compiled positive, intended and restored controls",
+              "status": "completed",
+              "conclusion": "skipped",
+              "number": 2
+            },
+            {
+              "name": "Check macOS owning and control results",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "annotations": {
+        "1": [
+          {
+            "annotation_level": "failure",
+            "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+          },
+          {
+            "annotation_level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      "expected": "real_failure"
+    },
+    {
+      "name": "controls failed, owning passed",
+      "jobs": [
+        {
+          "id": 1,
+          "name": "Test (macos-latest)",
+          "conclusion": "cancelled",
+          "runner_name": "",
+          "runner_group_name": "",
+          "steps": [],
+          "completed_at": "2026-12-02T09:00:00Z"
+        },
+        {
+          "id": 3,
+          "name": "Full owning tests (macos-latest)",
+          "conclusion": "failure",
+          "runner_name": "GitHub Actions 2",
+          "runner_group_name": "GitHub Actions",
+          "completed_at": "2026-12-02T09:10:00Z",
+          "steps": [
+            {
+              "name": "Run full unraced affected packages with a fresh unraced CLI",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Execute affected compiled positive, intended and restored controls",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 2
+            },
+            {
+              "name": "Check macOS owning and control results",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "annotations": {
+        "1": [
+          {
+            "annotation_level": "failure",
+            "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+          },
+          {
+            "annotation_level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      "expected": "real_failure"
+    }
+  ]
+}

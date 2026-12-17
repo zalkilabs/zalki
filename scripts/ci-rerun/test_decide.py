@@ -1,12 +1,13 @@
 import unittest
 
 import decide
+import run as runner
 from helpers import (NO_RUNNER, copy_of, good_job, no_runner_job, no_runner_notes, real_job, recorded,
-                     recorded_annotations, step, waiting_job)
+                     recorded_annotations, step, waiting_job, load)
 
 
 def run(jobs, notes=None, attempt=1):
-    return decide.decide(jobs, notes if notes is not None else {}, attempt, 3)
+    return decide.decide(jobs, notes if notes is not None else {}, attempt, runner.MAX_RERUNS)
 
 
 class RecordedRuns(unittest.TestCase):
@@ -37,9 +38,9 @@ class RecordedRuns(unittest.TestCase):
         self.assertEqual("real_failure", result["code"])
         self.assertIn("Alias tests", result["reason"])
 
-    def test_the_limit_stops_after_three_reruns(self):
-        self.assertEqual("rerun", self.decision("46914610797", attempt=3)["action"])
-        result = self.decision("46914610797", attempt=4)
+    def test_the_limit_stops_after_six_reruns(self):
+        self.assertEqual("rerun", self.decision("46914610797", attempt=6)["action"])
+        result = self.decision("46914610797", attempt=7)
         self.assertEqual(("stop", "limit"), (result["action"], result["code"]))
 
     def test_a_second_attempt_that_lost_jobs_again(self):
@@ -48,12 +49,32 @@ class RecordedRuns(unittest.TestCase):
         kinds = sorted(job["kind"] for job in result["jobs"])
         self.assertEqual(["no_runner", "no_runner", "prerequisite"], kinds)
         self.assertEqual("rerun", result["action"])
-        self.assertEqual("limit", run(jobs, recorded_annotations(), attempt=4)["code"])
+        self.assertEqual("limit", run(jobs, recorded_annotations(), attempt=7)["code"])
 
     def test_last_cancel_is_the_latest_never_started_job(self):
         jobs = [no_runner_job(1, done="2026-12-02T09:00:00Z"), no_runner_job(2, "Packaging", done="2026-12-02T09:05:00Z")]
         notes = {"1": no_runner_notes(), "2": no_runner_notes()}
         self.assertEqual("2026-12-02T09:05:00Z", run(jobs, notes)["last_cancel"])
+
+
+class CurrentLayouts(unittest.TestCase):
+    def test_recent_recorded_capacity_failures_remain_eligible(self):
+        notes = load("annotations-50119660233.json")
+        for attempt, counts in ((1, (2, 1)), (2, (1, 2))):
+            with self.subTest(attempt=attempt):
+                result = run(recorded("50119660233", attempt), notes, attempt)
+                kinds = [j["kind"] for j in result["jobs"]]
+                self.assertEqual("rerun", result["action"], result["reason"])
+                self.assertEqual(counts, (kinds.count("no_runner"), kinds.count("prerequisite")))
+
+    def test_synthetic_combined_job_outcomes(self):
+        fixture = load("combined-macos-jobs.json")
+        self.assertTrue(fixture["synthetic"])
+        for case in fixture["scenarios"]:
+            with self.subTest(case=case["name"]):
+                result = run(case["jobs"], case["annotations"])
+                self.assertEqual(case["expected"], result["code"])
+                self.assertEqual("rerun" if case["expected"] == "rerun" else "stop", result["action"])
 
 
 class NeverStarted(unittest.TestCase):

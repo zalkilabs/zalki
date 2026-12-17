@@ -122,7 +122,7 @@ class DecideStep(Base):
         self.assertEqual([], api.posts)
         self.assertGreaterEqual(self.clock.now, datetime(2026, 12, 2, 9, 15, tzinfo=timezone.utc))
         self.assertLess(self.clock.now, datetime(2026, 12, 2, 9, 17, tzinfo=timezone.utc))
-        self.assertIn("Rerun 1 of 3", self.cap.read("summary"))
+        self.assertIn("Rerun 1 of 6", self.cap.read("summary"))
 
     def test_no_wait_when_the_cooldown_is_over(self):
         self.clock.now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
@@ -141,10 +141,10 @@ class DecideStep(Base):
         self.assertEqual("none", self.decide(api))
         self.assertIn("looks like no runner, but the known message is missing: not rerun", self.cap.read("summary"))
 
-    def test_attempt_four_stops_at_the_limit(self):
-        api = base(attempt=4)
-        self.assertEqual("none", self.decide(api, attempt=4))
-        self.assertIn("3 automatic reruns are done", self.cap.read("summary"))
+    def test_attempt_seven_stops_at_the_limit(self):
+        api = base(attempt=7)
+        self.assertEqual("none", self.decide(api, attempt=7))
+        self.assertIn("6 automatic reruns are done", self.cap.read("summary"))
 
     def test_a_person_reran_while_waiting(self):
         record = run_record()
@@ -283,6 +283,14 @@ class RerunNow(Base):
         self.assertEqual([], api.posts)
         self.assertIn("A newer run exists", self.cap.read("summary"))
 
+    def test_a_newer_pr_push_still_stops_the_sixth_retry(self):
+        api = self.pull_request(head={"sha": "ccc"})
+        path = "repos/%s/actions/runs/%s" % (REPO, RUN_ID)
+        api.table[path] = dict(api.table[path], run_attempt=6)
+        self.assertFalse(self.rerun(api, attempt=6))
+        self.assertEqual([], api.posts)
+        self.assertEqual("posted=no\n", self.cap.read("output"))
+
     def test_closed_pull_request(self):
         api = self.pull_request(state="closed")
         self.assertFalse(self.rerun(api))
@@ -412,6 +420,14 @@ class SameGroup(Base):
         api = self.push_listing(self.newer(id=499, run_number=19))
         self.assertFalse(self.rerun(api))
 
+    def test_a_long_chain_of_another_pr_does_not_hold_up_the_sixth_retry(self):
+        other = self.newer(event="pull_request", pull_requests=[{"number": 8}])
+        api = self.pull_listing(other)
+        path = "repos/%s/actions/runs/%s" % (REPO, RUN_ID)
+        api.table[path] = dict(api.table[path], run_attempt=6)
+        self.assertTrue(self.rerun(api, attempt=6))
+        self.assertEqual(1, len(api.posts))
+
 
 class Output(Base):
     def test_only_fixed_words_can_be_written(self):
@@ -456,7 +472,7 @@ class CheckOnly(Base):
             decision = run.check(api, REPO, RUN_ID, 1, self.cap.out)
         self.assertEqual("rerun", decision["action"])
         self.assertEqual([], api.posts)
-        self.assertIn("would be rerun after 09:15 UTC (rerun 1 of 3)", self.cap.read("summary"))
+        self.assertIn("would be rerun after 09:15 UTC (rerun 1 of 6)", self.cap.read("summary"))
 
     def test_check_on_recorded_runs(self):
         for run_id, word in (("46914610797", "would be rerun"), ("46141677905", "would not be rerun")):

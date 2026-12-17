@@ -189,7 +189,7 @@ func TestCIWorkflowCarriesThePackageSmoke(t *testing.T) {
 		"packaging uploads the archive":                                 strings.Contains(packaging, "actions/upload-artifact@") && strings.Contains(packaging, "name: package-smoke\n") && strings.Contains(packaging, "path: dist/zalki_*_darwin_arm64.tar.gz\n"),
 		"the archive is kept three days and may be replaced on a rerun": strings.Contains(packaging, "retention-days: 3\n") && strings.Contains(packaging, "overwrite: true\n"),
 		"a missing archive fails the upload":                            strings.Contains(packaging, "if-no-files-found: error\n"),
-		"test waits for packaging":                                      strings.Contains(test, "needs: [test-alias, windows-vet, unraced-linux, unraced-darwin, fault-controls-linux, fault-controls-darwin, packaging]\n"),
+		"test waits for packaging":                                      strings.Contains(test, "needs: [test-alias, lint-darwin, windows-vet, unraced-linux, unraced-darwin, fault-controls-linux, packaging]\n"),
 		"test downloads the same archive":                               strings.Contains(test, "actions/download-artifact@") && strings.Contains(test, "name: package-smoke\n"),
 		"test runs the one script":                                      strings.Contains(test, `run: sh scripts/package-smoke.sh "$PACKAGE_SMOKE_DIR"`),
 		"the cask check and both smoke steps run on macOS only":         strings.Count(test, "        if: runner.os == 'macOS'\n") == 3,
