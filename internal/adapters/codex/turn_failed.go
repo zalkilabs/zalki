@@ -80,9 +80,9 @@ func codexThreadStatus(ctx context.Context, client *codexClient, threadID string
 	return read.Thread.Status.Type
 }
 
-// codexNewestTurnFailed reads the newest turn of the thread, without its items,
-// and tells whether it failed at or after the given Unix second.
-func codexNewestTurnFailed(ctx context.Context, client *codexClient, threadID string, since int64) bool {
+// codexNewestTurn reads the newest turn of the thread, without its items. The
+// status is "" when there is no turn, the method is missing or the answer is broken.
+func codexNewestTurn(ctx context.Context, client *codexClient, threadID string) (status string, completedAt *int64) {
 	var listed struct {
 		Data []struct {
 			Status      string `json:"status"`
@@ -91,10 +91,16 @@ func codexNewestTurnFailed(ctx context.Context, client *codexClient, threadID st
 	}
 	params := map[string]any{"threadId": threadID, "limit": 1, "sortDirection": "desc", "itemsView": "notLoaded"}
 	if err := client.call(ctx, "thread/turns/list", params, &listed); err != nil || len(listed.Data) != 1 {
-		return false
+		return "", nil
 	}
-	turn := listed.Data[0]
-	return turn.Status == "failed" && turn.CompletedAt != nil && *turn.CompletedAt >= since && *turn.CompletedAt <= time.Now().Add(clockSkew).Unix()
+	return listed.Data[0].Status, listed.Data[0].CompletedAt
+}
+
+// codexNewestTurnFailed tells whether the newest turn of the thread failed at or
+// after the given Unix second.
+func codexNewestTurnFailed(ctx context.Context, client *codexClient, threadID string, since int64) bool {
+	status, done := codexNewestTurn(ctx, client, threadID)
+	return status == "failed" && done != nil && *done >= since && *done <= time.Now().Add(clockSkew).Unix()
 }
 
 // clockSkew is how far a completion time may be ahead of this clock.
