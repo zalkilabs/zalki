@@ -11,36 +11,34 @@ import (
 
 var _ agent.TurnFailedAdapter = Adapter{}
 
-// LastTurnFailed tells whether the newest turn of the thread ended with an
-// error after the last activity Zalki stored for the session. The app-server
-// must say systemError for the thread, and its newest turn must be failed, with
-// a completion time (whole Unix seconds) that is not before that activity and
-// not in the future. The same second counts: a failure and the hook that came
-// just before it often share one, and a newer turn would have cleared the error
-// status. Idle,
-// completed and interrupted do not count: idle says nothing about the same chat
-// in another Codex process, and the turn list can call a running turn
-// interrupted. The questions only read.
-func (a Adapter) LastTurnFailed(ctx context.Context, v model.Session) bool {
+// LastFailedTurn returns when the newest turn of the thread ended with an
+// error. The app-server must say systemError for the thread, and its newest
+// turn must be failed, with a completion time (whole Unix seconds) that is not
+// in the future. Idle, completed and interrupted do not count: idle says nothing
+// about the same chat in another Codex process, and the turn list can call a
+// running turn interrupted. The questions only read.
+func (a Adapter) LastFailedTurn(ctx context.Context, v model.Session) (time.Time, bool) {
 	threadID, err := model.UUID(v.NativeID)
 	root := codexConfigRoot(v)
-	active, parsed := time.Parse(time.RFC3339Nano, v.UpdatedAt)
-	if err != nil || root == "" || parsed != nil {
-		return false
+	if err != nil || root == "" {
+		return time.Time{}, false
 	}
 	endpoint, err := inspectCodexControl(root)
 	if err != nil {
-		return false
+		return time.Time{}, false
 	}
 	client, err := newCodexClient(ctx, endpoint)
 	if err != nil {
-		return false
+		return time.Time{}, false
 	}
 	defer client.Close()
 	if err := initializeCodexRead(ctx, client, root, a.clientVersion); err != nil {
-		return false
+		return time.Time{}, false
 	}
-	return codexThreadStatus(ctx, client, threadID) == "systemError" && codexNewestTurnFailed(ctx, client, threadID, active.Unix())
+	if codexThreadStatus(ctx, client, threadID) != "systemError" {
+		return time.Time{}, false
+	}
+	return codexNewestFailedTurn(ctx, client, threadID)
 }
 
 // initializeCodexRead opens a read-only exchange. It names the client, and it
@@ -96,11 +94,14 @@ func codexNewestTurn(ctx context.Context, client *codexClient, threadID string) 
 	return listed.Data[0].Status, listed.Data[0].CompletedAt
 }
 
-// codexNewestTurnFailed tells whether the newest turn of the thread failed at or
-// after the given Unix second.
-func codexNewestTurnFailed(ctx context.Context, client *codexClient, threadID string, since int64) bool {
+// codexNewestFailedTurn returns the completion time of the newest turn when it
+// failed and the time is not in the future.
+func codexNewestFailedTurn(ctx context.Context, client *codexClient, threadID string) (time.Time, bool) {
 	status, done := codexNewestTurn(ctx, client, threadID)
-	return status == "failed" && done != nil && *done >= since && *done <= time.Now().Add(clockSkew).Unix()
+	if status != "failed" || done == nil || *done > time.Now().Add(clockSkew).Unix() {
+		return time.Time{}, false
+	}
+	return time.Unix(*done, 0), true
 }
 
 // clockSkew is how far a completion time may be ahead of this clock.

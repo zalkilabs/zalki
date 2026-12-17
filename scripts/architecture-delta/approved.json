@@ -11688,5 +11688,91 @@
       }
     },
     "reason": "The list can show a Codex chat as ready after a failed turn: a client interface with one question, one Codex method, one bus method that only changes the shown rows, a Grok passthrough, and one new row field."
+  },
+  {
+    "base_commit": "d2daeb403665f7ac8d4801deba77f273a2573fb9",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.LastFailedTurn"
+        ],
+        "removed": [
+          "internal/adapters/codex.Adapter.LastTurnFailed"
+        ]
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.LastFailedTurn": "func(Adapter) func(ctx context.Context, v model.Session) (time.Time, bool)"
+        },
+        "changed": {
+          "type:internal/agent.TurnFailedAdapter": {
+            "after": "TurnFailedAdapter interface {\n\tLastFailedTurn(ctx context.Context, v model.Session) (time.Time, bool)\n}",
+            "before": "TurnFailedAdapter interface {\n\tLastTurnFailed(ctx context.Context, v model.Session) bool\n}"
+          }
+        },
+        "removed": {
+          "function:internal/adapters/codex.Adapter.LastTurnFailed": "func(Adapter) func(ctx context.Context, v model.Session) bool"
+        }
+      }
+    },
+    "reason": "The failed-turn question of a client now returns when the turn failed, so the list view and the notice to a watcher can both use it. It replaces the earlier question and adds no method."
+  },
+  {
+    "base_commit": "d2daeb403665f7ac8d4801deba77f273a2573fb9",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.LastFailedTurn"
+        ],
+        "removed": [
+          "internal/adapters/codex.Adapter.LastTurnFailed"
+        ]
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.LastFailedTurn": "func(Adapter) func(ctx context.Context, v model.Session) (time.Time, bool)"
+        },
+        "changed": {
+          "type:internal/agent.TurnFailedAdapter": {
+            "after": "TurnFailedAdapter interface {\n\tLastFailedTurn(ctx context.Context, v model.Session) (time.Time, bool)\n}",
+            "before": "TurnFailedAdapter interface {\n\tLastTurnFailed(ctx context.Context, v model.Session) bool\n}"
+          }
+        },
+        "removed": {
+          "function:internal/adapters/codex.Adapter.LastTurnFailed": "func(Adapter) func(ctx context.Context, v model.Session) bool"
+        }
+      }
+    },
+    "reason": "The failed-turn question of a client now returns when the turn failed, so the list view and the notice to a watcher can both use it. It replaces the earlier question and adds no method."
   }
 ]

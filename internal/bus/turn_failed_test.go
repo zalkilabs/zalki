@@ -19,20 +19,33 @@ import (
 type failingCodexAdapter struct {
 	stubCodexAdapter
 	ask func(context.Context, model.Session) bool
+	// at is when the failure happened; the start of the current second when zero.
+	at time.Time
 }
 
-func (a failingCodexAdapter) LastTurnFailed(ctx context.Context, v model.Session) bool {
-	return a.ask(ctx, v)
+// LastFailedTurn says the failure came at a.at when ask says yes.
+func (a failingCodexAdapter) LastFailedTurn(ctx context.Context, v model.Session) (time.Time, bool) {
+	at := a.at
+	if at.IsZero() {
+		at = time.Now().Truncate(time.Second)
+	}
+	return at, a.ask(ctx, v)
 }
 
 // turnService is a service whose Codex sessions are asked through ask. It also
 // counts the messages that the transport got.
 func turnService(t *testing.T, ask func(context.Context, model.Session) bool) (Service, *[]model.Message) {
 	t.Helper()
+	return turnServiceAt(t, ask, time.Time{})
+}
+
+// turnServiceAt is turnService with the time of the failure that the clients report.
+func turnServiceAt(t *testing.T, ask func(context.Context, model.Session) bool, at time.Time) (Service, *[]model.Message) {
+	t.Helper()
 	silentTurns.Lock()
 	silentTurns.at = map[string]time.Time{}
 	silentTurns.Unlock()
-	registry, err := agent.NewRegistry(failingCodexAdapter{ask: ask}, stubClaudeAdapter{}, stubCursorAdapter{})
+	registry, err := agent.NewRegistry(failingCodexAdapter{ask: ask, at: at}, stubClaudeAdapter{}, stubCursorAdapter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +538,7 @@ func TestAChatThatWasNeverAskedIsNotRemembered(t *testing.T) {
 		v, _ := register(t, service.Store, "codex")
 		sessions = append(sessions, busySince(t, service.Store, v.ID, 5*time.Minute))
 	}
-	askFailedTurns(service.Store, sessions, time.Now())
+	askFailedTurns(t.Context(), service.Store, sessions, time.Now())
 	unasked := 0
 	for _, v := range sessions {
 		if !askedSilently(turnKey(v), time.Now()) {
@@ -534,5 +547,88 @@ func TestAChatThatWasNeverAskedIsNotRemembered(t *testing.T) {
 	}
 	if unasked != 1 {
 		t.Fatalf("%d chats were not remembered, want exactly the one that was never asked", unasked)
+	}
+}
+
+func TestNothingIsAskedOrRememberedAfterTheTimeLimit(t *testing.T) {
+	var asks atomic.Int32
+	service, _ := turnService(t, func(context.Context, model.Session) bool { asks.Add(1); return true })
+	v, _ := register(t, service.Store, "codex")
+	session := busySince(t, service.Store, v.ID, 5*time.Minute)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	// A free slot and an expired limit are both ready, and select picks one at
+	// random. Without the check a round gets through half of the time, so 40
+	// rounds make a miss as unlikely as 2^-40.
+	for range 40 {
+		if failed := askFailedTurnsWithin(ctx, ctx, service.Store, []model.Session{session}, time.Now()); len(failed) != 0 {
+			t.Fatal("a chat was reported after the time limit")
+		}
+	}
+	if asks.Load() != 0 {
+		t.Fatalf("%d questions were started after the time limit", asks.Load())
+	}
+	if askedSilently(turnKey(session), time.Now()) {
+		t.Fatal("a chat that was never asked is remembered as silent")
+	}
+}
+
+// afterOneCheck is a context that is open for its first look and over after that.
+type afterOneCheck struct {
+	context.Context
+	looks atomic.Int32
+}
+
+func (c *afterOneCheck) Done() <-chan struct{} {
+	if c.looks.Add(1) == 1 {
+		return make(chan struct{})
+	}
+	return closedChannel
+}
+
+func (c *afterOneCheck) Err() error {
+	if c.looks.Load() > 1 {
+		return context.Canceled
+	}
+	return nil
+}
+
+var closedChannel = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
+
+func TestAContextThatEndsAfterTheScanStartsNoQuestion(t *testing.T) {
+	var asks atomic.Int32
+	service, _ := turnService(t, func(context.Context, model.Session) bool { asks.Add(1); return true })
+	failedChat(t, service)
+	ctx := &afterOneCheck{Context: t.Context()}
+	noticeFailedTurns(ctx, &service)
+	if asks.Load() != 0 {
+		t.Fatalf("%d questions were started after the context ended", asks.Load())
+	}
+}
+
+func TestAQuestionCutOffByTheCallerIsNotRemembered(t *testing.T) {
+	started := make(chan struct{}, 1)
+	service, _ := turnService(t, func(ctx context.Context, _ model.Session) bool {
+		started <- struct{}{}
+		<-ctx.Done()
+		return false
+	})
+	v, _ := register(t, service.Store, "codex")
+	session := busySince(t, service.Store, v.ID, 5*time.Minute)
+	caller, cancel := context.WithCancel(t.Context())
+	go func() { <-started; cancel() }()
+	askFailedTurns(caller, service.Store, []model.Session{session}, time.Now())
+	if askedSilently(turnKey(session), time.Now()) {
+		t.Fatal("a question that the caller cut off is remembered as silent")
+	}
+}
+
+func TestAQuestionThatUsedUpOurOwnTimeIsRemembered(t *testing.T) {
+	service, _ := turnService(t, func(ctx context.Context, _ model.Session) bool { <-ctx.Done(); return false })
+	v, _ := register(t, service.Store, "codex")
+	session := busySince(t, service.Store, v.ID, 5*time.Minute)
+	askFailedTurns(t.Context(), service.Store, []model.Session{session}, time.Now())
+	if !askedSilently(turnKey(session), time.Now()) {
+		t.Fatal("a question that used up our own time limit is not remembered")
 	}
 }
