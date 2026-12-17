@@ -538,7 +538,7 @@ func TestAChatThatWasNeverAskedIsNotRemembered(t *testing.T) {
 		v, _ := register(t, service.Store, "codex")
 		sessions = append(sessions, busySince(t, service.Store, v.ID, 5*time.Minute))
 	}
-	askFailedTurns(t.Context(), service.Store, sessions, time.Now())
+	askFailedTurns(t.Context(), service.Store, sessions, time.Now(), true)
 	unasked := 0
 	for _, v := range sessions {
 		if !askedSilently(turnKey(v), time.Now()) {
@@ -561,7 +561,7 @@ func TestNothingIsAskedOrRememberedAfterTheTimeLimit(t *testing.T) {
 	// random. Without the check a round gets through half of the time, so 40
 	// rounds make a miss as unlikely as 2^-40.
 	for range 40 {
-		if failed := askFailedTurnsWithin(ctx, ctx, service.Store, []model.Session{session}, time.Now()); len(failed) != 0 {
+		if failed := askFailedTurnsWithin(ctx, ctx, service.Store, []model.Session{session}, time.Now(), true); len(failed) != 0 {
 			t.Fatal("a chat was reported after the time limit")
 		}
 	}
@@ -617,7 +617,7 @@ func TestAQuestionCutOffByTheCallerIsNotRemembered(t *testing.T) {
 	session := busySince(t, service.Store, v.ID, 5*time.Minute)
 	caller, cancel := context.WithCancel(t.Context())
 	go func() { <-started; cancel() }()
-	askFailedTurns(caller, service.Store, []model.Session{session}, time.Now())
+	askFailedTurns(caller, service.Store, []model.Session{session}, time.Now(), true)
 	if askedSilently(turnKey(session), time.Now()) {
 		t.Fatal("a question that the caller cut off is remembered as silent")
 	}
@@ -627,7 +627,7 @@ func TestAQuestionThatUsedUpOurOwnTimeIsRemembered(t *testing.T) {
 	service, _ := turnService(t, func(ctx context.Context, _ model.Session) bool { <-ctx.Done(); return false })
 	v, _ := register(t, service.Store, "codex")
 	session := busySince(t, service.Store, v.ID, 5*time.Minute)
-	askFailedTurns(t.Context(), service.Store, []model.Session{session}, time.Now())
+	askFailedTurns(t.Context(), service.Store, []model.Session{session}, time.Now(), true)
 	if !askedSilently(turnKey(session), time.Now()) {
 		t.Fatal("a question that used up our own time limit is not remembered")
 	}

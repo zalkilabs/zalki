@@ -2,6 +2,8 @@ package bus
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -123,18 +125,28 @@ func failedAfterActivity(v model.Session, at time.Time) bool {
 // askFailedTurns asks the clients of the sessions, turnAskParallel at a time and
 // all within turnAskTotal, or sooner if caller ends. It starts no question after
 // the time is over, and a session that was not asked, or whose question was cut
-// off by caller, is not remembered. It returns the sessions whose
-// client said that the newest turn failed after the last activity.
-func askFailedTurns(caller context.Context, s Store, sessions []model.Session, now time.Time) []failedTurn {
+// off by caller, is not remembered. Without remember nothing is remembered: a
+// long-lived server that never lists chats would never clean that memory. It
+// returns the sessions whose client said that the newest turn failed after the
+// last activity.
+func askFailedTurns(caller context.Context, s Store, sessions []model.Session, now time.Time, remember bool) []failedTurn {
 	ctx, cancel := context.WithTimeout(caller, turnAskTotal)
 	defer cancel()
-	return askFailedTurnsWithin(ctx, caller, s, sessions, now)
+	return askFailedTurnsWithin(ctx, caller, s, sessions, now, remember)
+}
+
+// recoverQuestion makes a client adapter that panics give no answer: it must
+// not take a long-lived server down. Use it only with defer.
+func recoverQuestion(s Store, id string) {
+	if recovered := recover(); recovered != nil {
+		s.logEvent(slog.LevelError, "turn.question_panic", eventData{Actor: id, Err: errors.New("client adapter panicked")})
+	}
 }
 
 // askFailedTurnsWithin is askFailedTurns with the time limit given as ctx, which
 // ends with caller or earlier. A session whose question was cut off because
 // caller ended is not remembered: the caller, not the client, gave no answer.
-func askFailedTurnsWithin(ctx, caller context.Context, s Store, sessions []model.Session, now time.Time) []failedTurn {
+func askFailedTurnsWithin(ctx, caller context.Context, s Store, sessions []model.Session, now time.Time, remember bool) []failedTurn {
 	asked := make([]bool, len(sessions))
 	cut := make([]bool, len(sessions))
 	said := make([]bool, len(sessions))
@@ -149,6 +161,7 @@ func askFailedTurnsWithin(ctx, caller context.Context, s Store, sessions []model
 		wait.Add(1)
 		go func() {
 			defer func() { <-slots; wait.Done() }()
+			defer recoverQuestion(s, v.ID)
 			if adapter, err := s.registry.Lookup(v.Kind); err == nil {
 				if asker, ok := adapter.(agent.TurnFailedAdapter); ok {
 					at, ok := asker.LastFailedTurn(ctx, v)
@@ -162,7 +175,7 @@ func askFailedTurnsWithin(ctx, caller context.Context, s Store, sessions []model
 	wait.Wait()
 	var failed []failedTurn
 	for i, v := range sessions {
-		if asked[i] && !said[i] && !cut[i] {
+		if remember && asked[i] && !said[i] && !cut[i] {
 			rememberSilence(turnKey(v), now)
 		}
 		if said[i] {
@@ -212,7 +225,7 @@ func (s *Service) ShowFailedTurns(actor, key string, rows []AgentInfo) []AgentIn
 			unknown = append(unknown, v)
 		}
 	}
-	failed := askFailedTurns(context.Background(), s.Store, unknown, now)
+	failed := askFailedTurns(context.Background(), s.Store, unknown, now, true)
 	if len(failed) == 0 {
 		return rows
 	}

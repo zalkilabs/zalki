@@ -571,19 +571,21 @@ func TestObserverPanicStopsOnlyTheObserver(t *testing.T) {
 	waitFor(t, "exit source closed after the panic", fake.isClosed)
 }
 
-func TestPruneKeepsObserverStamp(t *testing.T) {
+func TestPruneKeepsObserverStamps(t *testing.T) {
 	store := fixtureStore(t)
 	register(t, store, "codex")
-	path := filepath.Join(store.dir, observerStampName)
-	if err := os.WriteFile(path, []byte("stamp fixture"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, dry := range []bool{true, false} {
-		if _, err := store.Prune(dry, nil); err != nil {
+	for _, name := range []string{observerStampName, failedTurnStampName} {
+		path := filepath.Join(store.dir, name)
+		if err := os.WriteFile(path, []byte("stamp fixture"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if raw, err := os.ReadFile(path); err != nil || string(raw) != "stamp fixture" {
-			t.Fatal("prune touched observer stamp", err)
+		for _, dry := range []bool{true, false} {
+			if _, err := store.Prune(dry, nil); err != nil {
+				t.Fatal(err)
+			}
+			if raw, err := os.ReadFile(path); err != nil || string(raw) != "stamp fixture" {
+				t.Fatal("prune touched", name, err)
+			}
 		}
 	}
 }

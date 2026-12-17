@@ -23,17 +23,7 @@ const (
 // an empty folder behind, so without an unexpired watch file nothing else is read
 // and no lock is taken. The claim checks everything again under the lock.
 func watchedStaleBusy(s Store, now time.Time) []model.Session {
-	root := filepath.Join(s.dir, "watches")
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil
-	}
-	var targets []string
-	for _, entry := range entries {
-		if id, ok := watchNameID(entry.Name()); ok && entry.IsDir() && hasLiveWatch(filepath.Join(root, entry.Name()), id, now) {
-			targets = append(targets, id)
-		}
-	}
+	targets := liveWatchTargets(s, now)
 	if len(targets) == 0 {
 		return nil
 	}
@@ -52,6 +42,32 @@ func watchedStaleBusy(s Store, now time.Time) []model.Session {
 		return nil
 	})
 	return found
+}
+
+// liveWatchTargets returns the targets that have a watch that has not expired,
+// without a lock.
+func liveWatchTargets(s Store, now time.Time) []string {
+	if !plainWatchRoot(s) {
+		return nil
+	}
+	root := filepath.Join(s.dir, "watches")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	var targets []string
+	for _, entry := range entries {
+		if id, ok := watchNameID(entry.Name()); ok && entry.IsDir() && hasLiveWatch(filepath.Join(root, entry.Name()), id, now) {
+			targets = append(targets, id)
+		}
+	}
+	return targets
+}
+
+// plainWatchRoot tells whether the watches folder is a folder and not a link.
+func plainWatchRoot(s Store) bool {
+	info, err := os.Lstat(filepath.Join(s.dir, "watches"))
+	return err == nil && info.IsDir()
 }
 
 // hasLiveWatch tells whether the directory holds a watch of the target that has not expired.
@@ -83,14 +99,20 @@ func hasLiveWatch(dir, target string, now time.Time) bool {
 // for any notice. Then they are delivered at the same time under one fresh time
 // limit, so a slow watcher cannot use up the time of the others. Nothing is
 // claimed when ctx is already over, nor when it ends while a claim waits for the
-// lock. Nothing is stored about the chat. The first
-// error is returned as hard, a failed delivery as delivery.
+// lock. Nothing is stored about the chat. The first error is returned as hard,
+// a failed delivery as delivery.
 func noticeFailedTurns(ctx context.Context, s *Service) (hard, delivery error) {
+	return noticeFailedTurnsWith(ctx, s, true)
+}
+
+// noticeFailedTurnsWith is noticeFailedTurns; remember says whether a chat that
+// gave no answer is remembered for a while (see askFailedTurns).
+func noticeFailedTurnsWith(ctx context.Context, s *Service, remember bool) (hard, delivery error) {
 	if ended(ctx) {
 		return nil, nil
 	}
 	now := time.Now()
-	failed := askFailedTurns(ctx, s.Store, watchedStaleBusy(s.Store, now), now)
+	failed := askFailedTurns(ctx, s.Store, watchedStaleBusy(s.Store, now), now, remember)
 	var notices []reservedNotice
 	for _, f := range failed {
 		if err := claimFailedTurn(ctx, s, f, now, &notices); err != nil {
@@ -125,6 +147,12 @@ func deliverTogether(ctx context.Context, s *Service, notices []reservedNotice) 
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
+			defer func() {
+				// A delivery hook that panics must not take a long-lived server down.
+				if recovered := recover(); recovered != nil {
+					failures[i] = errors.New("notice delivery panicked")
+				}
+			}()
 			failures[i] = s.deliverNotices(deliverCtx, []reservedNotice{notice}, true)
 		}()
 	}
@@ -159,8 +187,9 @@ func claimFailedTurn(ctx context.Context, s *Service, f failedTurn, askedAt time
 			return nil
 		}
 		// The last step before the first write: waiting for the lock or reading
-		// the state may have used up the time of the caller.
-		if ended(ctx) {
+		// the state may have used up the time of the caller, and the watches
+		// folder may have been replaced by a link.
+		if ended(ctx) || !plainWatchRoot(s.Store) {
 			return nil
 		}
 		claim := noticeClaim(s, func() (model.Session, error) { return v, nil },
