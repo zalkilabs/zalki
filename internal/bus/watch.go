@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,8 +86,11 @@ func (s Store) watchPath(watcher, target string) (string, error) {
 	if _, err := s.sessionPath(target); err != nil {
 		return "", err
 	}
-	return filepath.Join(s.dir, "watches", strings.ReplaceAll(target, ":", "_"), strings.ReplaceAll(watcher, ":", "_")+".json"), nil
+	return filepath.Join(s.dir, "watches", watchDirName(target), watchDirName(watcher)+".json"), nil
 }
+
+// watchDirName is the file name of a session in the watches folder.
+func watchDirName(id string) string { return strings.ReplaceAll(id, ":", "_") }
 
 func (s Store) saveWatch(v Watch) error {
 	path, err := s.watchPath(v.Watcher, v.Target)
@@ -129,7 +133,7 @@ func (s Store) consumeWatchesLocked(target string, asOf time.Time, claim claimFu
 	if _, err := s.sessionPath(target); err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(s.dir, "watches", strings.ReplaceAll(target, ":", "_"))
+	dir := filepath.Join(s.dir, "watches", watchDirName(target))
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -227,8 +231,11 @@ func statusLine(text string) string {
 func completionBody(subject model.Session, event, line string) string {
 	name := model.QuoteDisplayName(subject.Name)
 	verb := "finished a turn"
-	if event == "ended" {
+	switch event {
+	case "ended":
 		verb = "ended the session"
+	case "failed":
+		verb = "ended a turn with an error"
 	}
 	body := fmt.Sprintf("Zalki notice: %s (%s) %s", name, subject.ID, verb)
 	if line != "" {
@@ -388,6 +395,7 @@ func (e *NoticeDeliveryError) Unwrap() error { return e.Err }
 // NoticeExitedSessions delivers an ended notice for each unexpired watch whose
 // target is retired or has positive exit evidence. List and prune call it
 // when they observe that exit. An expired watch is removed and not delivered.
+// It also delivers the notices of noticeFailedTurns.
 // A read error for one session does not stop the notices of the others; the
 // error is returned at the end, and wins over a delivery failure.
 func (s *Service) NoticeExitedSessions(ctx context.Context) error {
@@ -418,6 +426,15 @@ func (s *Service) NoticeExitedSessions(ctx context.Context) error {
 		if err := s.deliverNotices(ctx, notices, true); err != nil && first == nil {
 			first = err
 		}
+	}
+	// The notices about failed turns are best effort here: only a failed delivery is
+	// reported, and a damaged watch file is only logged.
+	failedHard, failedFirst := noticeFailedTurns(ctx, s)
+	if failedHard != nil {
+		s.Store.logEvent(slog.LevelWarn, "list.failed_turn_notice", eventData{Err: failedHard})
+	}
+	if first == nil {
+		first = failedFirst
 	}
 	if hard != nil {
 		return hard

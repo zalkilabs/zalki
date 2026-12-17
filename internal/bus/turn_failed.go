@@ -105,23 +105,45 @@ func canSayFailedTurn(s Store, v model.Session) bool {
 	return ok
 }
 
+// failedTurn is a session whose client said that its newest turn failed, and when.
+type failedTurn struct {
+	session model.Session
+	at      time.Time
+}
+
+// failedAfterActivity tells whether a failure at the given time came after the
+// last activity Zalki stored for the session. The same second counts: a failure
+// and the hook that came just before it often share one, and a newer turn would
+// have cleared the error status.
+func failedAfterActivity(v model.Session, at time.Time) bool {
+	active, err := time.Parse(time.RFC3339Nano, v.UpdatedAt)
+	return err == nil && at.Unix() >= active.Unix()
+}
+
 // askFailedTurns asks the clients of the sessions, turnAskParallel at a time and
-// all within turnAskTotal. It starts no question after the time is over, and a
-// session that was not asked is not remembered. It returns the sessions whose
-// client said that the newest turn failed.
-func askFailedTurns(s Store, sessions []model.Session, now time.Time) []model.Session {
-	ctx, cancel := context.WithTimeout(context.Background(), turnAskTotal)
+// all within turnAskTotal, or sooner if caller ends. It starts no question after
+// the time is over, and a session that was not asked, or whose question was cut
+// off by caller, is not remembered. It returns the sessions whose
+// client said that the newest turn failed after the last activity.
+func askFailedTurns(caller context.Context, s Store, sessions []model.Session, now time.Time) []failedTurn {
+	ctx, cancel := context.WithTimeout(caller, turnAskTotal)
 	defer cancel()
+	return askFailedTurnsWithin(ctx, caller, s, sessions, now)
+}
+
+// askFailedTurnsWithin is askFailedTurns with the time limit given as ctx, which
+// ends with caller or earlier. A session whose question was cut off because
+// caller ended is not remembered: the caller, not the client, gave no answer.
+func askFailedTurnsWithin(ctx, caller context.Context, s Store, sessions []model.Session, now time.Time) []failedTurn {
 	asked := make([]bool, len(sessions))
+	cut := make([]bool, len(sessions))
 	said := make([]bool, len(sessions))
+	times := make([]time.Time, len(sessions))
 	var wait sync.WaitGroup
 	slots := make(chan struct{}, turnAskParallel)
-admit:
 	for i, v := range sessions {
-		select {
-		case <-ctx.Done():
-			break admit
-		case slots <- struct{}{}:
+		if !takeSlot(ctx, slots) {
+			break
 		}
 		asked[i] = true
 		wait.Add(1)
@@ -129,22 +151,41 @@ admit:
 			defer func() { <-slots; wait.Done() }()
 			if adapter, err := s.registry.Lookup(v.Kind); err == nil {
 				if asker, ok := adapter.(agent.TurnFailedAdapter); ok {
-					said[i] = asker.LastTurnFailed(ctx, v)
+					at, ok := asker.LastFailedTurn(ctx, v)
+					// An answer that came after the time limit is not used.
+					said[i], times[i] = ok && ctx.Err() == nil && failedAfterActivity(v, at), at
+					cut[i] = ended(caller)
 				}
 			}
 		}()
 	}
 	wait.Wait()
-	var failed []model.Session
+	var failed []failedTurn
 	for i, v := range sessions {
-		if asked[i] && !said[i] {
+		if asked[i] && !said[i] && !cut[i] {
 			rememberSilence(turnKey(v), now)
 		}
 		if said[i] {
-			failed = append(failed, v)
+			failed = append(failed, failedTurn{session: v, at: times[i]})
 		}
 	}
 	return failed
+}
+
+// takeSlot waits for a free slot and tells whether a question may start. It
+// does not when the time is over. Both can be ready at once, and select then
+// picks one at random, so the time is checked again after the slot is taken.
+func takeSlot(ctx context.Context, slots chan struct{}) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case slots <- struct{}{}:
+	}
+	if ended(ctx) {
+		<-slots
+		return false
+	}
+	return true
 }
 
 // ShowFailedTurns changes only what is shown. A row that shows busy, with no
@@ -171,7 +212,7 @@ func (s *Service) ShowFailedTurns(actor, key string, rows []AgentInfo) []AgentIn
 			unknown = append(unknown, v)
 		}
 	}
-	failed := askFailedTurns(s.Store, unknown, now)
+	failed := askFailedTurns(context.Background(), s.Store, unknown, now)
 	if len(failed) == 0 {
 		return rows
 	}
@@ -182,7 +223,11 @@ func (s *Service) ShowFailedTurns(actor, key string, rows []AgentInfo) []AgentIn
 	if err != nil {
 		return rows
 	}
-	return withFailedTurns(rows, fresh, sessions, failed)
+	asked := make([]model.Session, len(failed))
+	for i, f := range failed {
+		asked[i] = f.session
+	}
+	return withFailedTurns(rows, fresh, sessions, asked)
 }
 
 // withFailedTurns returns the given rows, each one replaced by its fresh row if it
