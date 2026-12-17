@@ -218,8 +218,13 @@ func TestCodexAppServerDeliveryModes(t *testing.T) {
 type fakeCodex struct {
 	Home, Thread, Mode string
 	ThreadStatus       string
-	BeforeResponse     func(string)
-	CurrentMode        func() string
+	// LastTurn is the status of the newest turn that thread/turns/list names. Empty means no turn,
+	// "none" makes the method fail, "broken" answers without a list.
+	LastTurn string
+	// TurnDone is when the newest turn completed, in Unix seconds. Zero means null.
+	TurnDone       int64
+	BeforeResponse func(string)
+	CurrentMode    func() string
 	// OnTurnStart runs when turn/start arrives, before the fake answers or hangs.
 	OnTurnStart func()
 }
@@ -437,6 +442,38 @@ func fakeCodexLoadedPage(spec fakeCodex, page *int) codexFakeReply {
 	return codexFakeReply{result: map[string]any{"data": []string{spec.Thread}}}
 }
 
+// fakeCodexThread answers thread/read: the status named by spec.ThreadStatus, or the one the mode implies.
+func fakeCodexThread(spec fakeCodex) codexFakeReply {
+	id := spec.Thread
+	status := map[string]any{"type": cmp.Or(spec.ThreadStatus, "idle")}
+	switch spec.Mode {
+	case "busy", "hang", "dropped":
+		status = map[string]any{"type": "active", "activeFlags": []string{}}
+	case "approval":
+		status = map[string]any{"type": "active", "activeFlags": []string{"waitingOnApproval"}}
+	case "identity":
+		id = model.NewUUID()
+	}
+	return codexFakeReply{result: map[string]any{"thread": map[string]any{"id": id, "status": status}}}
+}
+
+// fakeCodexTurns answers thread/turns/list with the newest turn named by spec.LastTurn.
+func fakeCodexTurns(spec fakeCodex) codexFakeReply {
+	switch spec.LastTurn {
+	case "":
+		return codexFakeReply{result: map[string]any{"data": []any{}}}
+	case "none":
+		return codexFakeReply{failure: map[string]any{"code": -32601, "message": "method not found"}}
+	case "broken":
+		return codexFakeReply{result: map[string]any{}}
+	}
+	turn := map[string]any{"id": model.NewUUID(), "status": spec.LastTurn, "items": []any{}, "completedAt": nil}
+	if spec.TurnDone != 0 {
+		turn["completedAt"] = spec.TurnDone
+	}
+	return codexFakeReply{result: map[string]any{"data": []any{turn}}}
+}
+
 func fakeCodexResult(spec fakeCodex, method, home, version string, page *int) codexFakeReply {
 	spec = currentFakeCodex(spec)
 	if spec.BeforeResponse != nil {
@@ -448,17 +485,9 @@ func fakeCodexResult(spec fakeCodex, method, home, version string, page *int) co
 	case "thread/loaded/list":
 		return fakeCodexLoadedPage(spec, page)
 	case "thread/read":
-		id := spec.Thread
-		status := map[string]any{"type": cmp.Or(spec.ThreadStatus, "idle")}
-		switch spec.Mode {
-		case "busy", "hang", "dropped":
-			status = map[string]any{"type": "active", "activeFlags": []string{}}
-		case "approval":
-			status = map[string]any{"type": "active", "activeFlags": []string{"waitingOnApproval"}}
-		case "identity":
-			id = model.NewUUID()
-		}
-		return codexFakeReply{result: map[string]any{"thread": map[string]any{"id": id, "status": status}}}
+		return fakeCodexThread(spec)
+	case "thread/turns/list":
+		return fakeCodexTurns(spec)
 	case "turn/start":
 		switch spec.Mode {
 		case "empty-turn":

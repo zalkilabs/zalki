@@ -97,6 +97,9 @@ func withIncludeIdle(properties map[string]any) map[string]any {
 // asked for them, and counts what it left out.
 func listedAgents(service Bus, args toolArgs, rows []bus.AgentInfo, skipped int, err error) (discoveryResult, error) {
 	hidden := 0
+	if err == nil {
+		rows = withFailedTurns(service, args.Actor, args.Capability, rows)
+	}
 	if err == nil && !args.IncludeIdle {
 		rows, hidden = service.SessionLimits().HideIdleRows(rows, clock())
 	}

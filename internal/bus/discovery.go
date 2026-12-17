@@ -25,6 +25,10 @@ type AgentInfo struct {
 	// ApprovalHeld is how many messages wait for that prompt. It is set with ApprovalSince.
 	ApprovalHeld int  `json:"-"`
 	Unavailable  bool `json:"unavailable,omitempty"`
+	// LastTurn is "failed" when the client says that the newest turn ended with an
+	// error after the last activity. The row then shows ready. It is set only by
+	// ShowFailedTurns, never by discovery.
+	LastTurn string `json:"last_turn,omitempty"`
 }
 
 func (s Store) Discover() ([]AgentInfo, error) {
@@ -39,8 +43,15 @@ func (s Store) DiscoverFor(actor, key string) ([]AgentInfo, error) {
 }
 
 func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error) {
+	rows, _, skipped, err := discoverRows(s, actor, key)
+	return rows, skipped, err
+}
+
+// discoverRows is DiscoverWithWarnings. It also returns the stored sessions the
+// rows were built from, one for each row in the same order, all from one locked read.
+func discoverRows(s Store, actor, key string) ([]AgentInfo, []model.Session, int, error) {
 	if (actor == "") != (key == "") {
-		return nil, 0, model.NewError(model.CodeInvalidInput, "actor and capability must be provided together")
+		return nil, nil, 0, model.NewError(model.CodeInvalidInput, "actor and capability must be provided together")
 	}
 	var sessions []model.Session
 	var skipped int
@@ -62,7 +73,7 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 		return nil
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
 	info := make([]AgentInfo, 0, len(sessions))
 	for _, v := range sessions {
@@ -85,7 +96,7 @@ func (s Store) DiscoverWithWarnings(actor, key string) ([]AgentInfo, int, error)
 		}
 		info = append(info, row)
 	}
-	return info, skipped, nil
+	return info, sessions, skipped, nil
 }
 
 // oldestHold is a plain function, so the Store gains no method. It is the time the oldest message held for target's permission prompt
