@@ -32,6 +32,11 @@ type AgentInfo struct {
 	// error after the last activity. The row then shows ready. It is set only by
 	// ShowFailedTurns, never by discovery.
 	LastTurn string `json:"last_turn,omitempty"`
+	// generation is the generation of the stored session that this row was built
+	// from. It is never shown. A later question about the chat is asked only when
+	// the stored session still has this generation: a chat that registers again
+	// gets a new one, and may talk to another client profile.
+	generation string
 }
 
 func (s Store) Discover() ([]AgentInfo, error) {
@@ -82,7 +87,7 @@ func discoverRows(s Store, actor, key string) ([]AgentInfo, []model.Session, int
 	for _, v := range sessions {
 		v = withScreenView(s, v)
 		row := AgentInfo{ID: v.ID, Name: v.Name, Self: v.ID == actor, Task: v.Task, CWD: v.CWD, State: v.State,
-			Liveness: v.Liveness, UpdatedAt: v.UpdatedAt, Unavailable: unavailable[v.ID]}
+			Liveness: v.Liveness, UpdatedAt: v.UpdatedAt, Unavailable: unavailable[v.ID], generation: v.Generation}
 		row = withApprovalView(row, v, approvalSince[v.ID])
 		if row.State == model.StateReady {
 			row.State = ""

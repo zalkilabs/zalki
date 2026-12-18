@@ -428,6 +428,14 @@ func fakeCodexLoadedPage(spec fakeCodex, page *int) codexFakeReply {
 		return codexFakeReply{result: map[string]any{"data": []string{}}}
 	case "missing-page-data":
 		return codexFakeReply{result: map[string]any{}}
+	case "empty-cursor":
+		return codexFakeReply{result: map[string]any{"data": []string{spec.Thread}, "nextCursor": ""}}
+	case "bad-id":
+		return codexFakeReply{result: map[string]any{"data": []string{spec.Thread, "not-a-uuid"}}}
+	case "empty-id":
+		return codexFakeReply{result: map[string]any{"data": []string{""}}}
+	case "upper-case-id":
+		return codexFakeReply{result: map[string]any{"data": []string{strings.ToUpper(spec.Thread)}}}
 	case "repeated-cursor":
 		return codexFakeReply{result: map[string]any{"data": []string{}, "nextCursor": "more"}}
 	case "capped-list":

@@ -32,7 +32,7 @@ func (a Adapter) LastFailedTurn(ctx context.Context, v model.Session) (time.Time
 		return time.Time{}, false
 	}
 	defer client.Close()
-	if err := initializeCodexRead(ctx, client, root, a.clientVersion); err != nil {
+	if _, err := initializeCodexRead(ctx, client, root, a.clientVersion); err != nil {
 		return time.Time{}, false
 	}
 	if codexThreadStatus(ctx, client, threadID) != "systemError" {
@@ -42,20 +42,22 @@ func (a Adapter) LastFailedTurn(ctx context.Context, v model.Session) (time.Time
 }
 
 // initializeCodexRead opens a read-only exchange. It names the client, and it
-// refuses an app-server that belongs to another Codex profile.
-func initializeCodexRead(ctx context.Context, client *codexClient, root, clientVersion string) error {
+// refuses an app-server that belongs to another Codex profile. It returns the
+// user agent the server reported.
+func initializeCodexRead(ctx context.Context, client *codexClient, root, clientVersion string) (string, error) {
 	var initialized struct {
 		CodexHome string `json:"codexHome"`
+		UserAgent string `json:"userAgent"`
 	}
 	if err := client.call(ctx, "initialize", map[string]any{
 		"clientInfo": map[string]string{"name": "zalki", "version": clientVersion},
 	}, &initialized); err != nil {
-		return err
+		return "", err
 	}
 	if !codexPathsMatch(initialized.CodexHome, root) {
-		return errCodexIdentity
+		return "", errCodexIdentity
 	}
-	return client.notify(ctx, "initialized", map[string]any{})
+	return initialized.UserAgent, client.notify(ctx, "initialized", map[string]any{})
 }
 
 // codexThreadStatus is the status word of the thread, or "" when the answer is

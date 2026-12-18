@@ -184,10 +184,15 @@ type fakeDiagnostics struct {
 	noticeErr  error
 	noticeRuns int
 	dir        string
+	notLoaded  map[string]bool
 }
 
 func (f *fakeDiagnostics) ListWithWarnings() ([]model.Session, int, error) {
 	return f.sessions, f.skipped, f.listErr
+}
+
+func (f *fakeDiagnostics) NotLoadedChats(context.Context, []model.Session) map[string]bool {
+	return f.notLoaded
 }
 
 func (f *fakeDiagnostics) Diagnostics(context.Context) (bus.DiagnosticReport, error) {
