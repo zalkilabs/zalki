@@ -31,6 +31,15 @@ const (
 // helperPID is the process id of the helper that the state names, or 0.
 func helperPID(t *testing.T, state string) int {
 	t.Helper()
+	if rows := helperRows(state); len(rows) > 0 {
+		return rows[0].PID
+	}
+	return 0
+}
+
+// helperRows are the runtime records of the helpers that the state names.
+func helperRows(state string) []bus.RuntimeInfo {
+	var rows []bus.RuntimeInfo
 	entries, _ := os.ReadDir(filepath.Join(state, "runtimes"))
 	for _, entry := range entries {
 		raw, err := os.ReadFile(filepath.Join(state, "runtimes", entry.Name()))
@@ -39,10 +48,10 @@ func helperPID(t *testing.T, state string) int {
 		}
 		var info bus.RuntimeInfo
 		if json.Unmarshal(raw, &info) == nil && info.Role == "agy_listener" {
-			return info.PID
+			rows = append(rows, info)
 		}
 	}
-	return 0
+	return rows
 }
 
 // sessionOf reads the session record of the chat.
@@ -240,13 +249,13 @@ func startWithExtraFlag(t *testing.T, w *agyWorld, a *fakeAgy, address string) a
 func startWithRepeatedPinnedFlag(t *testing.T, w *agyWorld, a *fakeAgy, address string) agyCommandResult {
 	t.Helper()
 	words := append([]string{w.binary, "--state", filepath.Join(w.home, "other")}, w.pinned...)
-	return a.run(t, shellEnvOf(w, a, address), "", append(words, "agy-listen", "--start")...)
+	return w.runStart(t, a, shellEnvOf(w, a, address), append(words, "agy-listen", "--start")...)
 }
 
 func startWithRepeatedConfig(t *testing.T, w *agyWorld, a *fakeAgy, address string) agyCommandResult {
 	t.Helper()
 	words := append([]string{w.binary, "--config", filepath.Join(w.home, "other.json")}, w.pinned...)
-	return a.run(t, shellEnvOf(w, a, address), "", append(words, "agy-listen", "--start")...)
+	return w.runStart(t, a, shellEnvOf(w, a, address), append(words, "agy-listen", "--start")...)
 }
 
 func startWithExtraLogLevel(t *testing.T, w *agyWorld, a *fakeAgy, address string) agyCommandResult {
@@ -256,7 +265,7 @@ func startWithExtraLogLevel(t *testing.T, w *agyWorld, a *fakeAgy, address strin
 
 func startWithoutPinnedArguments(t *testing.T, w *agyWorld, a *fakeAgy, address string) agyCommandResult {
 	t.Helper()
-	return a.run(t, shellEnvOf(w, a, address), "", w.binary, "agy-listen", "--start")
+	return w.runStart(t, a, shellEnvOf(w, a, address), w.binary, "agy-listen", "--start")
 }
 
 func startWithoutToken(t *testing.T, w *agyWorld, a *fakeAgy, address string) agyCommandResult {
@@ -375,6 +384,30 @@ func TestBinaryTheOfferOfTheHookStartsTheHelper(t *testing.T) {
 	startByHand(t, w, a, address, words)
 }
 
+// The helper that the offered command starts is waited for like any other: when
+// the cleanup of the test has run, the helper is gone, so it cannot write to a
+// folder that the test removes.
+func TestTheHelperOfTheOfferedCommandEndsWithTheCleanupOfItsTest(t *testing.T) {
+	var started []bus.RuntimeInfo
+	t.Run("offered command", func(t *testing.T) {
+		w := newAgyWorld(t)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+		defer cancel()
+		a := startFakeAgy(ctx, t, copyAsAgy(t))
+		w.hook(t, a, "SessionStart", agyTestChat)
+		words := offeredCommand(t, w.hookOutput(t, a))
+		w.hook(t, a, "Stop", agyTestChat)
+		startByHand(t, w, a, filepath.Join(t.TempDir(), "ls"), words)
+		started = append(started, w.helpers...) // the client process is still running
+	})
+	if len(started) != 1 {
+		t.Fatalf("%d helpers were noted, want the one of the offered command", len(started))
+	}
+	if agyRuntimeIsLive(t, started[0]) {
+		t.Fatalf("the helper (%d) outlived the cleanup of its test", started[0].PID)
+	}
+}
+
 // offeredCommand returns the words of the command that the model call of a chat
 // asks the chat to run.
 func offeredCommand(t *testing.T, out string) []string {
@@ -414,7 +447,7 @@ func startByHand(t *testing.T, w *agyWorld, a *fakeAgy, address string, words []
 	if later := w.hookOutput(t, a); strings.Contains(later, "agy-listen") {
 		t.Fatalf("a chat that was asked once was asked again: %s", later)
 	}
-	started := a.run(t, w.shellEnv(a, address, agyToken), "", words...)
+	started := w.runStart(t, a, w.shellEnv(a, address, agyToken), words...)
 	if started.Code != 0 || started.Out != agyReadyLine+"\n" {
 		t.Fatalf("the command of the hook did not start the helper after a lost offer: %+v", started)
 	}

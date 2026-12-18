@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/zalkilabs/zalki/internal/bus"
 )
 
 // The test binary plays the Antigravity command, as the Antigravity test of the
@@ -215,6 +217,7 @@ func agyHookPayload(event, conversation string) string {
 type agyWorld struct {
 	binary, config, state, home string
 	pinned                      []string
+	helpers                     []bus.RuntimeInfo // every helper that was started, with its start time
 }
 
 func newAgyWorld(t *testing.T) *agyWorld {
@@ -226,7 +229,53 @@ func newAgyWorldIn(t *testing.T, dir string) *agyWorld {
 	t.Helper()
 	w := &agyWorld{binary: checkRealBinary(t), config: filepath.Join(dir, "config.json"), state: filepath.Join(dir, "state"), home: dir}
 	w.pinned = []string{"--config", w.config, "--state", w.state}
+	// A helper ends up to two seconds after its client process, and it writes to the
+	// state folder as it ends: its runtime record is removed first, and its last
+	// log line comes after that. Cleanups run in reverse order: this one runs after
+	// the client processes have ended and before any folder of the test is removed.
+	t.Cleanup(func() { w.waitForHelpersToEnd(t) })
 	return w
+}
+
+// noteHelpers records the helpers that the state names now. A helper that is
+// recorded is waited for even after it has removed its runtime record.
+func (w *agyWorld) noteHelpers() {
+	for _, row := range helperRows(w.state) {
+		if row.Process == nil {
+			continue
+		}
+		known := false
+		for _, have := range w.helpers {
+			known = known || have.Process.PID == row.Process.PID && have.Process.Start == row.Process.Start
+		}
+		if !known {
+			w.helpers = append(w.helpers, row)
+		}
+	}
+}
+
+// waitForHelpersToEnd waits for every helper that this world started or that its
+// state names. A process id that another process took over does not count.
+func (w *agyWorld) waitForHelpersToEnd(t *testing.T) {
+	t.Helper()
+	w.noteHelpers()
+	for _, row := range w.helpers {
+		for deadline := time.Now().Add(12 * time.Second); agyRuntimeIsLive(t, row); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Errorf("the helper (%d) did not end with its client process", row.PID)
+				break
+			}
+		}
+	}
+}
+
+// runStart runs a start command under the client process and notes the helper
+// that it started.
+func (w *agyWorld) runStart(t *testing.T, a *fakeAgy, env []string, argv ...string) agyCommandResult {
+	t.Helper()
+	result := a.run(t, env, "", argv...)
+	w.noteHelpers()
+	return result
 }
 
 // zalki is the command line of a zalki command with the pinned arguments.
@@ -290,7 +339,7 @@ func (w *agyWorld) shellEnv(a *fakeAgy, address, token string) []string {
 
 func (w *agyWorld) start(t *testing.T, a *fakeAgy, env []string, extra ...string) agyCommandResult {
 	t.Helper()
-	return a.run(t, env, "", w.zalki(append([]string{"agy-listen", "--start"}, extra...)...)...)
+	return w.runStart(t, a, env, w.zalki(append([]string{"agy-listen", "--start"}, extra...)...)...)
 }
 
 func callsOf(t *testing.T, address string) []map[string]any {

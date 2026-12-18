@@ -54,7 +54,7 @@ func TestBinaryDoctorAntigravityIdleWake(t *testing.T) {
 		checkAgyDoctorWake(t, run, "wakes the chat only while its listener runs", model.WakeNoListener, false, enabledNotes)
 	})
 	address := filepath.Join(t.TempDir(), "ls")
-	if started := a.run(t, w.shellEnv(a, address, agyToken), "", helperCommand...); started.Code != 0 || started.Out != agyReadyLine+"\n" {
+	if started := w.runStart(t, a, w.shellEnv(a, address, agyToken), helperCommand...); started.Code != 0 || started.Out != agyReadyLine+"\n" {
 		t.Fatalf("start: %+v", started)
 	}
 	pid := checkHelperLives(t, w)
