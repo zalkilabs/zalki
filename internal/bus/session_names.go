@@ -59,7 +59,7 @@ func (s Store) resolve(destination string) (model.Session, error) {
 		return resolvedSession(s, matches[0])
 	}
 	if len(matches) > 1 {
-		return model.Session{}, model.NewError(model.CodeConflict, "ambiguous session name %q; use an exact ID: %s", destination, ambiguousList(matches, time.Now()))
+		return model.Session{}, newAmbiguousName(destination, matches, time.Now())
 	}
 	if _, err := model.UUID(destination); err == nil {
 		return model.Session{}, model.NewError(model.CodeUnavailable, "no registered session named %q; to needs a complete kind:UUID from list_agents or a session name, and a message ID is not an address: to answer a message use reply_message with its message_id", destination)
@@ -176,16 +176,51 @@ func (s Store) hookName(id, name string, fences ...sessionFence) error {
 // maxAmbiguousListed is the most matching sessions the refusal lists.
 const maxAmbiguousListed = 8
 
-// ambiguousList describes each session that has the ambiguous name: its ID, its
-// folder and how long ago it was active, so the sender can choose one. The
-// list is capped; a longer one ends with the number that was left out.
-func ambiguousList(matches []model.Session, now time.Time) string {
-	listed := matches[:min(len(matches), maxAmbiguousListed)]
+// ambiguousNameError is the refusal of a name that matches more than one session. It
+// is the same coded conflict as before, and it also keeps, privately, the
+// sessions that its text lists (ID, folder, time and generation only) and how many
+// matched, so that the clients of the listed chats can be asked about them. The kept
+// sessions are not part of any text or JSON.
+type ambiguousNameError struct {
+	err         error
+	destination string
+	listed      []model.Session
+	matched     int
+}
+
+func newAmbiguousName(destination string, matches []model.Session, now time.Time) *ambiguousNameError {
+	listed := make([]model.Session, 0, min(len(matches), maxAmbiguousListed))
+	for _, v := range matches[:min(len(matches), maxAmbiguousListed)] {
+		listed = append(listed, model.Session{ID: v.ID, CWD: v.CWD, UpdatedAt: v.UpdatedAt, Generation: v.Generation})
+	}
+	e := &ambiguousNameError{destination: destination, listed: listed, matched: len(matches)}
+	e.err = e.refusal(now, nil)
+	return e
+}
+
+// refusal is the coded conflict. archived names the listed sessions that their
+// client proves were archived; they are marked in the text.
+func (e *ambiguousNameError) refusal(now time.Time, archived map[string]bool) error {
+	return model.NewError(model.CodeConflict, "ambiguous session name %q; use an exact ID: %s", e.destination, listText(e.listed, e.matched, now, archived))
+}
+
+func (e *ambiguousNameError) Error() string { return e.err.Error() }
+func (e *ambiguousNameError) Unwrap() error { return e.err }
+
+// listText describes each listed session that has the ambiguous name: its ID, its
+// folder and how long ago it was active, so the sender can choose one. A longer
+// list than the cap ends with the number that was left out. A session that its
+// client proves was archived is marked.
+func listText(listed []model.Session, matched int, now time.Time, archived map[string]bool) string {
 	parts := make([]string, 0, len(listed)+1)
 	for _, session := range listed {
-		parts = append(parts, session.ID+" ("+folderText(session.CWD)+", "+activeText(session.UpdatedAt, now)+")")
+		mark := ""
+		if archived[session.ID] {
+			mark = ", archived"
+		}
+		parts = append(parts, session.ID+" ("+folderText(session.CWD)+", "+activeText(session.UpdatedAt, now)+mark+")")
 	}
-	if left := len(matches) - len(listed); left > 0 {
+	if left := matched - len(listed); left > 0 {
 		parts = append(parts, fmt.Sprintf("and %d more", left))
 	}
 	return strings.Join(parts, "; ")

@@ -147,6 +147,10 @@ func (b grokBus) ShowLoadedChats(ctx context.Context, rows []bus.AgentInfo) []bu
 	return withLoadedChats(ctx, b.Bus, rows)
 }
 
+func (b grokBus) ShowArchivedChats(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo {
+	return withArchivedChats(ctx, b.Bus, rows)
+}
+
 // failedTurnShower is implemented by a bus that can show a busy session as ready
 // after a failed turn. Only list_agents asks it.
 type failedTurnShower interface {
@@ -173,6 +177,28 @@ func withLoadedChats(ctx context.Context, service Bus, rows []bus.AgentInfo) []b
 		return shower.ShowLoadedChats(ctx, rows)
 	}
 	return rows
+}
+
+// archivedShower is implemented by a bus that can show a chat that its client
+// proves was archived. Only list_agents asks it.
+type archivedShower interface {
+	ShowArchivedChats(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo
+}
+
+// withArchivedChats shows the rows as the bus says, when it can. It changes nothing stored.
+func withArchivedChats(ctx context.Context, service Bus, rows []bus.AgentInfo) []bus.AgentInfo {
+	if shower, ok := service.(archivedShower); ok {
+		return shower.ShowArchivedChats(ctx, rows)
+	}
+	return rows
+}
+
+// withChatFacts asks the clients about the chats of one listing: the loaded
+// chats first, then the archived ones, both within one time limit. When the first
+// question uses all of it, the second is not answered and its rows stay as they are.
+func withChatFacts(ctx context.Context, service Bus, rows []bus.AgentInfo) []bus.AgentInfo {
+	ctx = bus.WithQuestionBudget(ctx)
+	return withArchivedChats(ctx, service, withLoadedChats(ctx, service, rows))
 }
 
 func (b grokBus) IssueListenNonce(actor, key string) (string, error) {

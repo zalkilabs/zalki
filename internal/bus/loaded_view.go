@@ -2,6 +2,7 @@ package bus
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"github.com/zalkilabs/zalki/internal/agent"
@@ -55,26 +56,78 @@ func (s *Service) NotLoadedChats(ctx context.Context, sessions []model.Session) 
 // notLoadedChats asks the clients about the wanted chats: ID and the generation
 // that the listing showed. A chat is left out when its client cannot say, is
 // slow, or has a problem: nothing is guessed. The questions read and change
-// nothing. The time limit loadedAskTotal bounds only the questions to the
-// clients; the one read of the stored records before them waits for the journal
-// lock like any other read.
+// nothing. The time limit loadedAskTotal bounds the questions to the clients
+// (see askChats).
 func notLoadedChats(ctx context.Context, s Store, want map[string]string) map[string]bool {
-	byKind := loadableByKind(s, storedAsListed(ctx, s, want))
-	if len(byKind) == 0 {
-		return nil
-	}
-	caller := ctx
-	ctx, cancel := context.WithTimeout(caller, loadedAskTotal)
-	defer cancel()
 	notLoaded := map[string]bool{}
-	for kind, group := range byKind {
-		for id, loaded := range askLoaded(ctx, caller, s, kind, group) {
-			if !loaded {
-				notLoaded[id] = true
-			}
+	for id, loaded := range askChats(ctx, s, want, loadedQuestion) {
+		if !loaded {
+			notLoaded[id] = true
 		}
 	}
 	return notLoaded
+}
+
+// chatQuestion is one read-only question that a client may be able to answer
+// about its chats. It returns the way to ask the adapter, or nil when the adapter
+// cannot answer. The answers only name the chats that the client is sure about.
+type chatQuestion func(agent.Adapter) func(context.Context, []model.Session) map[string]bool
+
+// loadedQuestion asks whether a chat is loaded in the background service.
+func loadedQuestion(adapter agent.Adapter) func(context.Context, []model.Session) map[string]bool {
+	if asker, ok := adapter.(agent.LoadedAdapter); ok {
+		return asker.LoadedChats
+	}
+	return nil
+}
+
+// askChats asks the clients one question about the wanted chats: ID and the
+// generation that the listing showed. A chat is left out of the answers when its
+// client cannot say, is slow, or has a problem: nothing is guessed. The time limit
+// loadedAskTotal bounds only the questions to the clients (and ends earlier with
+// the limit of the caller, and with the shared limit of a listing, which also
+// counts the wait of the read of the stored records before them for the journal
+// lock).
+func askChats(ctx context.Context, s Store, want map[string]string, question chatQuestion) map[string]bool {
+	if questionLimit(ctx) <= 0 {
+		return nil
+	}
+	byKind := loadableByKind(s, storedAsListed(ctx, s, want), question)
+	// The read can wait for the journal lock, so the time that is left is worked
+	// out again after it: a shared limit that ended during the wait ends the question.
+	limit := questionLimit(ctx)
+	if len(byKind) == 0 || limit <= 0 {
+		return nil
+	}
+	caller := ctx
+	ctx, cancel := context.WithTimeout(caller, limit)
+	defer cancel()
+	answers := map[string]bool{}
+	for kind, group := range byKind {
+		maps.Copy(answers, askKind(ctx, caller, s, kind, group, question))
+	}
+	return answers
+}
+
+// questionBudget is the context key of the time limit that all the questions of
+// one listing share.
+type questionBudget struct{}
+
+// WithQuestionBudget gives the caller one time limit for all the questions that
+// it asks about the chats of one listing, so that two kinds of question together
+// never take longer than one. The context is not cancelled when the limit is
+// reached: the caller is still there, and the answers that came in time are used.
+func WithQuestionBudget(ctx context.Context) context.Context {
+	return context.WithValue(ctx, questionBudget{}, time.Now().Add(loadedAskTotal))
+}
+
+// questionLimit is the time that one question has: the time that is left of the
+// shared limit of its listing, or the whole limit when it has no listing.
+func questionLimit(ctx context.Context) time.Duration {
+	if end, ok := ctx.Value(questionBudget{}).(time.Time); ok {
+		return time.Until(end)
+	}
+	return loadedAskTotal
 }
 
 // storedAsListed returns the stored live sessions of the wanted IDs, only when a
@@ -101,42 +154,38 @@ func storedAsListed(ctx context.Context, s Store, want map[string]string) []mode
 	return found
 }
 
-// loadableByKind groups the live sessions whose client can say whether a chat
-// is loaded by client kind.
-func loadableByKind(s Store, sessions []model.Session) map[string][]model.Session {
+// loadableByKind groups the live sessions whose client can answer the question
+// by client kind.
+func loadableByKind(s Store, sessions []model.Session, question chatQuestion) map[string][]model.Session {
 	found := map[string][]model.Session{}
 	for _, v := range sessions {
-		if !v.Retired && canSayLoaded(s, v) {
+		if !v.Retired && canAnswer(s, v.Kind, question) {
 			found[v.Kind] = append(found[v.Kind], v)
 		}
 	}
 	return found
 }
 
-// canSayLoaded tells whether the client of the session answers the question.
-func canSayLoaded(s Store, v model.Session) bool {
-	adapter, err := s.registry.Lookup(v.Kind)
-	if err != nil {
-		return false
-	}
-	_, ok := adapter.(agent.LoadedAdapter)
-	return ok
+// canAnswer tells whether the client of the kind answers the question.
+func canAnswer(s Store, kind string, question chatQuestion) bool {
+	adapter, err := s.registry.Lookup(kind)
+	return err == nil && question(adapter) != nil
 }
 
-// askLoaded asks one client about its sessions. A client that panics gives no
+// askKind asks one client about its sessions. A client that panics gives no
 // answer. Answers are not used once the caller is gone. When only the time limit
 // ended, the answers that the client did give in time are kept.
-func askLoaded(ctx, caller context.Context, s Store, kind string, sessions []model.Session) map[string]bool {
+func askKind(ctx, caller context.Context, s Store, kind string, sessions []model.Session, question chatQuestion) map[string]bool {
 	defer recoverQuestion(s, kind)
 	adapter, err := s.registry.Lookup(kind)
 	if err != nil {
 		return nil
 	}
-	asker, ok := adapter.(agent.LoadedAdapter)
-	if !ok {
+	ask := question(adapter)
+	if ask == nil {
 		return nil
 	}
-	answers := asker.LoadedChats(ctx, sessions)
+	answers := ask(ctx, sessions)
 	if ended(caller) {
 		return nil
 	}

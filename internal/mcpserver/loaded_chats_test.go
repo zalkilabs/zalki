@@ -65,3 +65,85 @@ func TestHiddenRowsAreNotAskedAboutLoadedChats(t *testing.T) {
 		}
 	}
 }
+
+// factsBus is a bus that can show both facts. It records the rows that each view was
+// given and the context that each view was given.
+type factsBus struct {
+	rowsBus
+	archived      map[string]bool
+	loadedAsked   *[]string
+	archivedAsked *[]string
+	loadedCtx     *context.Context // what the loaded view was given
+	archivedCtx   *context.Context // what the archived view was given
+}
+
+func (b factsBus) ShowLoadedChats(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo {
+	if b.loadedAsked != nil {
+		for _, row := range rows {
+			*b.loadedAsked = append(*b.loadedAsked, row.ID)
+		}
+	}
+	if b.loadedCtx != nil {
+		*b.loadedCtx = ctx
+	}
+	return rows
+}
+
+func (b factsBus) ShowArchivedChats(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo {
+	if b.archivedCtx != nil {
+		*b.archivedCtx = ctx
+	}
+	shown := make([]bus.AgentInfo, len(rows))
+	for i, row := range rows {
+		if b.archivedAsked != nil {
+			*b.archivedAsked = append(*b.archivedAsked, row.ID)
+		}
+		if b.archived[row.ID] {
+			row.State = "archived"
+		}
+		shown[i] = row
+	}
+	return shown
+}
+
+// list_agents shows the archived state that the bus answers, after the loaded view.
+func TestListAgentsShowsAnArchivedChat(t *testing.T) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	rows := []bus.AgentInfo{{ID: "codex:a", UpdatedAt: now}, {ID: "codex:b", UpdatedAt: now}}
+	service := factsBus{rowsBus: rowsBus{fakeBus: &fakeBus{}, rows: rows}, archived: map[string]bool{"codex:a": true}}
+	output := listAgents(t, service, map[string]any{})
+	if len(output.Data) != 2 || output.Data[0].State != "archived" || output.Data[1].State != "" {
+		t.Fatalf("rows = %+v", output.Data)
+	}
+}
+
+// Hidden rows are asked about neither fact.
+func TestHiddenRowsAreNotAskedAboutArchivedChats(t *testing.T) {
+	fresh := time.Now().UTC().Format(time.RFC3339)
+	old := time.Now().Add(-100 * time.Hour).UTC().Format(time.RFC3339)
+	rows := []bus.AgentInfo{{ID: "codex:old", UpdatedAt: old}, {ID: "codex:fresh", UpdatedAt: fresh}}
+	var asked []string
+	output := listAgents(t, factsBus{rowsBus: rowsBus{fakeBus: &fakeBus{}, rows: rows}, archivedAsked: &asked}, map[string]any{})
+	if strings.Join(asked, ",") != "codex:fresh" || len(output.Data) != 1 {
+		t.Fatalf("asked %v, rows %+v", asked, output.Data)
+	}
+}
+
+// The two views share one time limit: both are given the one context that carries
+// it, which is not the context of the caller. What the limit does is tested in
+// the bus package, with the real questions.
+func TestTheTwoViewsAreGivenOneSharedLimit(t *testing.T) {
+	var loaded, archived context.Context
+	service := factsBus{rowsBus: rowsBus{fakeBus: &fakeBus{}}, loadedCtx: &loaded, archivedCtx: &archived}
+	caller := t.Context()
+	withChatFacts(caller, service, []bus.AgentInfo{{ID: "codex:a"}})
+	if loaded == nil || archived == nil {
+		t.Fatal("a view was not asked")
+	}
+	if loaded != archived {
+		t.Fatal("the two views were given different limits")
+	}
+	if loaded == caller {
+		t.Fatal("the views were given the context of the caller, without a limit")
+	}
+}

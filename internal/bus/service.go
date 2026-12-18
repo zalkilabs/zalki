@@ -51,8 +51,11 @@ func (s *Service) Send(ctx context.Context, request SendRequest) (result model.M
 		return submitPluginInbox(s.Store, request, s.PluginInbox)
 	}
 	msg, target, fresh, err := s.Store.ReserveMessage(request)
-	if err != nil || !fresh {
-		return msg, err
+	if err != nil {
+		return msg, markArchivedInRefusal(ctx, s.Store, err)
+	}
+	if !fresh {
+		return msg, nil
 	}
 	return s.deliverReserved(ctx, msg, target)
 }

@@ -102,7 +102,7 @@ func listedAgents(ctx context.Context, service Bus, args toolArgs, rows []bus.Ag
 		if !args.IncludeIdle {
 			rows, hidden = service.SessionLimits().HideIdleRows(rows, clock())
 		}
-		rows = withLoadedChats(ctx, service, rows)
+		rows = withChatFacts(ctx, service, rows)
 	}
 	return discoveryResult{agents: rows, skipped: skipped, hidden: hidden}, err
 }

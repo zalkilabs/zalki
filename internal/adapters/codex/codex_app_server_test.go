@@ -227,6 +227,10 @@ type fakeCodex struct {
 	CurrentMode    func() string
 	// OnTurnStart runs when turn/start arrives, before the fake answers or hangs.
 	OnTurnStart func()
+	// Version is the server version in the initialize answer; empty means 0.164.0.
+	Version string
+	// ThreadList answers thread/list with the parameters of the request.
+	ThreadList func(params map[string]any) codexFakeReply
 }
 
 // hangDeadline returns a context for a "hang" exchange and a function that
@@ -262,6 +266,7 @@ func (c deadlineContext) Err() error {
 }
 
 type observedCodex struct {
+	lists     []map[string]any // the parameters of each thread/list request
 	methods   []string
 	forbidden []string
 	turn      map[string]any
@@ -350,7 +355,7 @@ func handleFakeCodex(w http.ResponseWriter, r *http.Request, spec fakeCodex) obs
 	if spec.Mode == "home" {
 		home = filepath.Join(spec.Home, "other")
 	}
-	version := "0.164.0"
+	version := cmp.Or(spec.Version, "0.164.0")
 	if spec.Mode == "old" {
 		version = "0.163.0"
 	}
@@ -384,6 +389,7 @@ func handleFakeCodex(w http.ResponseWriter, r *http.Request, spec fakeCodex) obs
 			}
 		}
 		result := fakeCodexResult(spec, request.Method, home, version, &page)
+		result = fakeThreadList(spec, request.Method, request.Params, &seen, result)
 		response := struct {
 			ID     json.RawMessage `json:"id"`
 			Result any             `json:"result,omitempty"`
@@ -393,6 +399,19 @@ func handleFakeCodex(w http.ResponseWriter, r *http.Request, spec fakeCodex) obs
 			return seen
 		}
 	}
+}
+
+// fakeThreadList records the parameters of a thread/list request and, when the
+// fake has an answer for it, replaces the reply.
+func fakeThreadList(spec fakeCodex, method string, params map[string]any, seen *observedCodex, reply codexFakeReply) codexFakeReply {
+	if method != "thread/list" {
+		return reply
+	}
+	seen.lists = append(seen.lists, params)
+	if spec.ThreadList != nil {
+		return spec.ThreadList(params)
+	}
+	return reply
 }
 
 // fakeTurnStart reports whether the fake stops answering after turn/start.

@@ -36,6 +36,7 @@ type grokListenPort interface {
 type diagnosticsPort interface {
 	ListWithWarnings() ([]model.Session, int, error)
 	NotLoadedChats(ctx context.Context, sessions []model.Session) map[string]bool
+	ArchivedChats(ctx context.Context, sessions []model.Session) map[string]bool
 	Diagnostics(ctx context.Context) (bus.DiagnosticReport, error)
 	PruneIdle(dryRun bool, selected []string, retiredOlderThan, idleOlderThan time.Duration) (bus.PruneReport, error)
 	NoticeExitedSessions(ctx context.Context) error

@@ -24,7 +24,7 @@ const (
 // printSessions is the words form of zalki list: one line per session with the
 // address to send to, its name, its folder, what it is doing now and its own
 // task claim.
-func printSessions(cmd *cobra.Command, sessions []model.Session, notLoaded map[string]bool, limits bus.SessionLimits, now time.Time) error {
+func printSessions(cmd *cobra.Command, sessions []model.Session, facts chatFacts, limits bus.SessionLimits, now time.Time) error {
 	out := cmd.OutOrStdout()
 	if len(sessions) == 0 {
 		_, err := fmt.Fprintf(out, "%s\nNext: %s\n", noSessionsMsg, noSessionsFix)
@@ -34,7 +34,7 @@ func printSessions(cmd *cobra.Command, sessions []model.Session, notLoaded map[s
 	_, _ = fmt.Fprintln(table, "SESSION\tNAME\tFOLDER\tSTATE\tLAST ACTIVE\tTASK")
 	home, _ := os.UserHomeDir()
 	for _, s := range sessions {
-		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n", plainText(s.ID), orDash(plainText(s.Name)), orDash(shortenLeft(plainText(bus.ShortFolder(s.CWD, home)), listFolderWidth)), listStateWord(s, notLoaded, limits, now), lastActiveWord(s.UpdatedAt, now), orDash(shorten(plainText(s.Task), listTaskWidth)))
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n", plainText(s.ID), orDash(plainText(s.Name)), orDash(shortenLeft(plainText(bus.ShortFolder(s.CWD, home)), listFolderWidth)), listStateWord(s, facts, limits, now), lastActiveWord(s.UpdatedAt, now), orDash(shorten(plainText(s.Task), listTaskWidth)))
 	}
 	return table.Flush()
 }
@@ -47,12 +47,33 @@ func listContext(cmd *cobra.Command) context.Context {
 	return context.Background()
 }
 
+// chatFacts is what the clients say about the chats of one listing, for sure. A
+// chat that is in none of them has no fact.
+type chatFacts struct {
+	notLoaded map[string]bool // the chat is not loaded in its client's background service
+	archived  map[string]bool // the chat was archived in its client
+}
+
+// listedChatFacts asks the clients about the listed sessions within one time
+// limit: the loaded chats first, then the archived ones.
+func listedChatFacts(cmd *cobra.Command, port diagnosticsPort, sessions []model.Session) chatFacts {
+	ctx := bus.WithQuestionBudget(listContext(cmd))
+	return chatFacts{notLoaded: port.NotLoadedChats(ctx, sessions), archived: port.ArchivedChats(ctx, sessions)}
+}
+
 // listStateWord is the state of a session as the list shows it. A ready or busy
-// chat that its client says is not loaded right now shows "not loaded".
-func listStateWord(s model.Session, notLoaded map[string]bool, limits bus.SessionLimits, now time.Time) string {
+// chat that its client proves was archived shows "archived"; one that its client
+// says is not loaded right now shows "not loaded". A chat in an approval state
+// keeps its word.
+func listStateWord(s model.Session, facts chatFacts, limits bus.SessionLimits, now time.Time) string {
 	word := sessionStateWord(s, limits, now)
-	if notLoaded[s.ID] && (word == "ready" || word == "busy" || strings.HasPrefix(word, "busy (")) {
-		return "not loaded"
+	if word == "ready" || word == "busy" || strings.HasPrefix(word, "busy (") {
+		switch {
+		case facts.archived[s.ID]:
+			return "archived"
+		case facts.notLoaded[s.ID]:
+			return "not loaded"
+		}
 	}
 	return word
 }
