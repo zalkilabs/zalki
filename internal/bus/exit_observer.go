@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -17,12 +19,18 @@ import (
 // DefaultSweepInterval is the fallback sweep period. Kernel notifications make
 // notices for process-owned sessions immediate; the sweep covers sessions whose
 // liveness is not a process (endpoint-based), notification failures and anything
-// missed.
+// missed. The same period paces the check for watched chats whose newest turn
+// ended with an error.
 const DefaultSweepInterval = 5 * time.Minute
 
 // observerStampName is touched by whichever server sweeps, so servers share one
 // sweep per half interval instead of each sweeping on its own schedule.
 const observerStampName = "watch-observer.stamp"
+
+// failedTurnStampName is the stamp of the failed-turn check. It is not the exit
+// stamp: a server that does not know the check refreshes the exit stamp and would
+// keep the check from ever running.
+const failedTurnStampName = "failed-turn-check.stamp"
 
 // dirSettle coalesces a burst of directory events into one re-read.
 const dirSettle = 50 * time.Millisecond
@@ -30,7 +38,9 @@ const dirSettle = 50 * time.Millisecond
 // ObserveExits delivers ended notices for watched sessions that exited without
 // a SessionEnd hook (a kill or crash), until ctx is cancelled. Run it in its own
 // goroutine; it never blocks the caller's tool calls. Failures are logged and
-// skipped, and a panic stops only the observer.
+// skipped, and a panic stops only the observer. On each sweep tick it also starts
+// the check for watched chats whose newest turn ended with an error, in a worker
+// goroutine of its own, so this check does not run in the event loop.
 //
 // It keeps no timer faster than the sweep. Idle, with no watches, it is blocked
 // on the kernel; with the platform's exit source unavailable it falls back to the
@@ -49,6 +59,11 @@ func (s *Service) observeExits(ctx context.Context, sweep time.Duration, open fu
 		service: s, root: filepath.Join(s.Store.dir, "watches"),
 		procs: map[procwatch.Identity]struct{}{}, owners: map[procwatch.Identity][]string{},
 	}
+	checkCtx, stopCheck := context.WithCancel(ctx)
+	defer func() {
+		stopCheck() // The loop can also end by a panic while the server lives on.
+		o.worker.Wait()
+	}()
 	// Ensure the directory exists so its creation of entries is observable.
 	if err := privateDir(o.root); err != nil {
 		s.Store.logEvent(slog.LevelDebug, "watch.observer_skipped", eventData{Err: err})
@@ -92,6 +107,7 @@ func (s *Service) observeExits(ctx context.Context, sweep time.Duration, open fu
 			if s.Store.claimObservation(sweep, time.Now()) {
 				o.sync(ctx)
 			}
+			startFailedTurnCheck(checkCtx, o, sweep)
 			sweepTimer.Reset(jittered(sweep))
 		}
 	}
@@ -111,6 +127,38 @@ type exitObserver struct {
 	ownedSource  procwatch.Source // Retains ownership after source failure until Close.
 	procs        map[procwatch.Identity]struct{}
 	owners       map[procwatch.Identity][]string // watched owner process -> targets it owns
+	checking     atomic.Bool                     // The failed-turn worker is running.
+	worker       sync.WaitGroup                  // The failed-turn worker.
+}
+
+// startFailedTurnCheck starts one worker goroutine for the failed-turn check,
+// unless one is running or the watches folder is unusable, and returns at once.
+// The worker does all the rest, including the lock of the stamp: it stops when
+// no watch is alive in a plain watches folder (found without a lock), when ctx
+// is over, or when another server checked within half an interval. It never remembers a chat that gave no answer, and it logs its errors
+// and any panic; none of them reaches the observer.
+func startFailedTurnCheck(ctx context.Context, o *exitObserver, sweep time.Duration) {
+	s := o.service
+	if o.rootUnusable || !o.checking.CompareAndSwap(false, true) {
+		return
+	}
+	o.worker.Add(1)
+	go func() {
+		defer o.worker.Done()
+		defer o.checking.Store(false)
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				s.Store.logEvent(slog.LevelError, "watch.observer_failed_turns_panic", eventData{Err: errors.New("failed-turn check panicked")})
+			}
+		}()
+		if len(liveWatchTargets(s.Store, time.Now())) == 0 || !claimFailedTurnStamp(ctx, s.Store, sweep) {
+			return
+		}
+		hard, delivery := noticeFailedTurnsWith(ctx, s, false)
+		if err := errors.Join(hard, delivery); err != nil {
+			s.Store.logEvent(slog.LevelWarn, "watch.observer_failed_turns", eventData{Err: err})
+		}
+	}()
 }
 
 // closeSource releases ownership even when notifications have failed.
@@ -305,20 +353,44 @@ func (s *Service) consumeIfExited(id string) (model.Session, []reservedNotice, e
 func (s Store) claimObservation(interval time.Duration, now time.Time) bool {
 	claimed := false
 	err := s.locked(func() error {
-		path := filepath.Join(s.dir, observerStampName)
-		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
-			if age := now.Sub(info.ModTime()); age >= 0 && age < interval/2 {
-				return nil
-			}
-		}
-		claimed = true                                                                   // An ordinary stamp IO failure still means sweep anyway.
-		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|syscall.O_NOFOLLOW, 0600) //nolint:gosec // G304: fixed name in the private state directory.
-		if err != nil {
-			return nil
-		}
-		_ = file.Close()
-		_ = os.Chtimes(path, now, now)
+		claimed = takeStamp(s, observerStampName, interval, now)
 		return nil
 	})
 	return claimed || err != nil
+}
+
+// claimFailedTurnStamp is claimObservation for the failed-turn check. The wait
+// for the lock can be long, so the stop of the observer and the time are looked
+// at under the lock: a stopped server must not take a stamp for a check that it
+// does not run, and a check that waited must see a stamp taken in the meantime.
+func claimFailedTurnStamp(ctx context.Context, s Store, interval time.Duration) bool {
+	claimed := false
+	err := s.locked(func() error {
+		claimed = !ended(ctx) && takeStamp(s, failedTurnStampName, interval, time.Now())
+		return nil
+	})
+	return claimed || (err != nil && !ended(ctx))
+}
+
+// takeStamp takes the stamp of the given name at now and tells whether it did:
+// not when it was taken less than half an interval before. An ordinary stamp IO
+// failure still takes it, and a path that is not a regular file is not opened:
+// opening a named pipe could block while the lock is held. Call it under the
+// state lock.
+func takeStamp(s Store, name string, interval time.Duration, now time.Time) bool {
+	path := filepath.Join(s.dir, name)
+	if info, err := os.Lstat(path); err == nil {
+		if !info.Mode().IsRegular() {
+			return true
+		}
+		if age := now.Sub(info.ModTime()); age >= 0 && age < interval/2 {
+			return false
+		}
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600) //nolint:gosec // G304: fixed name in the private state directory.
+	if err == nil {
+		_ = file.Close()
+		_ = os.Chtimes(path, now, now)
+	}
+	return true
 }
