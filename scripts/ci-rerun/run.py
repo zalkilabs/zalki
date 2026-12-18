@@ -25,7 +25,7 @@ from urllib.parse import quote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import decide  # noqa: E402
 
-MAX_RERUNS = 3
+MAX_RERUNS = 6
 COOLDOWN_SECONDS = 15 * 60
 POLL_SECONDS = 60
 # Longest wait for one attempt to finish.

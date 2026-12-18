@@ -1,0 +1,110 @@
+{
+  "projection": "All non-success jobs, with the API fields used by the classifier; successful jobs omitted.",
+  "run_id": 50119660233,
+  "attempt": 1,
+  "jobs": [
+    {
+      "id": 154538126529,
+      "name": "Alias tests (macos-latest)",
+      "conclusion": "cancelled",
+      "runner_name": "",
+      "runner_group_name": "",
+      "completed_at": "2026-12-17T18:10:38Z",
+      "run_attempt": 1,
+      "steps": []
+    },
+    {
+      "id": 154559925424,
+      "name": "Test (macos-latest)",
+      "conclusion": "cancelled",
+      "runner_name": "",
+      "runner_group_name": "",
+      "completed_at": "2026-12-17T18:40:49Z",
+      "run_attempt": 1,
+      "steps": []
+    },
+    {
+      "id": 154559925478,
+      "name": "Test (ubuntu-latest)",
+      "conclusion": "failure",
+      "runner_name": "GitHub Actions 1000011581",
+      "runner_group_name": "GitHub Actions",
+      "completed_at": "2026-12-17T18:25:55Z",
+      "run_attempt": 1,
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Require completed aliases, reporter, both owning tests and both focused controls",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 3
+        },
+        {
+          "name": "Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 4
+        },
+        {
+          "name": "Check the crash capture",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 5
+        },
+        {
+          "name": "Check, test and vet with crash capture",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6
+        },
+        {
+          "name": "Run make fmt-check test-required vet",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 7
+        },
+        {
+          "name": "Check Homebrew cask syntax",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8
+        },
+        {
+          "name": "Download the packaged macOS archive",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 9
+        },
+        {
+          "name": "Run the packaged macOS binary",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 20
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21
+        }
+      ]
+    }
+  ]
+}

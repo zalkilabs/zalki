@@ -48,7 +48,7 @@ class Trigger(unittest.TestCase):
             self.assertIn("persist-credentials: false", checkout)
             self.assertIn("sparse-checkout: scripts/ci-rerun", checkout)
         self.assertEqual(RERUN.count("actions/checkout@"), RERUN.count("sparse-checkout: scripts/ci-rerun"))
-        self.assertEqual(8, len(re.findall(r"actions/checkout@[^\n]*\n((?:        [^\n]+\n)+)", RERUN)))
+        self.assertEqual(14, len(re.findall(r"actions/checkout@[^\n]*\n((?:        [^\n]+\n)+)", RERUN)))
 
     def test_nothing_from_the_event_is_inside_a_script(self):
         for run_block in re.findall(r"^        run: (.*)$", RERUN, flags=re.M):
@@ -112,38 +112,38 @@ class Permissions(unittest.TestCase):
 
 
 class Chain(unittest.TestCase):
-    def test_three_reruns_and_four_decisions(self):
+    def test_six_reruns_and_seven_decisions(self):
         jobs = jobs_of(RERUN)
-        self.assertEqual({"decide_1", "rerun_1", "decide_2", "rerun_2", "decide_3", "rerun_3", "decide_4", "check"}, set(jobs))
+        self.assertEqual({"decide_%d" % n for n in range(1, 8)} | {"rerun_%d" % n for n in range(1, 7)} | {"check"}, set(jobs))
 
     def test_the_cycles_are_equal_except_for_their_number(self):
         jobs = jobs_of(RERUN)
         for kind in ("decide", "rerun"):
             shapes = set()
-            for number in (2, 3) if kind == "decide" else (1, 2, 3):
+            for number in range(2, 8) if kind == "decide" else range(1, 7):
                 block = jobs["%s_%d" % (kind, number)]
                 shape = block.replace("_%d" % number, "_N").replace("_%d" % (number - 1), "_P")
-                shape = re.sub(r"\b%d of 3\b" % number, "K of 3", shape)
+                shape = re.sub(r"\b%d of 6\b" % number, "K of 6", shape)
                 shape = shape.replace("attempt %d" % number, "attempt K").replace("-%d" % number, "-K").replace("'%d'" % number, "'K'")
                 shapes.add(shape)
             self.assertEqual(1, len(shapes), kind)
 
     def test_each_step_depends_on_the_one_before(self):
         jobs = jobs_of(RERUN)
-        for number in (2, 3, 4):
+        for number in range(2, 8):
             self.assertIn("needs: rerun_%d" % (number - 1), jobs["decide_%d" % number])
             self.assertIn("needs.rerun_%d.outputs.posted == 'yes'" % (number - 1), jobs["decide_%d" % number])
-        for number in (1, 2, 3):
+        for number in range(1, 7):
             self.assertIn("needs: decide_%d" % number, jobs["rerun_%d" % number])
             self.assertIn("needs.decide_%d.outputs.action == 'rerun'" % number, jobs["rerun_%d" % number])
             self.assertIn("RUN_ATTEMPT: '%d'" % number, jobs["rerun_%d" % number])
-        for number in (1, 2, 3, 4):
+        for number in range(1, 8):
             self.assertIn("RUN_ATTEMPT: '%d'" % number, jobs["decide_%d" % number])
 
     def test_the_maximum_in_the_workflow_and_in_the_script(self):
         import run
-        self.assertEqual(3, run.MAX_RERUNS)
-        self.assertNotIn("rerun_4", RERUN)
+        self.assertEqual(6, run.MAX_RERUNS)
+        self.assertNotIn("rerun_7", RERUN)
 
     def test_timeouts_cover_the_waits(self):
         import run
@@ -209,9 +209,13 @@ class GateSteps(unittest.TestCase):
         for job_id, needed, step in self.gates():
             with self.subTest(job=job_id):
                 self.assertTrue(needed and needed <= jobs)
-                env = re.findall(r"^          [A-Z_]+: \$\{\{ needs\['([a-z0-9-]+)'\]\.result \}\}$", step, flags=re.M)
-                self.assertTrue(set(env) and set(env) <= needed)
-                self.assertEqual(len(re.findall(r"^          [A-Z_]+:", step, flags=re.M)), len(env))
+                refs = re.findall(r"^          [A-Z_]+: \$\{\{ needs\['([a-z0-9-]+)'\]\.(result|outputs\.[a-z_]+) \}\}$", step, flags=re.M)
+                self.assertTrue(refs and {job for job, _ in refs} <= needed)
+                self.assertEqual(len(re.findall(r"^          [A-Z_]+:", step, flags=re.M)), len(refs))
+                for source, prop in refs:
+                    if prop.startswith("outputs."):
+                        output = prop.split(".", 1)[1]
+                        self.assertRegex(jobs_of(CI)[source], r"(?m)^      " + output + r": \$\{\{ steps\.[a-z_]+\.outcome \}\}$")
                 script = step.split("run: |\n", 1)[1]
                 self.assertNotIn("${{", script)
                 for line in script.splitlines():
