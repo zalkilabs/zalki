@@ -568,16 +568,17 @@ func TestAFinishedWatchLeavesNoLockAtEveryListing(t *testing.T) {
 }
 
 func TestADeliveryKeepsItsOwnTimeAfterTheCallerIsDone(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	service, _ := turnService(t, func(context.Context, model.Session) bool {
-		time.Sleep(150 * time.Millisecond)
 		return true
 	})
 	watcher, _ := failedChat(t, service)
 	var submitted atomic.Int32
 	service.Deliver = func(dctx context.Context, _ model.Message, _ model.Session) model.Receipt {
-		time.Sleep(400 * time.Millisecond) // the time of the caller is over when the delivery ends
+		// End the caller only after delivery has begun, and observe it before finishing.
+		cancel()
+		<-ctx.Done()
 		if dctx.Err() != nil {
 			return model.Receipt{Status: model.StatusNotSent, Error: "no time left"}
 		}
