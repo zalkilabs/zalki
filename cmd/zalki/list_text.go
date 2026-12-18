@@ -29,10 +29,10 @@ func printSessions(cmd *cobra.Command, sessions []model.Session, limits bus.Sess
 		return err
 	}
 	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(table, "SESSION\tNAME\tFOLDER\tSTATE\tTASK")
+	_, _ = fmt.Fprintln(table, "SESSION\tNAME\tFOLDER\tSTATE\tLAST ACTIVE\tTASK")
 	home, _ := os.UserHomeDir()
 	for _, s := range sessions {
-		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", plainText(s.ID), orDash(plainText(s.Name)), orDash(shortenLeft(plainText(bus.ShortFolder(s.CWD, home)), listFolderWidth)), sessionStateWord(s, limits, now), orDash(shorten(plainText(s.Task), listTaskWidth)))
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n", plainText(s.ID), orDash(plainText(s.Name)), orDash(shortenLeft(plainText(bus.ShortFolder(s.CWD, home)), listFolderWidth)), sessionStateWord(s, limits, now), lastActiveWord(s.UpdatedAt, now), orDash(shorten(plainText(s.Task), listTaskWidth)))
 	}
 	return table.Flush()
 }
@@ -54,6 +54,20 @@ func sessionStateWord(s model.Session, limits bus.SessionLimits, now time.Time) 
 		return "busy"
 	}
 	return "ready"
+}
+
+// lastActiveWord is how long ago a session was last active, or "-" when its
+// time cannot be read. It only describes the row; no session is hidden or
+// chosen by it.
+func lastActiveWord(updatedAt string, now time.Time) string {
+	updated, err := time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil {
+		return "-"
+	}
+	if age := now.Sub(updated); age >= time.Minute {
+		return bus.AgeWords(age) + " ago"
+	}
+	return "now"
 }
 
 func orDash(s string) string {

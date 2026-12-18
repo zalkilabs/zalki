@@ -33,7 +33,9 @@ func localAgents(agents []bus.AgentInfo) []bus.AgentInfo {
 	}
 	shown := make([]bus.AgentInfo, len(agents))
 	home, _ := os.UserHomeDir()
+	now := clock()
 	for i, agent := range agents {
+		agent.IdleFor = idleForText(agent, now)
 		agent.UpdatedAt = localTime(agent.UpdatedAt)
 		agent.CWD = bus.ShortFolder(agent.CWD, home)
 		if since, err := time.Parse(time.RFC3339Nano, agent.ApprovalSince); err == nil {

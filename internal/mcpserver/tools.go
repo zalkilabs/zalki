@@ -138,7 +138,7 @@ func toolTable() []toolSpec {
 	return []toolSpec{
 		defineToolOutput(toolDefinition{
 			name:        "list_agents",
-			description: "Discover agents. Registration alone cannot confirm a live terminal. idle_wake:false means the session cannot wake while idle. Missing liveness means Zalki cannot tell. Omitted state means ready. updated_at is last activity in local time with offset, not a heartbeat; busy with an old updated_at may be idle. approval_since is when a permission wait began. task: self-claimed. Idle sessions of unknown liveness are hidden (hidden_idle); include_idle:true shows them. Marks self when your client identifies you, or with actor and capability together; both must authenticate.",
+			description: "Discover agents. Registration does not prove a live terminal. idle_wake:false: cannot wake while idle. No liveness: unknown, not dead (Codex rows have none). No state: ready. idle_for: time since last activity, from 10 min, not on your own row. updated_at: last activity, local with offset, not a heartbeat. approval_since: permission wait start. task: self-claimed. Idle sessions of unknown liveness are hidden (hidden_idle); include_idle:true shows them. Self is marked by client identity, or by actor and capability together.",
 			input:       schema(withIncludeIdle(identity())), readOnly: true,
 			hint: " Omit credentials or provide actor and capability together to mark self.",
 			validate: func(arguments map[string]json.RawMessage) error {

@@ -11774,5 +11774,75 @@
       }
     },
     "reason": "The failed-turn question of a client now returns when the turn failed, so the list view and the notice to a watcher can both use it. It replaces the earlier question and adds no method."
+  },
+  {
+    "base_commit": "31b7bb5c124424617f571efd60301561abdab671",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleFor\t\tstring\t\t\t`json:\"idle_for,omitempty\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}",
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "AgentInfo has a new optional idle_for field: the time since the last activity, set only for the list_agents view."
+  },
+  {
+    "base_commit": "31b7bb5c124424617f571efd60301561abdab671",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleFor\t\tstring\t\t\t`json:\"idle_for,omitempty\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}",
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "AgentInfo has a new optional idle_for field: the time since the last activity, set only for the list_agents view."
   }
 ]

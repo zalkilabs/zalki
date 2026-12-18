@@ -64,7 +64,7 @@ func TestSendToAHiddenSessionSaysItHasNoActivityForDays(t *testing.T) {
 	rows := []bus.AgentInfo{{ID: "codex:old", Name: "probe", UpdatedAt: old}}
 	service := rowsBus{fakeBus: &fakeBus{}, rows: rows}
 	sent, err := sentReceipt(service, toolArgs{})(model.Message{ID: "m", To: "codex:old", Status: model.StatusTransportWritten}, nil)
-	if err != nil || len(sent.Warnings) != 1 || !strings.HasSuffix(sent.Warnings[0], " (4 days). It may not read this soon.") {
+	if err != nil || len(sent.Warnings) != 1 || !strings.HasSuffix(sent.Warnings[0], " (4 days). Zalki cannot tell if it is open.") {
 		t.Fatalf("warnings %v, err %v", sent.Warnings, err)
 	}
 }
