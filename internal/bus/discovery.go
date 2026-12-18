@@ -18,7 +18,10 @@ type AgentInfo struct {
 	State     model.SessionState `json:"state,omitempty"`
 	Liveness  model.Liveness     `json:"liveness,omitempty"`
 	UpdatedAt string             `json:"updated_at"`
-	IdleWake  *bool              `json:"idle_wake,omitempty"`
+	// IdleFor is the time since the last observed activity, as plain words. It is
+	// set only for the MCP view, and only when the time is long enough to matter.
+	IdleFor  string `json:"idle_for,omitempty"`
+	IdleWake *bool  `json:"idle_wake,omitempty"`
 	// ApprovalSince is when the oldest message held for this session's permission
 	// prompt started to wait. It is set only while a message is held.
 	ApprovalSince string `json:"approval_since,omitempty"`

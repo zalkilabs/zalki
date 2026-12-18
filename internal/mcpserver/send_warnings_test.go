@@ -26,12 +26,16 @@ func TestInactiveReceiverWarningStartsAtFourHours(t *testing.T) {
 		t.Fatalf("exactly 4 hours did not warn: %v", got)
 	}
 	got := sendWarnings([]bus.AgentInfo{row(10*time.Hour + 5*time.Minute)}, "codex:one", now, testLimits)
-	if len(got) != 1 || !strings.HasPrefix(got[0], "reviewer has had no activity since 2026-11-28T") || !strings.HasSuffix(got[0], " (10 h 5 min). It may not read this soon.") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "reviewer has had no activity since 2026-11-28T") || !strings.HasSuffix(got[0], " (10 h 5 min). Zalki cannot tell if it is open.") {
 		t.Fatalf("warnings = %v", got)
 	}
 	unnamed := bus.AgentInfo{ID: "codex:one", UpdatedAt: now.Add(-5 * time.Hour).Format(time.RFC3339)}
 	if got := sendWarnings([]bus.AgentInfo{unnamed}, "codex:one", now, testLimits); len(got) != 1 || !strings.HasPrefix(got[0], "codex:one has had no activity") {
 		t.Fatalf("a session without a name is named by its ID: %v", got)
+	}
+	open := bus.AgentInfo{ID: "claude:open", Name: "lead", UpdatedAt: now.Add(-100 * time.Hour).Format(time.RFC3339), Liveness: model.LivenessAlive}
+	if got := sendWarnings([]bus.AgentInfo{open}, "claude:open", now, testLimits); got != nil {
+		t.Fatalf("a session known to be open warned about its quiet time: %v", got)
 	}
 	if got := sendWarnings(nil, "codex:one", now, testLimits); got != nil {
 		t.Fatalf("no discovery rows warned: %v", got)

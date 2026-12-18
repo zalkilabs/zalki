@@ -10,7 +10,7 @@ import (
 )
 
 // sendWarnings are plain sentences about the receiver of a message that was
-// just sent: it shows no activity for a long time, a permission prompt holds
+// just sent: it shows no activity for a long time and is not known to be open, a permission prompt holds
 // several messages, or another live session has the same name. They never
 // change where the message went. rows is the discovery list and may be nil.
 func sendWarnings(rows []bus.AgentInfo, to string, now time.Time, limits bus.SessionLimits) []string {
@@ -44,11 +44,13 @@ func rowLabel(row bus.AgentInfo) string {
 	return row.ID
 }
 
-// inactiveWarning says how long a session has shown no activity. A session that
-// waits for a permission prompt is described by heldQueueWarning instead, and a
-// busy session that may be idle by staleBusyNote.
+// inactiveWarning says how long a session has shown no activity, and that Zalki
+// cannot tell if it is open. A session known to be open gets none: a quiet chat
+// that is open still answers. A session that waits for a permission prompt is
+// described by heldQueueWarning instead, and a busy session that may be idle by
+// staleBusyNote.
 func inactiveWarning(row bus.AgentInfo, now time.Time, limits bus.SessionLimits) string {
-	if row.State == model.StateApproval || limits.InactiveWarningAfter <= 0 {
+	if row.State == model.StateApproval || row.Liveness == model.LivenessAlive || limits.InactiveWarningAfter <= 0 {
 		return ""
 	}
 	if _, stale := limits.BusyStaleFor(row.State, row.UpdatedAt, now); stale {
@@ -58,7 +60,7 @@ func inactiveWarning(row bus.AgentInfo, now time.Time, limits bus.SessionLimits)
 	if err != nil || now.Sub(updated) < limits.InactiveWarningAfter {
 		return ""
 	}
-	return fmt.Sprintf("%s has had no activity since %s (%s). It may not read this soon.", rowLabel(row), localTime(row.UpdatedAt), waitingAge(now.Sub(updated)))
+	return fmt.Sprintf("%s has had no activity since %s (%s). Zalki cannot tell if it is open.", rowLabel(row), localTime(row.UpdatedAt), waitingAge(now.Sub(updated)))
 }
 
 // heldQueueWarning tells that more than one message waits for the receiver's

@@ -245,7 +245,7 @@ func TestListShowsTheFolderOfEverySessionInOneRule(t *testing.T) {
 		t.Fatalf("lines = %q", lines)
 	}
 	header := strings.Fields(lines[0])
-	if strings.Join(header, " ") != "SESSION NAME FOLDER STATE TASK" {
+	if strings.Join(header, " ") != "SESSION NAME FOLDER STATE LAST ACTIVE TASK" {
 		t.Fatalf("header = %q", lines[0])
 	}
 	column := strings.Index(lines[0], "FOLDER")

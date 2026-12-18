@@ -521,7 +521,7 @@ func assertBinarySendWaitNote(t *testing.T, result *mcp.CallToolResult) {
 
 func assertAgentOutputSchema(t *testing.T, description string, encoded []byte) {
 	t.Helper()
-	for _, guidance := range []string{"Omitted state means ready", "Missing liveness means Zalki cannot tell", "idle_wake:false", "task: self-claimed"} {
+	for _, guidance := range []string{"No state: ready", "No liveness: unknown, not dead", "idle_for", "idle_wake:false", "task: self-claimed"} {
 		if !strings.Contains(description, guidance) {
 			t.Fatalf("discovery omitted default guidance %q", guidance)
 		}
