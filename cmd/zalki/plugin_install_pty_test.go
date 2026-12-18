@@ -141,10 +141,32 @@ func TestPluginInstallRealTerminalCtrlC(t *testing.T) {
 func TestPluginInstallRealTerminalCtrlCDuringBuild(t *testing.T) {
 	binary := checkRealBinary(t)
 	store, _ := pluginOwnerFixture(t)
-	session := startPTYInstall(t, binary, store.Dir(), fakeGoFolder(t, `exec sleep 30`), "dumb")
+	ready := filepath.Join(t.TempDir(), "build-ready")
+	if _, err := os.Lstat(ready); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("build readiness file was not fresh: %v", err)
+	}
+	script := fmt.Sprintf("set -C\nprintf ready > %s\nexec sleep 30", shellQuote(ready))
+	session := startPTYInstall(t, binary, store.Dir(), fakeGoFolder(t, script), "dumb")
 	deadline := time.After(20 * time.Second)
 	session.answer(t, deadline, [2]string{"Install it?", "y\n"})
 	session.waitFor(t, "Building...", deadline)
+	// Wait for the build child, not the first start of a child process.
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		body, err := os.ReadFile(ready)
+		if err == nil && string(body) == "ready" {
+			break
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("build child was not ready in time:\n%s", session.output())
+		case <-poll.C:
+		}
+	}
 	session.typeText(t, "\x03")
 	session.waitFor(t, "Cancelled. Nothing was installed.", deadline)
 	session.assertExitThenShellGetsInput(t, "0")
