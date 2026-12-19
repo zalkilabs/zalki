@@ -132,8 +132,7 @@ func checkUpdateReview(old pluginRecord, access PluginAccess, raw json.RawMessag
 	before, beforeOK := decodeDeclaredAccess(old.Install.Access)
 	after, afterOK := decodeDeclaredAccess(raw)
 	if !reviewed && (!beforeOK || !afterOK || before != after || before.extended() || after.extended() ||
-		old.Access.Status != access.Status || old.Access.Receive != access.Receive ||
-		len(old.Access.Send)+len(old.Access.Read)+len(access.Send)+len(access.Read) != 0) {
+		updatedAccessChanged(old.Access, access)) {
 		return model.NewError(model.CodeInvalidInput, "changed access needs the review screen in your own terminal; without review only unchanged standard access is allowed")
 	}
 	// An update may retain a disabled installation's empty grants. It must
@@ -213,4 +212,9 @@ func (s PluginFeed) updatePublicationError(prior, written []byte, cause error) (
 		kept = false
 	}
 	return kept, errors.Join(model.NewError(model.CodeUnavailable, text, s.name), cause, err)
+}
+
+func updatedAccessChanged(before, after PluginAccess) bool {
+	return before.Status != after.Status || before.Receive != after.Receive || before.RequesterProfile || after.RequesterProfile ||
+		len(before.Send)+len(before.Read)+len(after.Send)+len(after.Read) != 0
 }

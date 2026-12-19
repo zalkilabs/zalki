@@ -33,6 +33,7 @@ import (
 const childWait = 30 * time.Second
 
 func TestMain(m *testing.M) {
+	requesterProfileChildMain()
 	ownerCommandTestMain()
 	v2ChildTestMain()
 	if len(os.Args) == 4 && os.Args[1] == "check-test-child" {
@@ -1086,7 +1087,9 @@ func TestHostOffersOnlyGrantedCapabilities(t *testing.T) {
 		{pluginfeed.PluginAccess{Status: true, Receive: true}, []string{"feed", "inbox", "reply"}},
 		{pluginfeed.PluginAccess{Status: true, Send: []string{"a"}}, []string{"feed", "send"}},
 		{pluginfeed.PluginAccess{Status: true, Read: []string{"a"}}, []string{"feed", "read"}},
-		{pluginfeed.PluginAccess{Status: true, Receive: true, Send: []string{"a"}, Read: []string{"a"}}, hostCapabilities},
+		{pluginfeed.PluginAccess{Status: true, Receive: true, Send: []string{"a"}, Read: []string{"a"}}, []string{"feed", "inbox", "reply", "send", "read"}},
+		{pluginfeed.PluginAccess{Receive: true, RequesterProfile: true}, []string{"inbox", "reply", "requester_profile"}},
+		{pluginfeed.PluginAccess{Status: true, Receive: true, RequesterProfile: true, Send: []string{"a"}, Read: []string{"a"}}, []string{"feed", "inbox", "reply", "send", "requester_profile", "read"}},
 	} {
 		status := &pluginfeed.PluginFeedStatus{Access: test.access}
 		if got := grantedCapabilities(status); !slices.Equal(got, test.want) {

@@ -14,6 +14,7 @@ import (
 
 func (p *pluginInstaller) retainedUpdateAccess() pluginfeed.PluginAccess {
 	a := p.update.Access
+	a.RequesterProfile = false
 	m := p.source.Manifest.Access
 	var old plugins.InstallAccess
 	// Receipts have already been strictly validated by the package-owned read.
@@ -81,7 +82,7 @@ func (p *pluginInstaller) reviewUpdateYes(a pluginfeed.PluginAccess) (pluginfeed
 	if err := json.Unmarshal(p.update.Install.Access, &old); err != nil {
 		return a, false, err
 	}
-	if m != old || m.Send || m.Read || len(p.update.Access.Send)+len(p.update.Access.Read) != 0 || a.Status != p.update.Access.Status || a.Receive != p.update.Access.Receive {
+	if m != old || m.Send || m.Read || p.update.Access.RequesterProfile || len(p.update.Access.Send)+len(p.update.Access.Read) != 0 || a.Status != p.update.Access.Status || a.Receive != p.update.Access.Receive {
 		return a, false, errors.New("--yes requires unchanged declared and granted standard access; run this update in your own terminal")
 	}
 	if !validReviewHash(p.flags.tree) || p.flags.tree != p.source.TreeSHA256 || !p.flags.allowUnsandboxed {

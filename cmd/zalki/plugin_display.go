@@ -117,3 +117,15 @@ func pluginEffectiveScope(scope string) string {
 	}
 	return "none"
 }
+
+// Keep owner-terminal observations together; this convention is not a process
+// ownership or human-authentication proof.
+func checkPluginGrantOwner(cmd *cobra.Command, opts *commandOptions, raw string, profile bool) error {
+	if !pluginAccessTerminal(cmd.InOrStdin()) {
+		return failure("access can only be changed in your own terminal.", "run zalki plugins grant "+plainText(raw)+" there.", nil)
+	}
+	if profile {
+		return refuseIdentifiedChat(opts.registry, os.Getenv("ZALKI_ACTOR"), "ask the owner to run zalki plugins grant NAME --receive --requester-profile in their own terminal")
+	}
+	return nil
+}

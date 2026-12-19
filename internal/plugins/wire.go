@@ -86,6 +86,9 @@ func decodeFrame(raw []byte, target any) error {
 		}
 		return err
 	}
+	if request, ok := target.(*frame); ok && request.Op == "requester_profile" && !exactRequesterProfileEnvelope(raw) {
+		return errors.New("invalid requester profile envelope")
+	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return errors.New("plugin frame must contain one JSON value")

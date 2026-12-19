@@ -9,10 +9,11 @@ import (
 // cannot silently bypass the predicate shared by the host and owner grants.
 func TestPluginAccessMessagesClassifiesEveryField(t *testing.T) {
 	policy := map[string]bool{
-		"Status":  false,
-		"Receive": true,
-		"Send":    true,
-		"Read":    true,
+		"Status":           false,
+		"Receive":          true,
+		"RequesterProfile": true,
+		"Send":             true,
+		"Read":             true,
 	}
 	accessType := reflect.TypeOf(PluginAccess{})
 	for i := 0; i < accessType.NumField(); i++ {

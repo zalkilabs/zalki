@@ -24,6 +24,8 @@ const scopeAll = "all"
 type PluginAccess struct {
 	Status  bool `json:"status"`
 	Receive bool `json:"receive"`
+	// RequesterProfile permits a fresh registered profile for an own inbox request.
+	RequesterProfile bool `json:"requester_profile,omitempty"`
 	// Send lists sessions the plugin may message unasked, as this plugin.
 	Send []string `json:"send,omitempty"`
 	// Read lists sessions whose received messages it may read.
@@ -31,13 +33,13 @@ type PluginAccess struct {
 }
 
 func (a PluginAccess) empty() bool {
-	return !a.Status && !a.Receive && len(a.Send)+len(a.Read) == 0
+	return !a.Status && !a.Receive && !a.RequesterProfile && len(a.Send)+len(a.Read) == 0
 }
 
 // Messages reports access to message text or delivery. Hosts must withhold
 // stderr for this access, including startup and hello failures.
 func (a PluginAccess) Messages() bool {
-	return a.Receive || len(a.Send)+len(a.Read) > 0
+	return a.Receive || a.RequesterProfile || len(a.Send)+len(a.Read) > 0
 }
 
 func (a PluginAccess) clone() PluginAccess {
@@ -53,6 +55,9 @@ func (a *PluginAccess) sortLists() {
 }
 
 func (s pluginFiles) checkAccess(a PluginAccess) error {
+	if a.RequesterProfile && !a.Receive {
+		return model.NewError(model.CodeInvalidInput, "requester profile access requires receive access")
+	}
 	for _, ids := range [][]string{a.Send, a.Read} {
 		if err := s.checkPluginGrants(ids); err != nil {
 			return err
@@ -82,6 +87,9 @@ func pluginRevision(p pluginRecord) string {
 		"send " + strings.Join(p.Access.Send, ","),
 		"read " + strings.Join(p.Access.Read, ","),
 		"settings {}",
+	}
+	if p.Access.RequesterProfile {
+		lines = append(lines, "requester_profile true")
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n") + "\n"))
 	return hex.EncodeToString(sum[:])

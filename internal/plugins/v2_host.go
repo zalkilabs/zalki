@@ -27,6 +27,7 @@ type v2Command struct {
 	Op             string
 	RequestID      string
 	IdempotencyKey string
+	Profile        *v2Consume
 	Read           *v2Read
 	Consume        *v2Consume
 	Send           *v2Send
@@ -418,6 +419,8 @@ func (h *v2Host) writeFeedPart(raw []byte, part int, remaining time.Duration) (t
 func (h *v2Host) handle(f *v2Command) error {
 	result := &v2Result{Op: f.Op, RequestID: f.RequestID}
 	switch f.Op {
+	case "requester_profile":
+		h.requesterProfile(f.Profile.Message, result)
 	case "read":
 		h.read(f.Read, result)
 	case "inbox_next":
@@ -573,6 +576,9 @@ func parseCommand(f frame) (*v2Command, bool) {
 	if target == nil {
 		return cmd, true // inbox_next without args
 	}
+	if f.Op == "requester_profile" && !exactRequesterProfileArgs(f.Args) {
+		return nil, false
+	}
 	if f.Args == nil || decodeFrame(f.Args, target) != nil {
 		return nil, false
 	}
@@ -588,6 +594,9 @@ func (cmd *v2Command) argsTarget(f frame) (any, bool) {
 			return nil, true
 		}
 		return &struct{}{}, true
+	case "requester_profile":
+		cmd.Profile = &v2Consume{}
+		return cmd.Profile, f.IdempotencyKey == ""
 	case "inbox_consume":
 		cmd.Consume = &v2Consume{}
 		return cmd.Consume, true
@@ -606,6 +615,8 @@ func opCapability(cmd *v2Command) string {
 	switch {
 	case cmd.Op == "inbox_next" || cmd.Op == "inbox_consume":
 		return "inbox"
+	case cmd.Op == "requester_profile":
+		return capRequesterProfile
 	case cmd.Op == "read":
 		return "read"
 	case cmd.Send != nil && cmd.Send.ReplyTo != "":

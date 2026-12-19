@@ -75,7 +75,7 @@ func (s pluginFiles) checkPluginGrants(ids []string) error {
 
 // decodePluginRecord decodes strictly.
 func decodePluginRecord(raw []byte, p *pluginRecord) error {
-	return statefile.DecodeStrictRecordJSON(raw, p)
+	return decodeStreamJSON(raw, p)
 }
 
 func (s pluginFiles) loadPlugin() (pluginRecord, []byte, error) {

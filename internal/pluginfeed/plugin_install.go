@@ -368,6 +368,8 @@ func commitAccessError(access PluginAccess, raw json.RawMessage, terminalReview 
 		return model.NewError(model.CodeInvalidInput, "plugin install receipt is invalid")
 	case declared.extended() && !terminalReview:
 		return model.NewError(model.CodeInvalidInput, "send and read need the review screen in your own terminal")
+	case access.RequesterProfile:
+		return model.NewError(model.CodeInvalidInput, "requester profile access needs a separate owner grant after installation")
 	case !declared.covers(access):
 		return model.NewError(model.CodeInvalidInput, "an access choice asks for more than the plugin declared")
 	case access.empty() && !declared.extended():

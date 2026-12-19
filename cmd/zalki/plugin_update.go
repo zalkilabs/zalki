@@ -199,6 +199,11 @@ func (p *pluginInstaller) reportUpdated() error {
 	if err != nil {
 		return fmt.Errorf("updated, but details could not be read; run: zalki plugins show %s", p.name)
 	}
+	if p.update.Access.RequesterProfile {
+		if err := p.say("Requester profile access was removed. To grant it again: zalki plugins grant %s --status --receive --requester-profile\n", p.name); err != nil {
+			return err
+		}
+	}
 	grant := ""
 	if a, declared := status.Access, p.source.Manifest.Access; !status.Enabled && !a.Status && !a.Receive && len(a.Send)+len(a.Read) == 0 && !declared.Send && !declared.Read {
 		grant = "--receive"

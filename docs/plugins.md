@@ -136,3 +136,33 @@ daemonize. Helpers must exit with it and must not keep file descriptor 3. It
 gets only `HOME` and `PATH` in its environment. Its working directory is its
 own data folder. Zalki keeps its own files for the plugin outside that folder,
 so every file in it is yours. Terminal input does not work.
+
+### Requester profile (explicit owner grant)
+
+`zalki plugins grant NAME --status --receive --requester-profile` replaces the
+plugin's access and opts it into `requester_profile` in the normal hello.
+This grant is never implied by an installation manifest or `--yes`. Updating
+removes it; review the new plugin and grant it again separately if wanted.
+The executable runs as the owner; grants filter what Zalki exposes.
+
+The request is `{"op":"requester_profile","request_id":"r1","args":{"message":"UUID"}}`.
+Only the exact unconsumed request in that installation's inbox qualifies, and it
+must have been sent while the current settings were active. A request sent
+without the opt-in never qualifies. Revoking denies access; restoring the exact
+previous opted-in settings makes matching requests eligible again. Identical
+regrant does not require a new request. While settings differ, send a fresh
+request to use them. Ordinary inbox delivery is unchanged.
+The host derives its sender and generation from the reservation, not the body.
+A successful reply's `result.requester` contains only `id`, `generation`, `cwd`,
+`native_config_dir`, registered `owner` (pid/start/role), and `liveness`.
+This is a registered observation, not independent process-ownership proof or an
+effective live permission ceiling. Unknown liveness is not proof of exit.
+Read it again before acting; refuse if the two observations no longer match.
+Consume ends this access, with no history fallback. Discovery/feed/inbox formats
+continue to omit the private profile. The existing 64 KiB frame limit applies.
+
+Malformed input is refused; ordinary failures have no result or echoed details.
+Codes are `invalid_input`, `denied`, `stale_requester`, `unavailable`, `too_large`,
+and the existing `revoked`/`stale_binding`. A host without this capability cannot
+satisfy a plugin that requires it. Old records are denied by default without
+rewriting them. A record with the new grant is rejected by older strict readers.
