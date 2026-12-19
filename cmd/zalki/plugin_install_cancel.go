@@ -16,7 +16,7 @@ import (
 //   - raw keys (checkbox screen): the terminal sends byte 3 as input and no
 //     signal; readInstallKey turns it into the "ctrl-c" key, which means No.
 //   - plain lines (and the build, commit and other output after the screen):
-//     the terminal sends SIGINT, main's signal.NotifyContext cancels the
+//     the terminal sends SIGINT, main's signal context cancels the
 //     command context, and contextReader stops waiting for input.
 //
 // SIGTERM and SIGHUP always take the second route.

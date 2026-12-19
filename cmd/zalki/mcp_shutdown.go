@@ -2,7 +2,7 @@ package main
 
 import "context"
 
-// main marks its exact NotifyContext, whose parent is Background. A signal
+// main marks its exact signal context, whose parent is Background. A signal
 // gives it a distinct Cause; stop() gives it context.Canceled instead.
 type signalContextKey struct{}
 

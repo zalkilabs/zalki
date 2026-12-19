@@ -85,6 +85,20 @@ The first time a background plugin starts, Zalki queues one macOS notification.
 `zalki plugins logs NAME` shows the last 50 lines of the plugin's private log,
 which may hold secrets the plugin prints.
 
+## Plugin commands in your terminal
+
+Run an installed plugin's own commands with `zalki NAME COMMAND ...`, for example
+`zalki demo --help`. Put Zalki flags before NAME. Later arguments are passed
+literally to the installed, pinned program, including its flags and empty arguments.
+Built-in command names and aliases always keep their Zalki meaning.
+
+The command uses the plugin's data folder, your environment and terminal streams,
+and returns the program's exit status. It can run while that plugin is served,
+and also while it is disabled; it does not start the feed host or change its grants.
+Cancellation allows up to five seconds to exit before the program is killed. A changed artifact must be installed again. This runs trusted code with your OS
+user access. Zalki's identified-chat refusal is a same-user convention, not owner
+attestation or a security boundary.
+
 ## Write a plugin
 
 A plugin folder holds `zalki-plugin.json` (up to 16 KiB) and the source:

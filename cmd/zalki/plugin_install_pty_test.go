@@ -262,6 +262,11 @@ func startPTYInstall(t *testing.T, binary, state, folder, term string) *ptySessi
 
 func startPTYPlugin(t *testing.T, binary, state, term string, args ...string) *ptySession {
 	t.Helper()
+	return startPTYCommand(t, binary, state, term, append([]string{"plugins"}, args...)...)
+}
+
+func startPTYCommand(t *testing.T, binary, state, term string, args ...string) *ptySession {
+	t.Helper()
 	master, slavePath, err := openTestPTY()
 	if err != nil {
 		t.Fatal("cannot open a pseudo-terminal:", err)
@@ -271,7 +276,7 @@ func startPTYPlugin(t *testing.T, binary, state, term string, args ...string) *p
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := append([]string{"-c", ptyShell, binary, "--state", state, "--log-level", "off", "plugins"}, args...)
+	argv := append([]string{"-c", ptyShell, binary, "--state", state, "--log-level", "off"}, args...)
 	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", argv...)
 	cmd.Cancel = nil // Only the exclusive cleanup owner may stop this shell.
 	cmd.Env = append(os.Environ(), "TERM="+term, "HOME="+t.TempDir())
