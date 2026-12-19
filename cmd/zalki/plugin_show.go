@@ -60,6 +60,9 @@ func pluginShowLines(store bus.Store, status pluginfeed.PluginFeedStatus, detail
 		"READ: "+pluginui.ExactTargets(status.Access.Read),
 		"Installed by: "+pluginInstallerText(status.Install),
 	)
+	if status.Access.RequesterProfile {
+		lines = append(lines, "Requester profile: granted (own unconsumed requests only)")
+	}
 	if status.Install != nil {
 		lines = append(lines, "Installed at: "+plainText(status.Install.InstalledAt), "Source recorded at install: "+plainText(status.Install.Source))
 	}

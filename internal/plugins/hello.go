@@ -14,14 +14,15 @@ import (
 // hostCapabilities are the capability names this host implements, in the
 // order the hello lists them.
 const (
-	capFeed  = "feed"
-	capInbox = "inbox"
-	capReply = "reply"
-	capSend  = "send"
-	capRead  = "read"
+	capFeed             = "feed"
+	capInbox            = "inbox"
+	capReply            = "reply"
+	capSend             = "send"
+	capRead             = "read"
+	capRequesterProfile = "requester_profile"
 )
 
-var hostCapabilities = []string{capFeed, capInbox, capReply, capSend, capRead}
+var hostCapabilities = []string{capFeed, capInbox, capReply, capSend, capRead, capRequesterProfile}
 
 // maxCapabilityNames bounds each list in a plugin's hello.
 const maxCapabilityNames = 32
@@ -55,6 +56,9 @@ func grantedCapabilities(status *pluginfeed.PluginFeedStatus) []string {
 	}
 	if len(a.Send) > 0 {
 		offered = append(offered, capSend)
+	}
+	if a.Receive && a.RequesterProfile {
+		offered = append(offered, capRequesterProfile)
 	}
 	if len(a.Read) > 0 {
 		offered = append(offered, capRead)

@@ -51,7 +51,10 @@ func hostFixtureFrames(t *testing.T, plugin map[string]frame) map[string]any {
 	t.Helper()
 	const u = "00000000-0000-4000-8000-0000000000"
 	inbox := pluginfeed.PluginInboxMessage{ID: u + "10", From: "claude:" + u + "11", SenderGeneration: u + "12", To: "plugin:" + u + "13", CreatedAt: "2026-11-08T00:00:01Z", Body: "may I build now?"}
-	enabled, missing, err := negotiate(plugin["plugin_hello"], hostCapabilities)
+	standard := pluginfeed.PluginFeedStatus{Access: pluginfeed.PluginAccess{Status: true, Receive: true, Send: []string{"a"}, Read: []string{"a"}}}
+	profile := standard
+	profile.Access.RequesterProfile = true
+	enabled, missing, err := negotiate(plugin["plugin_hello"], grantedCapabilities(&standard))
 	if err != nil {
 		t.Fatal("the published plugin hello does not negotiate", err)
 	}
@@ -60,22 +63,23 @@ func hostFixtureFrames(t *testing.T, plugin map[string]frame) map[string]any {
 	}
 	event, gap := plugin["host:event"], plugin["host:enabled_gap"]
 	return map[string]any{
-		"host_hello":                  map[string]hostHello{"hello": {Wire: wireName, Host: hostInfo{Version: "0.8.0", Capabilities: hostCapabilities}}},
-		"hello_ok":                    map[string]helloOK{"hello_ok": {Enabled: enabled, MissingOptional: missing}},
-		"event":                       frame{ID: event.ID, Event: event.Event},
-		"enabled_gap":                 frame{ID: gap.ID, Gap: "enabled"},
-		"inbox_next_empty":            reply("inbox_next", "n1", "ok", nil),
-		"inbox_next_rate_limited":     reply("inbox_next", "n2", "rate_limited", map[string]any{"retry_at": "2026-11-08T00:00:02Z"}),
-		"inbox_next_message":          reply("inbox_next", "n3", "ok", map[string]any{"message": inbox}),
-		"inbox_consume_ok":            reply("inbox_consume", "c1", "ok", map[string]any{"message": inbox.ID}),
-		"send_ok":                     reply("send", "s1", "ok", map[string]any{"message": u + "14", "status": string(model.StatusPendingActivity)}),
-		"send_reply_limit":            reply("send", "s2", "reply_limit", nil),
-		"read_denied":                 reply("read", "r1", "denied", nil),
-		"terminal_revoked":            map[string]string{"code": "revoked"},
-		"terminal_stale_binding":      map[string]string{"code": "stale_binding"},
-		"terminal_protocol_error":     map[string]string{"code": "protocol_error"},
-		"terminal_unsupported_wire":   map[string]string{"code": "unsupported_wire"},
-		"terminal_missing_capability": map[string]any{"code": "missing_capability", "missing": []string{"members"}},
+		"host_hello":                   map[string]hostHello{"hello": {Wire: wireName, Host: hostInfo{Version: "0.8.0", Capabilities: grantedCapabilities(&standard)}}},
+		"host_hello_requester_profile": map[string]hostHello{"hello": {Wire: wireName, Host: hostInfo{Version: "0.8.0", Capabilities: grantedCapabilities(&profile)}}},
+		"hello_ok":                     map[string]helloOK{"hello_ok": {Enabled: enabled, MissingOptional: missing}},
+		"event":                        frame{ID: event.ID, Event: event.Event},
+		"enabled_gap":                  frame{ID: gap.ID, Gap: "enabled"},
+		"inbox_next_empty":             reply("inbox_next", "n1", "ok", nil),
+		"inbox_next_rate_limited":      reply("inbox_next", "n2", "rate_limited", map[string]any{"retry_at": "2026-11-08T00:00:02Z"}),
+		"inbox_next_message":           reply("inbox_next", "n3", "ok", map[string]any{"message": inbox}),
+		"inbox_consume_ok":             reply("inbox_consume", "c1", "ok", map[string]any{"message": inbox.ID}),
+		"send_ok":                      reply("send", "s1", "ok", map[string]any{"message": u + "14", "status": string(model.StatusPendingActivity)}),
+		"send_reply_limit":             reply("send", "s2", "reply_limit", nil),
+		"read_denied":                  reply("read", "r1", "denied", nil),
+		"terminal_revoked":             map[string]string{"code": "revoked"},
+		"terminal_stale_binding":       map[string]string{"code": "stale_binding"},
+		"terminal_protocol_error":      map[string]string{"code": "protocol_error"},
+		"terminal_unsupported_wire":    map[string]string{"code": "unsupported_wire"},
+		"terminal_missing_capability":  map[string]any{"code": "missing_capability", "missing": []string{"members"}},
 	}
 }
 

@@ -71,6 +71,9 @@ func writePluginStatusWords(w io.Writer, value pluginStatusView) error {
 		state = "enabled; " + runPhrase(value.Name, value.Run, value.runState, value.runKnown)
 	}
 	lines := []string{name + ": " + state + ".", "Access: " + pluginAccessWords(value.PluginFeedStatus) + "."}
+	if value.Access.RequesterProfile {
+		lines = append(lines, "Requester profile: granted (own unconsumed requests only)")
+	}
 	if value.PinMatches != nil && !*value.PinMatches {
 		lines = append(lines, markText(w, markProblem)+" Its program changed after it was enabled.",
 			strings.Repeat(" ", len("[problem]"))+" Next: zalki plugins disable "+name+", then zalki plugins enable "+name+".")

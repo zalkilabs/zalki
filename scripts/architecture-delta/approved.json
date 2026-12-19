@@ -12270,5 +12270,153 @@
     },
     "os": "linux",
     "reason": "Installed plugins can run foreground owner commands without taking the serving lease. Private errors preserve the child exit status and native signal cause while allowing bounded signal cleanup."
+  },
+  {
+    "base_commit": "e6a9a3e0fd20b6d0cd89e84ce6a39df84ec804df",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.JournalView.RequesterProfile",
+          "internal/bus.PluginRequesterProfile",
+          "internal/pluginfeed.PluginFeed.ReadRequesterProfileBound"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.JournalView.RequesterProfile": "func(JournalView) func(id, generation, plugin string) (PluginRequesterProfile, error)",
+          "function:internal/pluginfeed.PluginFeed.ReadRequesterProfileBound": "func(PluginFeed) func(ctx context.Context, launch *PluginFeedStatus, message string) (*bus.PluginRequesterProfile, string)",
+          "type:internal/bus.PluginRequesterProfile": "PluginRequesterProfile struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tGeneration\tstring\t\t\t`json:\"generation\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tNativeConfigDir\tstring\t\t\t`json:\"native_config_dir\"`\n\tOwner\t\t*model.ProcessRef\t`json:\"owner\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness\"`\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/pluginfeed.PluginAccess": {
+            "before": "PluginAccess struct {\n\tStatus\tbool\t\t`json:\"status\"`\n\tReceive\tbool\t\t`json:\"receive\"`\n\tSend\t[]string\t`json:\"send,omitempty\"`\n\tRead\t[]string\t`json:\"read,omitempty\"`\n}",
+            "after": "PluginAccess struct {\n\tStatus\t\t\tbool\t\t`json:\"status\"`\n\tReceive\t\t\tbool\t\t`json:\"receive\"`\n\tRequesterProfile\tbool\t\t`json:\"requester_profile,omitempty\"`\n\tSend\t\t\t[]string\t`json:\"send,omitempty\"`\n\tRead\t\t\t[]string\t`json:\"read,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.JournalView": {
+            "before": {
+              "Methods": 14,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 4
+            }
+          },
+          "internal/pluginfeed.PluginFeed": {
+            "before": {
+              "Methods": 64,
+              "Files": 19
+            },
+            "after": {
+              "Methods": 65,
+              "Files": 20
+            }
+          },
+          "internal/plugins.v2Host": {
+            "before": {
+              "Methods": 18,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 19,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Expose one bound requester profile only for an explicit owner grant, preserving discovery privacy and Store ownership."
+  },
+  {
+    "base_commit": "e6a9a3e0fd20b6d0cd89e84ce6a39df84ec804df",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.JournalView.RequesterProfile",
+          "internal/bus.PluginRequesterProfile",
+          "internal/pluginfeed.PluginFeed.ReadRequesterProfileBound"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.JournalView.RequesterProfile": "func(JournalView) func(id, generation, plugin string) (PluginRequesterProfile, error)",
+          "function:internal/pluginfeed.PluginFeed.ReadRequesterProfileBound": "func(PluginFeed) func(ctx context.Context, launch *PluginFeedStatus, message string) (*bus.PluginRequesterProfile, string)",
+          "type:internal/bus.PluginRequesterProfile": "PluginRequesterProfile struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tGeneration\tstring\t\t\t`json:\"generation\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tNativeConfigDir\tstring\t\t\t`json:\"native_config_dir\"`\n\tOwner\t\t*model.ProcessRef\t`json:\"owner\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness\"`\n}"
+        },
+        "removed": {},
+        "changed": {
+          "type:internal/pluginfeed.PluginAccess": {
+            "before": "PluginAccess struct {\n\tStatus\tbool\t\t`json:\"status\"`\n\tReceive\tbool\t\t`json:\"receive\"`\n\tSend\t[]string\t`json:\"send,omitempty\"`\n\tRead\t[]string\t`json:\"read,omitempty\"`\n}",
+            "after": "PluginAccess struct {\n\tStatus\t\t\tbool\t\t`json:\"status\"`\n\tReceive\t\t\tbool\t\t`json:\"receive\"`\n\tRequesterProfile\tbool\t\t`json:\"requester_profile,omitempty\"`\n\tSend\t\t\t[]string\t`json:\"send,omitempty\"`\n\tRead\t\t\t[]string\t`json:\"read,omitempty\"`\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.JournalView": {
+            "before": {
+              "Methods": 14,
+              "Files": 3
+            },
+            "after": {
+              "Methods": 15,
+              "Files": 4
+            }
+          },
+          "internal/pluginfeed.PluginFeed": {
+            "before": {
+              "Methods": 64,
+              "Files": 19
+            },
+            "after": {
+              "Methods": 65,
+              "Files": 20
+            }
+          },
+          "internal/plugins.v2Host": {
+            "before": {
+              "Methods": 18,
+              "Files": 1
+            },
+            "after": {
+              "Methods": 19,
+              "Files": 2
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "Expose one bound requester profile only for an explicit owner grant, preserving discovery privacy and Store ownership."
   }
 ]
