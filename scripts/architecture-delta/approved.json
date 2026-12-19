@@ -11844,5 +11844,161 @@
       }
     },
     "reason": "AgentInfo has a new optional idle_for field: the time since the last activity, set only for the list_agents view."
+  },
+  {
+    "base_commit": "951f0fd222f0962a2de7d155b1bcaadf1c8e9739",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.LoadedChats",
+          "internal/agent.LoadedAdapter",
+          "internal/bus.Service.NotLoadedChats",
+          "internal/bus.Service.ShowLoadedChats",
+          "internal/mcpserver.grokBus.ShowLoadedChats"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "after": {
+              "Files": 8,
+              "Methods": 24
+            },
+            "before": {
+              "Files": 7,
+              "Methods": 23
+            }
+          },
+          "internal/bus.Service": {
+            "after": {
+              "Files": 18,
+              "Methods": 43
+            },
+            "before": {
+              "Files": 17,
+              "Methods": 41
+            }
+          },
+          "internal/mcpserver.grokBus": {
+            "after": {
+              "Files": 1,
+              "Methods": 10
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 9
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.LoadedChats": "func(Adapter) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.NotLoadedChats": "func(*Service) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.ShowLoadedChats": "func(*Service) func(ctx context.Context, rows []AgentInfo) []AgentInfo",
+          "function:internal/mcpserver.grokBus.ShowLoadedChats": "func(grokBus) func(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo",
+          "type:internal/agent.LoadedAdapter": "LoadedAdapter interface {\n\tLoadedChats(ctx context.Context, sessions []model.Session) map[string]bool\n}"
+        },
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleFor\t\tstring\t\t\t`json:\"idle_for,omitempty\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n\tgeneration\tstring\n}",
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleFor\t\tstring\t\t\t`json:\"idle_for,omitempty\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "A client can say which of its chats are loaded: Codex answers it with one read-only question for each profile, and the bus and the list_agents view use the answer to show idle_wake false for a chat that is not loaded. A listed row keeps a private record of the generation it came from, so a chat that registered again is not asked about."
+  },
+  {
+    "base_commit": "951f0fd222f0962a2de7d155b1bcaadf1c8e9739",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.LoadedChats",
+          "internal/agent.LoadedAdapter",
+          "internal/bus.Service.NotLoadedChats",
+          "internal/bus.Service.ShowLoadedChats",
+          "internal/mcpserver.grokBus.ShowLoadedChats"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "after": {
+              "Files": 8,
+              "Methods": 24
+            },
+            "before": {
+              "Files": 7,
+              "Methods": 23
+            }
+          },
+          "internal/bus.Service": {
+            "after": {
+              "Files": 18,
+              "Methods": 43
+            },
+            "before": {
+              "Files": 17,
+              "Methods": 41
+            }
+          },
+          "internal/mcpserver.grokBus": {
+            "after": {
+              "Files": 1,
+              "Methods": 10
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 9
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.LoadedChats": "func(Adapter) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.NotLoadedChats": "func(*Service) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.ShowLoadedChats": "func(*Service) func(ctx context.Context, rows []AgentInfo) []AgentInfo",
+          "function:internal/mcpserver.grokBus.ShowLoadedChats": "func(grokBus) func(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo",
+          "type:internal/agent.LoadedAdapter": "LoadedAdapter interface {\n\tLoadedChats(ctx context.Context, sessions []model.Session) map[string]bool\n}"
+        },
+        "changed": {
+          "type:internal/bus.AgentInfo": {
+            "after": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleFor\t\tstring\t\t\t`json:\"idle_for,omitempty\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n\tgeneration\tstring\n}",
+            "before": "AgentInfo struct {\n\tID\t\tstring\t\t\t`json:\"id\"`\n\tName\t\tstring\t\t\t`json:\"name,omitempty\"`\n\tSelf\t\tbool\t\t\t`json:\"self,omitempty\"`\n\tTask\t\tstring\t\t\t`json:\"task,omitempty\"`\n\tCWD\t\tstring\t\t\t`json:\"cwd\"`\n\tState\t\tmodel.SessionState\t`json:\"state,omitempty\"`\n\tLiveness\tmodel.Liveness\t\t`json:\"liveness,omitempty\"`\n\tUpdatedAt\tstring\t\t\t`json:\"updated_at\"`\n\tIdleFor\t\tstring\t\t\t`json:\"idle_for,omitempty\"`\n\tIdleWake\t*bool\t\t\t`json:\"idle_wake,omitempty\"`\n\tApprovalSince\tstring\t\t\t`json:\"approval_since,omitempty\"`\n\tApprovalHeld\tint\t\t\t`json:\"-\"`\n\tUnavailable\tbool\t\t\t`json:\"unavailable,omitempty\"`\n\tLastTurn\tstring\t\t\t`json:\"last_turn,omitempty\"`\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "reason": "A client can say which of its chats are loaded: Codex answers it with one read-only question for each profile, and the bus and the list_agents view use the answer to show idle_wake false for a chat that is not loaded. A listed row keeps a private record of the generation it came from, so a chat that registered again is not asked about."
   }
 ]

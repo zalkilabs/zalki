@@ -95,13 +95,14 @@ func withIncludeIdle(properties map[string]any) map[string]any {
 
 // listedAgents leaves out the idle sessions of unknown liveness unless the caller
 // asked for them, and counts what it left out.
-func listedAgents(service Bus, args toolArgs, rows []bus.AgentInfo, skipped int, err error) (discoveryResult, error) {
+func listedAgents(ctx context.Context, service Bus, args toolArgs, rows []bus.AgentInfo, skipped int, err error) (discoveryResult, error) {
 	hidden := 0
 	if err == nil {
 		rows = withFailedTurns(service, args.Actor, args.Capability, rows)
-	}
-	if err == nil && !args.IncludeIdle {
-		rows, hidden = service.SessionLimits().HideIdleRows(rows, clock())
+		if !args.IncludeIdle {
+			rows, hidden = service.SessionLimits().HideIdleRows(rows, clock())
+		}
+		rows = withLoadedChats(ctx, service, rows)
 	}
 	return discoveryResult{agents: rows, skipped: skipped, hidden: hidden}, err
 }
@@ -154,9 +155,9 @@ func toolTable() []toolSpec {
 				}
 				return nil
 			},
-		}, func(_ context.Context, service Bus, args toolArgs) (discoveryResult, error) {
+		}, func(ctx context.Context, service Bus, args toolArgs) (discoveryResult, error) {
 			rows, skipped, err := service.DiscoverWithWarnings(args.Actor, args.Capability)
-			return listedAgents(service, args, rows, skipped, err)
+			return listedAgents(ctx, service, args, rows, skipped, err)
 		}, discoveryOutput),
 		defineTool(toolDefinition{
 			name: "send_message", description: "Send a new agent message; never auto-resend. Needs to, body; actor, capability if given. message aliases body.",

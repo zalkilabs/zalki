@@ -143,6 +143,10 @@ func (b grokBus) ShowFailedTurns(actor, key string, rows []bus.AgentInfo) []bus.
 	return withFailedTurns(b.Bus, actor, key, rows)
 }
 
+func (b grokBus) ShowLoadedChats(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo {
+	return withLoadedChats(ctx, b.Bus, rows)
+}
+
 // failedTurnShower is implemented by a bus that can show a busy session as ready
 // after a failed turn. Only list_agents asks it.
 type failedTurnShower interface {
@@ -153,6 +157,20 @@ type failedTurnShower interface {
 func withFailedTurns(service Bus, actor, key string, rows []bus.AgentInfo) []bus.AgentInfo {
 	if shower, ok := service.(failedTurnShower); ok {
 		return shower.ShowFailedTurns(actor, key, rows)
+	}
+	return rows
+}
+
+// loadedShower is implemented by a bus that can show a chat that its client
+// says is not loaded as unable to wake. Only list_agents asks it.
+type loadedShower interface {
+	ShowLoadedChats(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo
+}
+
+// withLoadedChats shows the rows as the bus says, when it can. It changes nothing stored.
+func withLoadedChats(ctx context.Context, service Bus, rows []bus.AgentInfo) []bus.AgentInfo {
+	if shower, ok := service.(loadedShower); ok {
+		return shower.ShowLoadedChats(ctx, rows)
 	}
 	return rows
 }
