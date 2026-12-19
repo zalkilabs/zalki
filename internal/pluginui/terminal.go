@@ -26,6 +26,9 @@ func RawTerminal(file *os.File) (func(), error) {
 	return func() { _ = unix.IoctlSetTermios(fd, termiosSet, old) }, nil
 }
 
+// FlushInput drops the keys that were typed on a terminal and are waiting to be read.
+func FlushInput(file *os.File) error { return flushInput(int(file.Fd())) }
+
 // IsTerminal reports whether file supports terminal controls.
 func IsTerminal(file *os.File) bool {
 	_, err := unix.IoctlGetTermios(int(file.Fd()), termiosGet)

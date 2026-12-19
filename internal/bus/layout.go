@@ -21,7 +21,7 @@ const (
 var stateFolders = []string{
 	sessionsDir, messagesDir, openMessagesDir, "transactions", "transactions/grok-admission-v1", "commits", "events", "events/records",
 	"runtimes", "watches", "flood", "wakes", callsDir, ownerRecordsDir, listenOffersDir, offeredDir, listenerCyclesDir,
-	"admission", "admission/grok-v1", foreignDir, "plugins", "logs",
+	"admission", "admission/grok-v1", foreignDir, "plugins", "logs", namesDir,
 }
 
 // unusableStateFolders names the state folders that are there but are not a folder of the user

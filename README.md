@@ -48,6 +48,12 @@ Address a session by its name. If two live sessions have the same name, Zalki
 refuses and lists their exact IDs. A delivery receipt does not prove that the
 agent read the message.
 
+To give a chat a name of your own, run `zalki name ID NAME` in your own terminal
+and type `y`. Agents can then send to NAME. `zalki name --remove NAME` takes the
+name away, and `zalki name` lists your names. The question stops mistakes, and a
+command in a recognized agent chat is refused. It does not stop a program that
+runs as you and drives a terminal.
+
 ## Clients
 
 | Client | Delivery |
