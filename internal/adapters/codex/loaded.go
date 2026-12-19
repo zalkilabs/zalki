@@ -27,6 +27,16 @@ func (a Adapter) LoadedChats(ctx context.Context, sessions []model.Session) map[
 	if a.allowQueueFallback {
 		return nil
 	}
+	return askProfiles(ctx, sessions, func(root string, group []model.Session) map[string]bool {
+		return loadedInProfile(ctx, root, group, a.clientVersion)
+	})
+}
+
+// askProfiles groups the sessions by Codex profile and runs ask for each profile,
+// up to maxLoadedProfiles at the same time. A failure of one profile never ends
+// the listing, and no new profile is started once the time is over. The answers
+// that came in time are joined.
+func askProfiles(ctx context.Context, sessions []model.Session, ask func(root string, group []model.Session) map[string]bool) map[string]bool {
 	byRoot := map[string][]model.Session{}
 	for _, v := range sessions {
 		if root := codexConfigRoot(v); root != "" {
@@ -43,8 +53,8 @@ func (a Adapter) LoadedChats(ctx context.Context, sessions []model.Session) map[
 		}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			defer func() { _ = recover() }() // a failure of one profile never ends the listing
-			found := loadedInProfile(ctx, root, group, a.clientVersion)
+			defer func() { _ = recover() }()
+			found := ask(root, group)
 			mu.Lock()
 			defer mu.Unlock()
 			maps.Copy(answers, found)

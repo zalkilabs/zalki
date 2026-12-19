@@ -81,7 +81,7 @@ func listSessions(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) (i
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "No sessions have shown activity lately."); err != nil {
 			return skipped, err
 		}
-	} else if err := printSessions(cmd, sessions, port.NotLoadedChats(listContext(cmd), sessions), limits, now); err != nil {
+	} else if err := printSessions(cmd, sessions, listedChatFacts(cmd, port, sessions), limits, now); err != nil {
 		return skipped, err
 	}
 	if hidden > 0 {

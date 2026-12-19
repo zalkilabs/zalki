@@ -12000,5 +12000,173 @@
       }
     },
     "reason": "A client can say which of its chats are loaded: Codex answers it with one read-only question for each profile, and the bus and the list_agents view use the answer to show idle_wake false for a chat that is not loaded. A listed row keeps a private record of the generation it came from, so a chat that registered again is not asked about."
+  },
+  {
+    "base_commit": "0ff455808e87d1e4a600155fc855ff5e7b3f7693",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.ArchivedChats",
+          "internal/agent.ArchivedAdapter",
+          "internal/bus.Service.ArchivedChats",
+          "internal/bus.Service.ShowArchivedChats",
+          "internal/bus.WithQuestionBudget",
+          "internal/bus.ambiguousNameError.Error",
+          "internal/bus.ambiguousNameError.Unwrap",
+          "internal/mcpserver.grokBus.ShowArchivedChats"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.ambiguousNameError": {
+            "Files": 1,
+            "Methods": 3
+          }
+        },
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "after": {
+              "Files": 9,
+              "Methods": 25
+            },
+            "before": {
+              "Files": 8,
+              "Methods": 24
+            }
+          },
+          "internal/bus.Service": {
+            "after": {
+              "Files": 19,
+              "Methods": 45
+            },
+            "before": {
+              "Files": 18,
+              "Methods": 43
+            }
+          },
+          "internal/mcpserver.grokBus": {
+            "after": {
+              "Files": 1,
+              "Methods": 11
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 10
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.ArchivedChats": "func(Adapter) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.ArchivedChats": "func(*Service) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.ShowArchivedChats": "func(*Service) func(ctx context.Context, rows []AgentInfo) []AgentInfo",
+          "function:internal/bus.WithQuestionBudget": "func(ctx context.Context) context.Context",
+          "function:internal/bus.ambiguousNameError.Error": "func(*ambiguousNameError) func() string",
+          "function:internal/bus.ambiguousNameError.Unwrap": "func(*ambiguousNameError) func() error",
+          "function:internal/mcpserver.grokBus.ShowArchivedChats": "func(grokBus) func(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo",
+          "type:internal/agent.ArchivedAdapter": "ArchivedAdapter interface {\n\tArchivedChats(ctx context.Context, sessions []model.Session) map[string]bool\n}"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "A client can say which of its chats were archived: Codex answers it with two read-only questions for each profile, and the bus uses the answer in the list_agents view, in zalki list and in the refusal of an ambiguous name. A listing gives all its questions one shared time limit. The refusal keeps its coded conflict and carries the listed sessions in a private error type so that the marks are added only after the reservation has ended."
+  },
+  {
+    "base_commit": "0ff455808e87d1e4a600155fc855ff5e7b3f7693",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/adapters/codex.Adapter.ArchivedChats",
+          "internal/agent.ArchivedAdapter",
+          "internal/bus.Service.ArchivedChats",
+          "internal/bus.Service.ShowArchivedChats",
+          "internal/bus.WithQuestionBudget",
+          "internal/bus.ambiguousNameError.Error",
+          "internal/bus.ambiguousNameError.Unwrap",
+          "internal/mcpserver.grokBus.ShowArchivedChats"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.ambiguousNameError": {
+            "Files": 1,
+            "Methods": 3
+          }
+        },
+        "changed": {
+          "internal/adapters/codex.Adapter": {
+            "after": {
+              "Files": 9,
+              "Methods": 25
+            },
+            "before": {
+              "Files": 8,
+              "Methods": 24
+            }
+          },
+          "internal/bus.Service": {
+            "after": {
+              "Files": 19,
+              "Methods": 45
+            },
+            "before": {
+              "Files": 18,
+              "Methods": 43
+            }
+          },
+          "internal/mcpserver.grokBus": {
+            "after": {
+              "Files": 1,
+              "Methods": 11
+            },
+            "before": {
+              "Files": 1,
+              "Methods": 10
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/adapters/codex.Adapter.ArchivedChats": "func(Adapter) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.ArchivedChats": "func(*Service) func(ctx context.Context, sessions []model.Session) map[string]bool",
+          "function:internal/bus.Service.ShowArchivedChats": "func(*Service) func(ctx context.Context, rows []AgentInfo) []AgentInfo",
+          "function:internal/bus.WithQuestionBudget": "func(ctx context.Context) context.Context",
+          "function:internal/bus.ambiguousNameError.Error": "func(*ambiguousNameError) func() string",
+          "function:internal/bus.ambiguousNameError.Unwrap": "func(*ambiguousNameError) func() error",
+          "function:internal/mcpserver.grokBus.ShowArchivedChats": "func(grokBus) func(ctx context.Context, rows []bus.AgentInfo) []bus.AgentInfo",
+          "type:internal/agent.ArchivedAdapter": "ArchivedAdapter interface {\n\tArchivedChats(ctx context.Context, sessions []model.Session) map[string]bool\n}"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "reason": "A client can say which of its chats were archived: Codex answers it with two read-only questions for each profile, and the bus uses the answer in the list_agents view, in zalki list and in the refusal of an ambiguous name. A listing gives all its questions one shared time limit. The refusal keeps its coded conflict and carries the listed sessions in a private error type so that the marks are added only after the reservation has ended."
   }
 ]
