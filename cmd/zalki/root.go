@@ -49,7 +49,7 @@ func newCommandOptions(home string) *commandOptions {
 }
 
 // A fresh command tree keeps flags and IO local to each invocation.
-func newRootCommand(home string) *cobra.Command {
+func newRootCommand(home string, argv ...string) *cobra.Command {
 	opts := newCommandOptions(home)
 	root := &cobra.Command{
 		Use:           "zalki",
@@ -90,6 +90,7 @@ func newRootCommand(home string) *cobra.Command {
 		},
 	)
 	addGrokListen(root, opts)
+	addPluginCommandEntry(root, opts, argv)
 	observeCommands(root, opts)
 	return root
 }

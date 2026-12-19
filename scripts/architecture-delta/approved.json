@@ -12168,5 +12168,107 @@
       }
     },
     "reason": "A client can say which of its chats were archived: Codex answers it with two read-only questions for each profile, and the bus uses the answer in the list_agents view, in zalki list and in the refusal of an ambiguous name. A listing gives all its questions one shared time limit. The refusal keeps its coded conflict and carries the listed sessions in a private error type so that the marks are added only after the reservation has ended."
+  },
+  {
+    "base_commit": "ebb89c98eba0e6074a292a62377af2b75a94a018",
+    "delta": {
+      "exports": {
+        "added": [
+          "cmd/zalki.commandSignalError.Error",
+          "cmd/zalki.commandSignalError.Unwrap",
+          "cmd/zalki.ownerCommandError.Error",
+          "cmd/zalki.ownerCommandError.Unwrap",
+          "internal/plugins.RunOwnerCommand"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "cmd/zalki.commandSignalError": {
+            "Files": 1,
+            "Methods": 2
+          },
+          "cmd/zalki.ownerCommandError": {
+            "Files": 1,
+            "Methods": 2
+          }
+        },
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:cmd/zalki.commandSignalError.Error": "func(*commandSignalError) func() string",
+          "function:cmd/zalki.commandSignalError.Unwrap": "func(*commandSignalError) func() error",
+          "function:cmd/zalki.ownerCommandError.Error": "func(*ownerCommandError) func() string",
+          "function:cmd/zalki.ownerCommandError.Unwrap": "func(*ownerCommandError) func() error",
+          "function:internal/plugins.RunOwnerCommand": "func(ctx context.Context, store bus.Store, name string, args []string, input io.Reader, output, diagnostic io.Writer, interrupt func(*os.Process) error) error"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "os": "darwin",
+    "reason": "Installed plugins can run foreground owner commands without taking the serving lease. Private errors preserve the child exit status and native signal cause while allowing bounded signal cleanup."
+  },
+  {
+    "base_commit": "ebb89c98eba0e6074a292a62377af2b75a94a018",
+    "delta": {
+      "exports": {
+        "added": [
+          "cmd/zalki.commandSignalError.Error",
+          "cmd/zalki.commandSignalError.Unwrap",
+          "cmd/zalki.ownerCommandError.Error",
+          "cmd/zalki.ownerCommandError.Unwrap",
+          "internal/plugins.RunOwnerCommand"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "cmd/zalki.commandSignalError": {
+            "Files": 1,
+            "Methods": 2
+          },
+          "cmd/zalki.ownerCommandError": {
+            "Files": 1,
+            "Methods": 2
+          }
+        },
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:cmd/zalki.commandSignalError.Error": "func(*commandSignalError) func() string",
+          "function:cmd/zalki.commandSignalError.Unwrap": "func(*commandSignalError) func() error",
+          "function:cmd/zalki.ownerCommandError.Error": "func(*ownerCommandError) func() string",
+          "function:cmd/zalki.ownerCommandError.Unwrap": "func(*ownerCommandError) func() error",
+          "function:internal/plugins.RunOwnerCommand": "func(ctx context.Context, store bus.Store, name string, args []string, input io.Reader, output, diagnostic io.Writer, interrupt func(*os.Process) error) error"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "os": "linux",
+    "reason": "Installed plugins can run foreground owner commands without taking the serving lease. Private errors preserve the child exit status and native signal cause while allowing bounded signal cleanup."
   }
 ]

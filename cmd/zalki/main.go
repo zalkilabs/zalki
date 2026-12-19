@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 )
@@ -12,9 +15,8 @@ import (
 var cancelSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 
 func main() {
-	ctx, cancel := signal.NotifyContext(context.Background(), cancelSignals...)
+	ctx, cancel := commandSignalContext()
 	defer cancel()
-	ctx = context.WithValue(ctx, signalContextKey{}, ctx)
 	if err := run(ctx, os.Args[1:]); err != nil {
 		printError(os.Stderr, err)
 		os.Exit(commandExitCode(err))
@@ -40,10 +42,51 @@ func run(ctx context.Context, argv []string) error {
 	if err != nil {
 		return err
 	}
-	cmd := newRootCommand(home)
+	cmd := newRootCommand(home, argv...)
 	cmd.SetIn(os.Stdin)
 	cmd.SetOut(os.Stdout)
 	cmd.SetErr(os.Stderr)
 	cmd.SetArgs(argv)
 	return cmd.ExecuteContext(ctx)
+}
+
+// pluginOwnerExitCode follows shell status conventions for the foreground child.
+func pluginOwnerExitCode(exit *exec.ExitError) int {
+	if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		return 128 + int(status.Signal())
+	}
+	return exit.ExitCode()
+}
+
+// Keep the native signal as a typed cause so a foreground command can avoid
+// forwarding a second terminal INT while still forwarding TERM/HUP to its child.
+type commandSignalError struct{ signal os.Signal }
+
+func (*commandSignalError) Unwrap() error   { return context.Canceled }
+func (e *commandSignalError) Error() string { return fmt.Sprintf("%s signal received", e.signal) }
+
+func commandSignalContext() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	incoming := make(chan os.Signal, 1)
+	signal.Notify(incoming, cancelSignals...)
+	go func() {
+		select {
+		case sig := <-incoming:
+			cancel(&commandSignalError{signal: sig})
+		case <-ctx.Done():
+		}
+	}()
+	stop := func() { signal.Stop(incoming); cancel(nil) }
+	return context.WithValue(ctx, signalContextKey{}, ctx), stop
+}
+
+func cancelOwnerCommand(ctx context.Context, process *os.Process) error {
+	var cause *commandSignalError
+	if errors.As(context.Cause(ctx), &cause) {
+		if cause.signal == os.Interrupt {
+			return os.ErrProcessDone
+		}
+		return process.Signal(cause.signal)
+	}
+	return process.Signal(os.Interrupt)
 }

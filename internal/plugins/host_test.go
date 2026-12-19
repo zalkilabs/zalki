@@ -33,6 +33,7 @@ import (
 const childWait = 30 * time.Second
 
 func TestMain(m *testing.M) {
+	ownerCommandTestMain()
 	v2ChildTestMain()
 	if len(os.Args) == 4 && os.Args[1] == "check-test-child" {
 		if err := checkTestChild(os.Args[2], os.Args[3]); err != nil {
