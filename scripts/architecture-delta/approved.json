@@ -12418,5 +12418,163 @@
       }
     },
     "reason": "Expose one bound requester profile only for an explicit owner grant, preserving discovery privacy and Store ownership."
+  },
+  {
+    "base_commit": "63bb64e27d04de961055178ce5ec1ec64fcac052",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.NamePlan",
+          "internal/bus.OwnerName",
+          "internal/bus.Store.CommitName",
+          "internal/bus.Store.OwnerNames",
+          "internal/bus.Store.PlanName",
+          "internal/bus.Store.PlanNameRemoval",
+          "internal/ownergate.ErrAgentChat",
+          "internal/ownergate.ErrDeclined",
+          "internal/ownergate.ErrNoTerminal",
+          "internal/ownergate.Gate",
+          "internal/ownergate.Request",
+          "internal/ownergate.Terminal",
+          "internal/ownergate.Terminal.Confirm",
+          "internal/pluginui.FlushInput"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [
+          "cmd/zalki -> internal/ownergate",
+          "internal/ownergate -> internal/pluginui"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/ownergate.Terminal": {
+            "Files": 1,
+            "Methods": 1
+          }
+        },
+        "changed": {
+          "internal/bus.Store": {
+            "after": {
+              "Files": 29,
+              "Methods": 90
+            },
+            "before": {
+              "Files": 28,
+              "Methods": 86
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Store.CommitName": "func(Store) func(plan NamePlan, proof string) error",
+          "function:internal/bus.Store.OwnerNames": "func(Store) func() ([]OwnerName, int, error)",
+          "function:internal/bus.Store.PlanName": "func(Store) func(id, name string) (NamePlan, error)",
+          "function:internal/bus.Store.PlanNameRemoval": "func(Store) func(name string) (NamePlan, error)",
+          "function:internal/ownergate.Terminal.Confirm": "func(Terminal) func(ctx context.Context, r Request) (string, error)",
+          "function:internal/pluginui.FlushInput": "func(file *os.File) error",
+          "type:internal/bus.NamePlan": "NamePlan struct {\n\tRemove\t\t\t\tbool\n\tDone\t\t\t\tbool\n\tName\t\t\t\tstring\n\tID, Kind, CWD, ChatName, State\tstring\n\tGone\t\t\t\tbool\n\tfacts\t\t\t\tstring\n}",
+          "type:internal/bus.OwnerName": "OwnerName struct {\n\tSchema\t\tint\t`json:\"schema\"`\n\tName\t\tstring\t`json:\"name\"`\n\tID\t\tstring\t`json:\"id\"`\n\tGeneration\tstring\t`json:\"generation\"`\n\tAt\t\tstring\t`json:\"at\"`\n\tProof\t\tstring\t`json:\"proof\"`\n}",
+          "type:internal/ownergate.Gate": "Gate interface {\n\tConfirm(ctx context.Context, r Request) (method string, err error)\n}",
+          "type:internal/ownergate.Request": "Request struct {\n\tScreen\t\t[]string\n\tQuestion\tstring\n\tReason\t\tstring\n}",
+          "type:internal/ownergate.Terminal": "Terminal struct {\n\tIn, Out\t*os.File\n\tTTY\tstring\n\tTimeout\ttime.Duration\n\tLookup\tfunc(name string) (string, bool)\n}",
+          "var:internal/ownergate.ErrAgentChat": "ErrAgentChat = errors.New(\"this command runs inside an agent chat; ask the owner to run it in their own terminal\")",
+          "var:internal/ownergate.ErrDeclined": "ErrDeclined = errors.New(\"declined\")",
+          "var:internal/ownergate.ErrNoTerminal": "ErrNoTerminal = errors.New(\"run this in your own terminal\")"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "os": "darwin",
+    "reason": "Owners can give a chat a name with zalki name. A new package asks the owner to confirm the change in the terminal, and the name records are kept in their own folder."
+  },
+  {
+    "base_commit": "63bb64e27d04de961055178ce5ec1ec64fcac052",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.NamePlan",
+          "internal/bus.OwnerName",
+          "internal/bus.Store.CommitName",
+          "internal/bus.Store.OwnerNames",
+          "internal/bus.Store.PlanName",
+          "internal/bus.Store.PlanNameRemoval",
+          "internal/ownergate.ErrAgentChat",
+          "internal/ownergate.ErrDeclined",
+          "internal/ownergate.ErrNoTerminal",
+          "internal/ownergate.Gate",
+          "internal/ownergate.Request",
+          "internal/ownergate.Terminal",
+          "internal/ownergate.Terminal.Confirm",
+          "internal/pluginui.FlushInput"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [
+          "cmd/zalki -> internal/ownergate",
+          "internal/ownergate -> internal/pluginui"
+        ],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/ownergate.Terminal": {
+            "Files": 1,
+            "Methods": 1
+          }
+        },
+        "changed": {
+          "internal/bus.Store": {
+            "after": {
+              "Files": 29,
+              "Methods": 90
+            },
+            "before": {
+              "Files": 28,
+              "Methods": 86
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Store.CommitName": "func(Store) func(plan NamePlan, proof string) error",
+          "function:internal/bus.Store.OwnerNames": "func(Store) func() ([]OwnerName, int, error)",
+          "function:internal/bus.Store.PlanName": "func(Store) func(id, name string) (NamePlan, error)",
+          "function:internal/bus.Store.PlanNameRemoval": "func(Store) func(name string) (NamePlan, error)",
+          "function:internal/ownergate.Terminal.Confirm": "func(Terminal) func(ctx context.Context, r Request) (string, error)",
+          "function:internal/pluginui.FlushInput": "func(file *os.File) error",
+          "type:internal/bus.NamePlan": "NamePlan struct {\n\tRemove\t\t\t\tbool\n\tDone\t\t\t\tbool\n\tName\t\t\t\tstring\n\tID, Kind, CWD, ChatName, State\tstring\n\tGone\t\t\t\tbool\n\tfacts\t\t\t\tstring\n}",
+          "type:internal/bus.OwnerName": "OwnerName struct {\n\tSchema\t\tint\t`json:\"schema\"`\n\tName\t\tstring\t`json:\"name\"`\n\tID\t\tstring\t`json:\"id\"`\n\tGeneration\tstring\t`json:\"generation\"`\n\tAt\t\tstring\t`json:\"at\"`\n\tProof\t\tstring\t`json:\"proof\"`\n}",
+          "type:internal/ownergate.Gate": "Gate interface {\n\tConfirm(ctx context.Context, r Request) (method string, err error)\n}",
+          "type:internal/ownergate.Request": "Request struct {\n\tScreen\t\t[]string\n\tQuestion\tstring\n\tReason\t\tstring\n}",
+          "type:internal/ownergate.Terminal": "Terminal struct {\n\tIn, Out\t*os.File\n\tTTY\tstring\n\tTimeout\ttime.Duration\n\tLookup\tfunc(name string) (string, bool)\n}",
+          "var:internal/ownergate.ErrAgentChat": "ErrAgentChat = errors.New(\"this command runs inside an agent chat; ask the owner to run it in their own terminal\")",
+          "var:internal/ownergate.ErrDeclined": "ErrDeclined = errors.New(\"declined\")",
+          "var:internal/ownergate.ErrNoTerminal": "ErrNoTerminal = errors.New(\"run this in your own terminal\")"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "os": "linux",
+    "reason": "Owners can give a chat a name with zalki name. A new package asks the owner to confirm the change in the terminal, and the name records are kept in their own folder."
   }
 ]

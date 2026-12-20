@@ -80,7 +80,7 @@ func newRootCommand(home string, argv ...string) *cobra.Command {
 		newSendCommand(opts), newListCommand(opts), newDoctorCommand(opts),
 		newPruneCommand(opts), newSetupCommand(opts), newInstallCommand(opts),
 		newUpgradeCommand(opts), newUninstallCommand(opts),
-		newPluginCommand(opts),
+		newPluginCommand(opts), newNameCommand(opts),
 		&cobra.Command{
 			Use: "version", Short: "Print the zalki build version", Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {

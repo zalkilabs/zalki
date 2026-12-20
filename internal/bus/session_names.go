@@ -28,6 +28,7 @@ func (s Store) nativeNames(sessions []model.Session) {
 			v.Name, v.NameSource = name, source
 		}
 	}
+	withOwnerNames(s, sessions)
 }
 
 // resolve runs under the journal lock so ambiguity detection and reservation
@@ -55,6 +56,7 @@ func (s Store) resolve(destination string) (model.Session, error) {
 			matches = append(matches, session)
 		}
 	}
+	matches = withOwnerHolder(s, sessions, matches, name, kind)
 	if len(matches) == 1 {
 		return resolvedSession(s, matches[0])
 	}
