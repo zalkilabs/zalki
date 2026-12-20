@@ -54,6 +54,9 @@ func validateTransportApprovalTarget(store Store, msg model.Message) error {
 	if err := checkPluginMessageDelivery(store, msg); err != nil {
 		return err
 	}
+	if err := replaceFence(store, msg.To); err != nil {
+		return err
+	}
 	current, err := store.session(msg.To)
 	if err != nil {
 		return err

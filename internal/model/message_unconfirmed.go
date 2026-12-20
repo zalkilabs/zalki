@@ -9,6 +9,9 @@ const UnconfirmedNote = "Zalki could not confirm delivery. The message may have 
 // RestartedChatNote is what the sender reads when a replacement makes a pending delivery uncertain.
 const RestartedChatNote = "This chat restarted. The message may have arrived. Check with the recipient before sending it again."
 
+// ReplacedChatNote is what the sender reads when the owner replaces a chat while a message waits for it.
+const ReplacedChatNote = "This chat was replaced. The message may have arrived. Check before sending it again."
+
 // ClosedChatNote is what the sender reads while a message waits for a chat that was closed.
 const ClosedChatNote = "Queued. The chat is closed."
 
@@ -24,6 +27,16 @@ func (msg *Message) SettleReplaced() error {
 		return NewError(CodeInvalidTransition, "only a pending delivery can be settled on replacement")
 	}
 	msg.settleUnknown(RestartedChatNote)
+	return nil
+}
+
+// SettleReplacedByOwner ends a delivery with no outcome when the owner replaces the chat: a
+// pending delivery or an open attempt. The old chat may have read the body.
+func (msg *Message) SettleReplacedByOwner() error {
+	if !msg.WaitsForHook() && !msg.IsOpenAttempt() {
+		return NewError(CodeInvalidTransition, "only a delivery with no outcome can be settled on replacement")
+	}
+	msg.settleUnknown(ReplacedChatNote)
 	return nil
 }
 

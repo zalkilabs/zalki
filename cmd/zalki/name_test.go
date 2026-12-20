@@ -86,8 +86,8 @@ func TestNameAsksWithTheFullIDAndThenGivesTheName(t *testing.T) {
 	state, ids := nameState(t)
 	gate := &fakeGate{allowed: true, method: "terminal"}
 	useGate(t, gate)
-	out, err := runName(t, state, "name", ids[0], "studio-director")
-	if err != nil || out != "Done. \"studio-director\" reaches "+ids[0]+".\n" {
+	out, err := runName(t, state, "name", ids[0], "web-app")
+	if err != nil || out != "Done. \"web-app\" reaches "+ids[0]+".\n" {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
 	if len(gate.asked) != 1 {
@@ -95,11 +95,11 @@ func TestNameAsksWithTheFullIDAndThenGivesTheName(t *testing.T) {
 	}
 	asked := gate.asked[0]
 	if len(asked.Screen) != 1 || !strings.HasPrefix(asked.Screen[0], "Chat  "+ids[0]+"  codex  ") || !strings.Contains(asked.Screen[0], "/work/studio") ||
-		asked.Question != `Give the name "studio-director" to this chat? [y/N]` || !strings.Contains(asked.Reason, ids[0]) {
+		asked.Question != `Give the name "web-app" to this chat? [y/N]` || !strings.Contains(asked.Reason, ids[0]) {
 		t.Fatalf("request = %+v", asked)
 	}
 	list, err := runName(t, state, "name")
-	if err != nil || !strings.Contains(list, "NAME") || !strings.Contains(list, "studio-director  "+ids[0]) {
+	if err != nil || !strings.Contains(list, "NAME") || !strings.Contains(list, "web-app  "+ids[0]) {
 		t.Fatalf("list = %q, %v", list, err)
 	}
 }

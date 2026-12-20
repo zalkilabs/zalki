@@ -110,6 +110,9 @@ func registerSessionWith(s Store, kind, id, cwd string, endpoint *model.Endpoint
 	full, native := session.ID, session.NativeID
 	preserved := false
 	err = s.locked(func() error {
+		if err := replaceFence(s, full); err != nil {
+			return err
+		}
 		current, err := s.session(full)
 		exists := err == nil
 		if err := registrationReadError(current, native, err); err != nil {
@@ -277,6 +280,9 @@ func newRegistration(s Store, kind, id, cwd string, endpoint *model.Endpoint, in
 const sessionStartHint = "use the actor and capability from your newest SessionStart Zalki context; older capabilities are void"
 
 func (s Store) authenticate(id, key string) (model.Session, error) {
+	if err := replaceFence(s, id); err != nil {
+		return model.Session{}, err
+	}
 	current, err := s.session(id)
 	if err != nil {
 		return current, actorLookupError(id, err)
@@ -357,9 +363,10 @@ func (s Store) sessionsWithWarnings() ([]model.Session, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	replaced := replacedIDs(s)
 	for _, v := range rows {
 		v.Liveness = s.sessionLiveness(v)
-		if !v.Retired && v.Liveness != model.LivenessExited {
+		if !v.Retired && v.Liveness != model.LivenessExited && !replaced[v.ID] {
 			v.KeyHash = ""
 			sessions = append(sessions, v)
 		}

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/zalkilabs/zalki/internal/agent"
 	"github.com/zalkilabs/zalki/internal/model"
 )
 
@@ -73,11 +74,18 @@ func (s *Service) deliverReserved(ctx context.Context, msg model.Message, target
 	if err != nil {
 		return s.Store.Finish(id, model.Receipt{At: model.Timestamp(), Status: model.StatusNotSent, Error: err.Error()}.WithCause(err))
 	}
-	target = current
+	return deliverToTarget(ctx, s, adapter, msg, current)
+}
+
+// deliverToTarget runs the delivery to a target that was just revalidated: the
+// first receipt of a hook delivery, the wake limits, the transport and its receipt.
+func deliverToTarget(ctx context.Context, s *Service, adapter agent.Adapter, msg model.Message, target model.Session) (model.Message, error) {
+	id := msg.ID
+	var err error
 	if target.Receive.HookDelivery {
 		msg, err = s.Store.Finish(id, model.Receipt{At: model.Timestamp(), Status: model.StatusPendingActivity})
-		if err != nil {
-			return msg, err
+		if err != nil || settledByReplacement(msg) {
+			return msg, err // A chat that was replaced meanwhile gets no transport.
 		}
 	}
 	deliver := adapter.Deliver
@@ -85,6 +93,9 @@ func (s *Service) deliverReserved(ctx context.Context, msg model.Message, target
 	if s.Deliver != nil && target.Receive.Inbox == model.InboxNative {
 		deliver = s.Deliver
 	}
+	// The last check under the journal lock is the point where the message is on its
+	// way. A replacement that is recorded after it cannot recall the message, so a
+	// late receipt ends as unknown. The lock is not held over the transport.
 	note, deferred := checkWakeLimits(s.Store, msg, target)
 	receipt := model.NewReceipt(model.StatusPendingActivity)
 	if deferred {
@@ -137,6 +148,9 @@ func (s *Service) revalidateTarget(id string, target model.Session) (current mod
 			return err
 		}
 		if err := checkPluginMessageDelivery(s.Store, stored); err != nil {
+			return err
+		}
+		if err := replaceFence(s.Store, target.ID); err != nil {
 			return err
 		}
 		current, err = s.Store.session(target.ID)

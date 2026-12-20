@@ -246,6 +246,12 @@ func (s Store) Finish(id string, receipt model.Receipt) (model.Message, error) {
 		if err != nil {
 			return err
 		}
+		if settledByReplacement(msg) {
+			return nil // The chat was replaced while the message was on its way: the outcome stays unknown.
+		}
+		if settled, err := finishForReplacedChat(s, &msg, receipt); err != nil || settled {
+			return err
+		}
 		candidate := msg
 		if err := candidate.ApplyReceipt(receipt); err != nil {
 			return err

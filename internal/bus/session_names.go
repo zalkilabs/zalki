@@ -35,6 +35,9 @@ func (s Store) nativeNames(sessions []model.Session) {
 // share a registry snapshot. Only registered sessions can be addressed by name.
 func (s Store) resolve(destination string) (model.Session, error) {
 	if _, err := s.sessionRecordPath(destination); err == nil {
+		if err := replaceFence(s, destination); err != nil {
+			return model.Session{}, err
+		}
 		return s.session(destination) // Exact IDs always win over names.
 	}
 	kind, name := "", destination
@@ -50,13 +53,7 @@ func (s Store) resolve(destination string) (model.Session, error) {
 	if err != nil {
 		return model.Session{}, err
 	}
-	var matches []model.Session
-	for _, session := range sessions {
-		if session.Name == name && (kind == "" || session.Kind == kind) {
-			matches = append(matches, session)
-		}
-	}
-	matches = withOwnerHolder(s, sessions, matches, name, kind)
+	matches := nameHolders(s, sessions, name, kind)
 	if len(matches) == 1 {
 		return resolvedSession(s, matches[0])
 	}
@@ -77,7 +74,11 @@ func (s Store) resolve(destination string) (model.Session, error) {
 
 // Discovery copies redact Grok native identity and credentials. Reload the
 // exact match under the resolution lock before reservation checks admission.
+// A name that reaches a replaced chat is refused here, as its exact address is.
 func resolvedSession(s Store, target model.Session) (model.Session, error) {
+	if err := replaceFence(s, target.ID); err != nil {
+		return model.Session{}, err // A replaced chat that is still listed gets no new message by its name.
+	}
 	if target.Kind == "grok" {
 		return s.session(target.ID)
 	}
