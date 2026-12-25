@@ -73,6 +73,15 @@ func (s Store) lifecycleSession(actor, kind string) (model.Session, bool, error)
 	return v, true, nil
 }
 
+// keepRetiredWhenReplaced stops a prompt from bringing a replaced chat back,
+// whatever its client does.
+func keepRetiredWhenReplaced(s Store, id string, change agent.LifecycleChange) agent.LifecycleChange {
+	if _, replaced, err := replacementOf(s, id); (replaced || err != nil) && change.Transition == agent.TransitionPromptReactivate {
+		change.Transition = agent.TransitionNone
+	}
+	return change
+}
+
 func (h hookRuntime) ApplyLifecycle(policy func(model.SessionView) (agent.LifecycleChange, error)) error {
 	return h.store.locked(func() error {
 		v, ok, err := lifecycleSessionForHook(h)
@@ -87,6 +96,7 @@ func (h hookRuntime) ApplyLifecycle(policy func(model.SessionView) (agent.Lifecy
 		if !transitionAllowed(h.event, change.Transition) {
 			return model.NewError(model.CodeInvalidTransition, "lifecycle transition is not allowed for this hook event")
 		}
+		change = keepRetiredWhenReplaced(h.store, v.ID, change)
 		if change.Transition == agent.TransitionNone && change.AdapterState == nil && !change.EndListener {
 			return h.changeListenerState(v, snapshot.ListenerState, change)
 		}

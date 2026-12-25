@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -78,17 +77,6 @@ func readOwnerName(s Store, path string) (OwnerName, error) {
 	return record, nil
 }
 
-// ownerNamesDir checks the names folder before anything is read from it or
-// removed in it. A folder that is not there is fine; a link, or a folder that
-// is not private, is an error.
-func ownerNamesDir(s Store) (missing bool, err error) {
-	dir := filepath.Join(s.dir, namesDir)
-	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
-		return true, nil
-	}
-	return false, fsutil.CheckPrivateDir(dir)
-}
-
 // OwnerNames lists the owner names by name, and how many files were skipped
 // because they were not valid records.
 func (s Store) OwnerNames() ([]OwnerName, int, error) {
@@ -105,7 +93,7 @@ func (s Store) OwnerNames() ([]OwnerName, int, error) {
 // counted. A folder that is not trusted is an error; a folder that is not
 // there has no names.
 func readOwnerNames(s Store) ([]OwnerName, int, error) {
-	if missing, err := ownerNamesDir(s); missing || err != nil {
+	if missing, err := stateFolderState(s, namesDir); missing || err != nil {
 		return nil, 0, err
 	}
 	entries, err := os.ReadDir(filepath.Join(s.dir, namesDir))
@@ -129,45 +117,18 @@ func readOwnerNames(s Store) ([]OwnerName, int, error) {
 	return names, skipped, nil
 }
 
-// withOwnerNames gives a chat its owner name in the discovery view when its
-// client gave it no name. A chat with a name of its own keeps it; the owner name
-// still routes (see resolve).
+// withOwnerNames gives a chat the name that reaches it in the discovery view when
+// its client gave it no name: the name the owner gave it, or the name of a
+// replacement. A chat with a name of its own keeps it; the name still routes (see
+// resolve).
 func withOwnerNames(s Store, sessions []model.Session) {
-	names, _, _ := readOwnerNames(s)
-	for _, record := range names {
+	for _, routed := range routedNames(s) {
 		for i := range sessions {
-			if sessions[i].ID == record.ID && sessions[i].Name == "" {
-				sessions[i].Name, sessions[i].NameSource = record.Name, ownerNameSource
+			if sessions[i].ID == routed.id && sessions[i].Name == "" {
+				sessions[i].Name, sessions[i].NameSource = routed.name, ownerNameSource
 			}
 		}
 	}
-}
-
-// withOwnerHolder adds the chat that the owner gave the name to the chats that have the
-// name already, once, when its kind fits.
-func withOwnerHolder(s Store, sessions, matches []model.Session, name, kind string) []model.Session {
-	owner, ok := ownerNamed(s, sessions, name)
-	if !ok || (kind != "" && owner.Kind != kind) || slices.ContainsFunc(matches, func(v model.Session) bool { return v.ID == owner.ID }) {
-		return matches
-	}
-	return append(matches, owner)
-}
-
-// ownerNamed is the live session that the owner gave the name, if there is one.
-func ownerNamed(s Store, sessions []model.Session, name string) (model.Session, bool) {
-	if missing, err := ownerNamesDir(s); missing || err != nil {
-		return model.Session{}, false
-	}
-	record, err := readOwnerName(s, ownerNameFile(s, name))
-	if err != nil {
-		return model.Session{}, false
-	}
-	for _, v := range sessions {
-		if v.ID == record.ID {
-			return v, true
-		}
-	}
-	return model.Session{}, false
 }
 
 // PlanName builds the plan to give the chat id the name. It changes nothing.
@@ -291,8 +252,8 @@ func planName(s Store, id, name string) (NamePlan, error) {
 		return plan, nil
 	}
 	var others []model.Session
-	for _, v := range live {
-		if v.Name == name && v.ID != id {
+	for _, v := range nameHolders(s, live, name, "") {
+		if v.ID != id {
 			others = append(others, v)
 			facts = append(facts, v.ID)
 		}
@@ -368,7 +329,7 @@ func checkOwnerRecords(s Store, id, name string) (bool, error) {
 }
 
 func planRemoval(s Store, name string) (NamePlan, error) {
-	missing, err := ownerNamesDir(s)
+	missing, err := stateFolderState(s, namesDir)
 	if err != nil {
 		return NamePlan{}, err
 	}

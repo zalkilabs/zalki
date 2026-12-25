@@ -57,14 +57,14 @@ func TestOwnerNameRoutesToTheChatByNameAndByKind(t *testing.T) {
 	store := fixtureStore(t)
 	codex, _ := register(t, store, "codex")
 	register(t, store, "claude")
-	nameChat(t, store, codex.ID, "studio-director")
-	if got := resolvedID(t, store, "studio-director"); got != codex.ID {
+	nameChat(t, store, codex.ID, "web-app")
+	if got := resolvedID(t, store, "web-app"); got != codex.ID {
 		t.Fatalf("by name = %s, want %s", got, codex.ID)
 	}
-	if got := resolvedID(t, store, "codex:studio-director"); got != codex.ID {
+	if got := resolvedID(t, store, "codex:web-app"); got != codex.ID {
 		t.Fatalf("by kind and name = %s, want %s", got, codex.ID)
 	}
-	wantNameRefusal(t, nameResolveError(t, store, "claude:studio-director"), model.CodeUnavailable, "no registered session named")
+	wantNameRefusal(t, nameResolveError(t, store, "claude:web-app"), model.CodeUnavailable, "no registered session named")
 	if got := resolvedID(t, store, codex.ID); got != codex.ID {
 		t.Fatalf("exact ID = %s", got)
 	}
@@ -104,7 +104,7 @@ func TestOwnerNameShowsAsTheNameOnlyWhenTheChatHasNone(t *testing.T) {
 func TestOwnerNameIsOneStrictPrivateRecord(t *testing.T) {
 	store := fixtureStore(t)
 	v, _ := register(t, store, "codex")
-	nameChat(t, store, v.ID, "studio-director")
+	nameChat(t, store, v.ID, "web-app")
 	entries, err := os.ReadDir(filepath.Join(store.dir, namesDir))
 	if err != nil || len(entries) != 1 || len(entries[0].Name()) != 32+len(".json") {
 		t.Fatalf("names folder: %v, %v", err, entries)
@@ -117,7 +117,7 @@ func TestOwnerNameIsOneStrictPrivateRecord(t *testing.T) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if len(raw) != 6 || raw["schema"] != float64(1) || raw["name"] != "studio-director" || raw["proof"] != "terminal" || raw["id"] != v.ID || raw["generation"] != v.Generation || raw["at"] == "" {
+	if len(raw) != 6 || raw["schema"] != float64(1) || raw["name"] != "web-app" || raw["proof"] != "terminal" || raw["id"] != v.ID || raw["generation"] != v.Generation || raw["at"] == "" {
 		t.Fatalf("record = %s", data)
 	}
 }
@@ -637,9 +637,9 @@ func TestSendByOwnerNameReachesTheChatAndTheSenderShowsItsOwnerName(t *testing.T
 	service := newTestService(t)
 	store := service.Store
 	from, fromKey, to, _ := registerPair(t, store, "claude", "codex")
-	nameChat(t, store, to.ID, "studio-director")
+	nameChat(t, store, to.ID, "web-app")
 	nameChat(t, store, from.ID, "the-manager")
-	msg, err := service.Send(t.Context(), SendRequest{Actor: from.ID, Capability: fromKey, To: "studio-director", MessageID: newID(), Body: "ping"})
+	msg, err := service.Send(t.Context(), SendRequest{Actor: from.ID, Capability: fromKey, To: "web-app", MessageID: newID(), Body: "ping"})
 	if err != nil || msg.To != to.ID {
 		t.Fatalf("message = %+v, err = %v", msg, err)
 	}

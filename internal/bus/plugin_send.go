@@ -129,6 +129,9 @@ type pluginTargetRead struct {
 }
 
 func preflightPluginAdmission(s Store, to string) (pluginTargetRead, error) {
+	if err := replaceFence(s, to); err != nil {
+		return pluginTargetRead{}, err // A new request to a replaced chat debits and reserves nothing.
+	}
 	target, err := s.session(to)
 	read := pluginTargetRead{target, err}
 	if errors.Is(err, os.ErrNotExist) {

@@ -12576,5 +12576,153 @@
     },
     "os": "linux",
     "reason": "Owners can give a chat a name with zalki name. A new package asks the owner to confirm the change in the terminal, and the name records are kept in their own folder."
+  },
+  {
+    "base_commit": "e5c2d90367d05518c90c3afe5c824e28b550118e",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ReplaceChat",
+          "internal/bus.ReplacePlan",
+          "internal/bus.Store.CommitReplace",
+          "internal/bus.Store.PlanReplace",
+          "internal/bus.replacedError.Error",
+          "internal/bus.replacedError.Unwrap",
+          "internal/model.Message.SettleReplacedByOwner",
+          "internal/model.ReplacedChatNote"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.replacedError": {
+            "Files": 1,
+            "Methods": 2
+          }
+        },
+        "changed": {
+          "internal/bus.Store": {
+            "after": {
+              "Files": 30,
+              "Methods": 92
+            },
+            "before": {
+              "Files": 29,
+              "Methods": 90
+            }
+          },
+          "internal/model.Message": {
+            "after": {
+              "Files": 3,
+              "Methods": 17
+            },
+            "before": {
+              "Files": 3,
+              "Methods": 16
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.ReplacedChatNote": "const ReplacedChatNote = \"This chat was replaced. The message may have arrived. Check before sending it again.\"",
+          "function:internal/bus.Store.CommitReplace": "func(Store) func(plan ReplacePlan, proof string) error",
+          "function:internal/bus.Store.PlanReplace": "func(Store) func(old, next, name string) (ReplacePlan, error)",
+          "function:internal/bus.replacedError.Error": "func(replacedError) func() string",
+          "function:internal/bus.replacedError.Unwrap": "func(replacedError) func() error",
+          "function:internal/model.Message.SettleReplacedByOwner": "func(*Message) func() error",
+          "type:internal/bus.ReplaceChat": "ReplaceChat struct{ ID, Kind, CWD, Name, State string }",
+          "type:internal/bus.ReplacePlan": "ReplacePlan struct {\n\tDone\t\tbool\n\tName\t\tstring\n\tOld, New\tReplaceChat\n\tasked\t\tstring\n\tfacts\t\tstring\n}"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "os": "darwin",
+    "reason": "A replaced chat keeps a record, so its old address refuses messages and says where to send instead, and its names reach the new chat."
+  },
+  {
+    "base_commit": "e5c2d90367d05518c90c3afe5c824e28b550118e",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ReplaceChat",
+          "internal/bus.ReplacePlan",
+          "internal/bus.Store.CommitReplace",
+          "internal/bus.Store.PlanReplace",
+          "internal/bus.replacedError.Error",
+          "internal/bus.replacedError.Unwrap",
+          "internal/model.Message.SettleReplacedByOwner",
+          "internal/model.ReplacedChatNote"
+        ],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {
+          "internal/bus.replacedError": {
+            "Files": 1,
+            "Methods": 2
+          }
+        },
+        "changed": {
+          "internal/bus.Store": {
+            "after": {
+              "Files": 30,
+              "Methods": 92
+            },
+            "before": {
+              "Files": 29,
+              "Methods": 90
+            }
+          },
+          "internal/model.Message": {
+            "after": {
+              "Files": 3,
+              "Methods": 17
+            },
+            "before": {
+              "Files": 3,
+              "Methods": 16
+            }
+          }
+        },
+        "removed": {}
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.ReplacedChatNote": "const ReplacedChatNote = \"This chat was replaced. The message may have arrived. Check before sending it again.\"",
+          "function:internal/bus.Store.CommitReplace": "func(Store) func(plan ReplacePlan, proof string) error",
+          "function:internal/bus.Store.PlanReplace": "func(Store) func(old, next, name string) (ReplacePlan, error)",
+          "function:internal/bus.replacedError.Error": "func(replacedError) func() string",
+          "function:internal/bus.replacedError.Unwrap": "func(replacedError) func() error",
+          "function:internal/model.Message.SettleReplacedByOwner": "func(*Message) func() error",
+          "type:internal/bus.ReplaceChat": "ReplaceChat struct{ ID, Kind, CWD, Name, State string }",
+          "type:internal/bus.ReplacePlan": "ReplacePlan struct {\n\tDone\t\tbool\n\tName\t\tstring\n\tOld, New\tReplaceChat\n\tasked\t\tstring\n\tfacts\t\tstring\n}"
+        },
+        "changed": {},
+        "removed": {}
+      }
+    },
+    "os": "linux",
+    "reason": "A replaced chat keeps a record, so its old address refuses messages and says where to send instead, and its names reach the new chat."
   }
 ]

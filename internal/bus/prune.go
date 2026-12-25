@@ -145,6 +145,15 @@ func (r *pruneRun) execute() error {
 // sweepSessions retires due sessions and releases leftover leases in ID order.
 // It settles messages before deleting expired records, so an interrupted
 // settlement can still use those records to prove a generation change.
+// repairReplaced finishes the replacements that a crash left half done.
+// A dry run changes nothing.
+func repairReplaced(r *pruneRun) error {
+	if r.dryRun {
+		return nil
+	}
+	return repairReplacements(r.store)
+}
+
 func (r *pruneRun) sweepSessions(sessions []model.Session) error {
 	var expired []model.Session
 	for _, v := range sessions {
@@ -161,6 +170,9 @@ func (r *pruneRun) sweepSessions(sessions []model.Session) error {
 		if err != nil {
 			return err
 		}
+	}
+	if err := repairReplaced(r); err != nil {
+		return err
 	}
 	if err := settleWaitingMessages(r, sessions); err != nil {
 		return err

@@ -20,6 +20,9 @@ func prepareHookRuntime(s Store, kind, actor string, event agent.HookInput) (hoo
 	err := s.locked(func() error {
 		v, err := s.session(actor)
 		if errors.Is(err, os.ErrNotExist) && event.AllowRegistration && (event.Event == "UserPromptSubmit" || event.Event == "Activity") {
+			if err := fenceRegistration(s, actor); err != nil {
+				return err
+			}
 			v, err = registerPromptAbsent(s, kind, actor, event, time.Now().UTC(), fsutil.WriteAtomic)
 			h.registered = err == nil
 		}
@@ -37,6 +40,20 @@ func prepareHookRuntime(s Store, kind, actor string, event agent.HookInput) (hoo
 		return nil
 	})
 	return h, err
+}
+
+// fenceRegistration stops a prompt or activity hook from registering a chat that was
+// replaced: its record is the reason it has no row. The hook is then stale, as for
+// any chat core does not know. A record that cannot be read stops it with an error.
+func fenceRegistration(s Store, actor string) error {
+	_, replaced, err := replacementOf(s, actor)
+	if err != nil {
+		return err
+	}
+	if replaced {
+		return errStaleHook
+	}
+	return nil
 }
 
 // The caller already proved ENOENT under the existing Store lock. Construction
@@ -98,6 +115,9 @@ func (s *Service) startOnPrompt(kind string, adapter agent.Adapter, hooks agent.
 // needsStart says whether core has no record of the chat or only a retired one. A record that cannot be
 // read is not a reason to start the chat again.
 func needsStart(s Store, id string) bool {
+	if _, replaced, err := replacementOf(s, id); replaced || err != nil {
+		return false
+	}
 	v, err := s.session(id)
 	if errors.Is(err, os.ErrNotExist) {
 		return true

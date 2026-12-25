@@ -91,3 +91,27 @@ func TestOnlyAnOpenAttemptIsSettledAsUnconfirmed(t *testing.T) {
 		t.Fatal("a second settle must be refused")
 	}
 }
+
+// A replacement ends only a delivery that has no outcome yet: an open attempt or a pending hook delivery.
+// A final message is not changed, and the note says that the message may have arrived.
+func TestAReplacementSettlesOnlyADeliveryWithNoOutcome(t *testing.T) {
+	for name, test := range map[string]struct {
+		msg     Message
+		settled bool
+	}{
+		"open attempt":     {attemptAgo(time.Minute), true},
+		"pending delivery": {Message{Status: StatusPendingActivity}, true},
+		"submitted":        {Message{Status: StatusSubmitted}, false},
+		"not sent":         {Message{Status: StatusNotSent}, false},
+		"acknowledged":     {Message{Status: StatusPendingActivity, AcknowledgedAt: "2026-12-09T11:00:00Z"}, false},
+		"held":             {Message{Status: StatusApprovalBlocked, Held: true}, false},
+	} {
+		err := test.msg.SettleReplacedByOwner()
+		switch {
+		case test.settled && (err != nil || test.msg.Status != StatusUnknownTimeout || test.msg.Receipt == nil || test.msg.Receipt.Error != ReplacedChatNote || test.msg.Held):
+			t.Errorf("%s: settled as %+v (%v)", name, test.msg, err)
+		case !test.settled && (err == nil || test.msg.Receipt != nil):
+			t.Errorf("%s: was settled: %+v (%v)", name, test.msg, err)
+		}
+	}
+}

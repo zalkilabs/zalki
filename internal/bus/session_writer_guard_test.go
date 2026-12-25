@@ -24,7 +24,7 @@ func TestSessionWriterInventory(t *testing.T) {
 		"process.go:rememberOwner": 1, "process.go:rememberOwnerFor": 1, "prune.go:sweepRetired": 1, "prune.go:retireIfDue": 1,
 		"event_commit.go:saveSessionWith": 1, "event_commit.go:saveSessionFor": 1,
 		"session.go:publishRegistration": 1, "session.go:updateSession": 1, "session.go:saveSession": 1,
-		"session_names.go:hookName": 1, "task.go:SetTask": 1,
+		"session_names.go:hookName": 1, "task.go:SetTask": 1, "replacements.go:retireReplaced": 1, // retire the chat that a replacement ended
 	}
 	found := map[string]int{}
 	files, err := filepath.Glob("*.go")

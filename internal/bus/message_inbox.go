@@ -315,6 +315,9 @@ func (s Store) EmitPending(actor string) (string, error) {
 // unreachable target ends here with no error), read the pending messages,
 // then emit them into out.
 func (q inboxReader) emitPendingLocked(actor string, out *strings.Builder) error {
+	if _, replaced, err := replacementOf(q.store, actor); err != nil || replaced {
+		return err // A replaced chat is given nothing.
+	}
 	current, err := q.store.session(actor)
 	if err != nil {
 		return err
