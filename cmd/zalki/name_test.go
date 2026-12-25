@@ -204,26 +204,32 @@ func TestNameTextIsPlainForAHostileName(t *testing.T) {
 	}
 }
 
-// Nothing can skip the question: the command has one flag, and the code has no
-// switch, flag or variable that answers for the owner.
+// Nothing can skip the question: each command has only the flags below, and the
+// code has no switch, flag or variable that answers for the owner.
 func TestNothingSkipsTheOwnerQuestion(t *testing.T) {
 	root := newRootCommand(t.TempDir())
-	command, _, err := root.Find([]string{"name"})
-	if err != nil || command == root {
-		t.Fatalf("no name command: %v", err)
-	}
-	var flags []string
-	command.Flags().VisitAll(func(f *pflag.Flag) { flags = append(flags, f.Name) })
-	slices.Sort(flags)
-	if !slices.Equal(flags, []string{"remove"}) {
-		t.Fatalf("flags = %v", flags)
+	for _, c := range []struct {
+		name  string
+		flags []string
+		file  string
+	}{{"name", []string{"remove"}, "name.go"}, {"replace", []string{"name"}, "replace.go"}} {
+		command, _, err := root.Find([]string{c.name})
+		if err != nil || command == root {
+			t.Fatalf("no %s command: %v", c.name, err)
+		}
+		var flags []string
+		command.Flags().VisitAll(func(f *pflag.Flag) { flags = append(flags, f.Name) })
+		slices.Sort(flags)
+		if !slices.Equal(flags, c.flags) {
+			t.Fatalf("%s flags = %v", c.name, flags)
+		}
 	}
 	for _, f := range []string{"yes", "force", "y"} {
 		if root.PersistentFlags().Lookup(f) != nil {
 			t.Fatalf("root has --%s", f)
 		}
 	}
-	for _, file := range []string{"name.go", "../../internal/ownergate/gate.go", "../../internal/ownergate/terminal.go"} {
+	for _, file := range []string{"name.go", "replace.go", "../../internal/ownergate/gate.go", "../../internal/ownergate/terminal.go"} {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

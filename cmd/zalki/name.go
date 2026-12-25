@@ -14,6 +14,12 @@ import (
 // needTerminalText is what the owner reads when there is no terminal to ask at.
 const needTerminalText = "Run this in your own terminal."
 
+// ownerHome is the owner's home folder, used to shorten the folders on a screen.
+func ownerHome() string {
+	home, _ := os.UserHomeDir()
+	return home
+}
+
 // newOwnerGate is how a command asks the owner. Tests replace it.
 var newOwnerGate = func() ownergate.Gate { return ownergate.Terminal{} }
 
@@ -91,8 +97,7 @@ func changeName(cmd *cobra.Command, store namePort, plan bus.NamePlan, planErr e
 		_, err := fmt.Fprintln(out, "Already done.")
 		return err
 	}
-	home, _ := os.UserHomeDir()
-	method, err := newOwnerGate().Confirm(cmd.Context(), nameRequest(plan, home))
+	method, err := newOwnerGate().Confirm(cmd.Context(), nameRequest(plan, ownerHome()))
 	switch {
 	case errors.Is(err, ownergate.ErrDeclined):
 		_, _ = fmt.Fprintln(out, "Nothing changed.")
