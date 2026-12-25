@@ -56,7 +56,7 @@ func TestAntigravityIdleWakeStrictness(t *testing.T) {
 	}
 	input := fixtureInput(t, nil)
 	fixtureFile(t, input, `{"antigravity":{"wake":true}}`)
-	if _, err := Load(input); err == nil || !strings.Contains(err.Error(), "Allowed keys are idle_wake") {
+	if _, err := Load(input); err == nil || !strings.Contains(err.Error(), "Allowed keys are helper_start_wait, idle_wake, wakes_per_hour") {
 		t.Fatalf("an unknown antigravity key was accepted: %v", err)
 	}
 }

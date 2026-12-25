@@ -166,7 +166,7 @@ func (a Adapter) deliverCodex(ctx context.Context, msg model.Message, target mod
 	if !a.allowQueueFallback {
 		reason := "Codex app-server delivery is unavailable for this session and the queue fallback is off."
 		if waitForResume {
-			reason = "The Codex chat is not loaded right now. The queue fallback is off, so the message was not sent."
+			reason = "Not sent: this Codex chat cannot take a direct message right now, and the queue fallback is off."
 		}
 		return a.queueFallbackRefusal(reason)
 	}

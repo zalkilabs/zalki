@@ -140,8 +140,9 @@ type configShowOutput struct {
 		} `json:"wakes"`
 		// Antigravity comes after wakes: its own wake limit adds to those.
 		Antigravity struct {
-			IdleWake     config.Value[bool] `json:"idle_wake"`
-			WakesPerHour config.Value[int]  `json:"wakes_per_hour"`
+			IdleWake        config.Value[bool]   `json:"idle_wake"`
+			WakesPerHour    config.Value[int]    `json:"wakes_per_hour"`
+			HelperStartWait config.Value[string] `json:"helper_start_wait"`
 		} `json:"antigravity"`
 	} `json:"settings"`
 }
@@ -167,6 +168,7 @@ func configOutput(snapshot config.Snapshot) configShowOutput {
 	output.Settings.Wakes.PerPairPerHour = snapshot.Settings.WakesPerPair
 	output.Settings.Wakes.PerReceiverPerHour = snapshot.Settings.WakesPerReceiver
 	output.Settings.Antigravity.WakesPerHour = snapshot.Settings.AntigravityWakesPerHour
+	output.Settings.Antigravity.HelperStartWait = durationValue(snapshot.Settings.AntigravityHelperStartWait)
 	output.Settings.Logging.MaxFileBytes = snapshot.Settings.LogMaxFileBytes
 	output.Settings.Logging.OldFiles = snapshot.Settings.LogOldFiles
 	output.Settings.Plugins.FeedWriteTimeout = durationValue(snapshot.Settings.FeedWriteTimeout)

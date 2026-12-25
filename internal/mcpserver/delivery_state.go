@@ -57,9 +57,18 @@ func deliveryState(msg model.Message) DeliveryState {
 	return stateUnknown
 }
 
+// earlierCodexResumeQueueNote is the text that an earlier version stored in the
+// receipt of a message that waits in the queue of a Codex chat. Such a message can
+// still be unread after an upgrade, so it is still known as queued. Only the
+// current note is ever shown.
+const earlierCodexResumeQueueNote = "The Codex chat is not loaded right now. The message waits until the chat is resumed."
+
 func codexResumeQueued(message model.Message) bool {
-	return message.Status == model.StatusSubmitted && message.Receipt != nil &&
-		message.Receipt.Output == model.CodexResumeQueueNote && strings.HasPrefix(message.To, "codex:")
+	if message.Status != model.StatusSubmitted || message.Receipt == nil || !strings.HasPrefix(message.To, "codex:") {
+		return false
+	}
+	output := message.Receipt.Output
+	return output == model.CodexResumeQueueNote || output == earlierCodexResumeQueueNote
 }
 
 // DeliveryReceipt is the result of send_message, reply_message and ack_message.

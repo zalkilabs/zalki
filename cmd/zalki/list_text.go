@@ -50,7 +50,7 @@ func listContext(cmd *cobra.Command) context.Context {
 // chatFacts is what the clients say about the chats of one listing, for sure. A
 // chat that is in none of them has no fact.
 type chatFacts struct {
-	notLoaded map[string]bool // the chat is not loaded in its client's background service
+	notLoaded map[string]bool // the chat is not loaded in its client's background service: it takes no direct message
 	archived  map[string]bool // the chat was archived in its client
 }
 
@@ -63,8 +63,9 @@ func listedChatFacts(cmd *cobra.Command, port diagnosticsPort, sessions []model.
 
 // listStateWord is the state of a session as the list shows it. A ready or busy
 // chat that its client proves was archived shows "archived"; one that its client
-// says is not loaded right now shows "not loaded". A chat in an approval state
-// keeps its word.
+// says is not loaded right now shows "no direct send": a closed chat and a chat
+// that runs outside the background service both look like this, and neither takes
+// a direct message. A chat in an approval state keeps its word.
 func listStateWord(s model.Session, facts chatFacts, limits bus.SessionLimits, now time.Time) string {
 	word := sessionStateWord(s, limits, now)
 	if word == "ready" || word == "busy" || strings.HasPrefix(word, "busy (") {
@@ -72,7 +73,7 @@ func listStateWord(s model.Session, facts chatFacts, limits bus.SessionLimits, n
 		case facts.archived[s.ID]:
 			return "archived"
 		case facts.notLoaded[s.ID]:
-			return "not loaded"
+			return "no direct send"
 		}
 	}
 	return word

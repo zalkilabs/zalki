@@ -12724,5 +12724,83 @@
     },
     "os": "linux",
     "reason": "A replaced chat keeps a record, so its old address refuses messages and says where to send instead, and its names reach the new chat."
+  },
+  {
+    "base_commit": "11552aaffbcf12666cb268f5d1871b75b588781e",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "const:internal/model.CodexResumeQueueNote": {
+            "after": "const CodexResumeQueueNote = \"Queued. The Codex chat gets the message at its next turn, or when it is resumed.\"",
+            "before": "const CodexResumeQueueNote = \"The Codex chat is not loaded right now. The message waits until the chat is resumed.\""
+          },
+          "type:internal/config.Settings": {
+            "after": "Settings struct {\n\tAntigravityIdleWake\t\tValue[bool]\n\tCodexAllowQueueFallback\t\tValue[bool]\n\tCodexDaemonRestartWait\t\tValue[time.Duration]\n\tCodexDaemonCheckWait\t\tValue[time.Duration]\n\tMaxBodyBytes\t\t\tValue[int]\n\tUnconfirmedAfter\t\tValue[time.Duration]\n\tLogLevel\t\t\tValue[string]\n\tLogFile\t\t\t\tValue[string]\n\tLogFileFromState\t\tbool\n\tRetiredOlderThan\t\tValue[time.Duration]\n\tBusyStaleAfter\t\t\tValue[time.Duration]\n\tInactiveWarningAfter\t\tValue[time.Duration]\n\tHideIdleAfter\t\t\tValue[time.Duration]\n\tWakesPerPair\t\t\tValue[int]\n\tWakesPerReceiver\t\tValue[int]\n\tAntigravityWakesPerHour\t\tValue[int]\n\tAntigravityHelperStartWait\tValue[time.Duration]\n\tSendsPerPair\t\t\tValue[int]\n\tSendsPerReceiver\t\tValue[int]\n\tWatchExpireAfter\t\tValue[time.Duration]\n\tLogMaxFileBytes\t\t\tValue[int]\n\tLogOldFiles\t\t\tValue[int]\n\tFeedWriteTimeout\t\tValue[time.Duration]\n\tPluginInstallTimeout\t\tValue[time.Duration]\n}",
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n\tAntigravityWakesPerHour\tValue[int]\n\tSendsPerPair\t\tValue[int]\n\tSendsPerReceiver\tValue[int]\n\tWatchExpireAfter\tValue[time.Duration]\n\tLogMaxFileBytes\t\tValue[int]\n\tLogOldFiles\t\tValue[int]\n\tFeedWriteTimeout\tValue[time.Duration]\n\tPluginInstallTimeout\tValue[time.Duration]\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "os": "darwin",
+    "reason": "The Antigravity helper start wait is a setting, and the queued note for a Codex chat no longer says the chat is not loaded."
+  },
+  {
+    "base_commit": "11552aaffbcf12666cb268f5d1871b75b588781e",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "const:internal/model.CodexResumeQueueNote": {
+            "after": "const CodexResumeQueueNote = \"Queued. The Codex chat gets the message at its next turn, or when it is resumed.\"",
+            "before": "const CodexResumeQueueNote = \"The Codex chat is not loaded right now. The message waits until the chat is resumed.\""
+          },
+          "type:internal/config.Settings": {
+            "after": "Settings struct {\n\tAntigravityIdleWake\t\tValue[bool]\n\tCodexAllowQueueFallback\t\tValue[bool]\n\tCodexDaemonRestartWait\t\tValue[time.Duration]\n\tCodexDaemonCheckWait\t\tValue[time.Duration]\n\tMaxBodyBytes\t\t\tValue[int]\n\tUnconfirmedAfter\t\tValue[time.Duration]\n\tLogLevel\t\t\tValue[string]\n\tLogFile\t\t\t\tValue[string]\n\tLogFileFromState\t\tbool\n\tRetiredOlderThan\t\tValue[time.Duration]\n\tBusyStaleAfter\t\t\tValue[time.Duration]\n\tInactiveWarningAfter\t\tValue[time.Duration]\n\tHideIdleAfter\t\t\tValue[time.Duration]\n\tWakesPerPair\t\t\tValue[int]\n\tWakesPerReceiver\t\tValue[int]\n\tAntigravityWakesPerHour\t\tValue[int]\n\tAntigravityHelperStartWait\tValue[time.Duration]\n\tSendsPerPair\t\t\tValue[int]\n\tSendsPerReceiver\t\tValue[int]\n\tWatchExpireAfter\t\tValue[time.Duration]\n\tLogMaxFileBytes\t\t\tValue[int]\n\tLogOldFiles\t\t\tValue[int]\n\tFeedWriteTimeout\t\tValue[time.Duration]\n\tPluginInstallTimeout\t\tValue[time.Duration]\n}",
+            "before": "Settings struct {\n\tAntigravityIdleWake\tValue[bool]\n\tCodexAllowQueueFallback\tValue[bool]\n\tCodexDaemonRestartWait\tValue[time.Duration]\n\tCodexDaemonCheckWait\tValue[time.Duration]\n\tMaxBodyBytes\t\tValue[int]\n\tUnconfirmedAfter\tValue[time.Duration]\n\tLogLevel\t\tValue[string]\n\tLogFile\t\t\tValue[string]\n\tLogFileFromState\tbool\n\tRetiredOlderThan\tValue[time.Duration]\n\tBusyStaleAfter\t\tValue[time.Duration]\n\tInactiveWarningAfter\tValue[time.Duration]\n\tHideIdleAfter\t\tValue[time.Duration]\n\tWakesPerPair\t\tValue[int]\n\tWakesPerReceiver\tValue[int]\n\tAntigravityWakesPerHour\tValue[int]\n\tSendsPerPair\t\tValue[int]\n\tSendsPerReceiver\tValue[int]\n\tWatchExpireAfter\tValue[time.Duration]\n\tLogMaxFileBytes\t\tValue[int]\n\tLogOldFiles\t\tValue[int]\n\tFeedWriteTimeout\tValue[time.Duration]\n\tPluginInstallTimeout\tValue[time.Duration]\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "os": "linux",
+    "reason": "The Antigravity helper start wait is a setting, and the queued note for a Codex chat no longer says the chat is not loaded."
   }
 ]

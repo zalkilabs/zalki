@@ -11,8 +11,9 @@ import (
 
 type fileSettings struct {
 	Antigravity struct {
-		IdleWake     *bool `json:"idle_wake"`
-		WakesPerHour *int  `json:"wakes_per_hour"`
+		HelperStartWait *string `json:"helper_start_wait"`
+		IdleWake        *bool   `json:"idle_wake"`
+		WakesPerHour    *int    `json:"wakes_per_hour"`
 	} `json:"antigravity"`
 	Codex struct {
 		AllowQueueFallback *bool   `json:"allow_queue_fallback"`
@@ -58,7 +59,7 @@ type fileSettings struct {
 
 var objectKeys = map[string][]string{
 	"":            {"antigravity", "codex", "list", "logging", "messages", "plugins", "prune", "sends", "sessions", "wakes", "watches"},
-	"antigravity": {"idle_wake", "wakes_per_hour"},
+	"antigravity": {"helper_start_wait", "idle_wake", "wakes_per_hour"},
 	"codex":       {"allow_queue_fallback", "daemon_check_wait", "daemon_restart_wait"},
 	"list":        {"hide_idle_after"},
 	"logging":     {"file", "level", "max_file_bytes", "old_files"},

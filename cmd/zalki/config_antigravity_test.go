@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zalkilabs/zalki/internal/config"
@@ -31,6 +32,23 @@ func TestConfigUnsetShowsTheIdleWakeDefault(t *testing.T) {
 	}
 	out, diagnostic, err := execute(t, home, "", "--config", path, "config", "unset", "antigravity.idle_wake")
 	want := "Done: antigravity.idle_wake is back to its default, true.\nNext: restart or reconnect running clients so they use it.\n"
+	if err != nil || diagnostic != "" || out != want {
+		t.Fatalf("unset result: %q %q %v", out, diagnostic, err)
+	}
+}
+
+func TestConfigSetsAndUnsetsTheHelperStartWait(t *testing.T) {
+	home := configTestHome(t)
+	path := filepath.Join(home, "selected.json")
+	out, diagnostic, err := execute(t, home, "", "--config", path, "config", "set", "antigravity.helper_start_wait", "45s")
+	if err != nil || diagnostic != "" || !strings.Contains(out, "antigravity.helper_start_wait") || !strings.Contains(out, "45s") {
+		t.Fatalf("set result: %q %q %v", out, diagnostic, err)
+	}
+	if _, _, err := execute(t, home, "", "--config", path, "config", "set", "antigravity.helper_start_wait", "0s"); err == nil {
+		t.Fatal("a wait of 0s was accepted")
+	}
+	out, diagnostic, err = execute(t, home, "", "--config", path, "config", "unset", "antigravity.helper_start_wait")
+	want := "Done: antigravity.helper_start_wait is back to its default, 20s.\nNext: restart or reconnect running clients so they use it.\n"
 	if err != nil || diagnostic != "" || out != want {
 		t.Fatalf("unset result: %q %q %v", out, diagnostic, err)
 	}
