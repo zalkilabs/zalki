@@ -36,6 +36,7 @@ func resolveBoundedSettings(content fileContent, file map[string]string, result 
 		*setting.target = Value[int]{Value: value, Source: raw.Source, Origin: raw.Origin}
 	}
 	for _, setting := range []boundedTime{
+		{"antigravity.helper_start_wait", 20 * time.Second, time.Second, 10 * time.Minute, &result.AntigravityHelperStartWait},
 		{"plugins.install_timeout", 10 * time.Minute, time.Minute, time.Hour, &result.PluginInstallTimeout},
 		{"watches.expire_after", 12 * time.Hour, time.Minute, 168 * time.Hour, &result.WatchExpireAfter},
 	} {

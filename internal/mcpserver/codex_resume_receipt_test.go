@@ -10,7 +10,7 @@ import (
 
 func TestCodexResumeQueueReceiptAndHistory(t *testing.T) {
 	const target = "codex:00000000-0000-4000-8000-000000000031"
-	const note = "The Codex chat is not loaded right now. The message waits until the chat is resumed."
+	const note = "Queued. The Codex chat gets the message at its next turn, or when it is resumed."
 	at := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	service := limitsBus{rowsBus: rowsBus{fakeBus: &fakeBus{}, rows: []bus.AgentInfo{
 		{ID: target, State: model.StateBusy, UpdatedAt: at},
@@ -36,7 +36,7 @@ func TestCodexResumeQueueReceiptAndHistory(t *testing.T) {
 
 func TestCodexResumeQueueNoteDoesNotChangeOtherOutcomes(t *testing.T) {
 	const target = "codex:00000000-0000-4000-8000-000000000032"
-	const refusal = "The Codex chat is not loaded right now. The queue fallback is off, so the message was not sent."
+	const refusal = "Not sent: this Codex chat cannot take a direct message right now, and the queue fallback is off."
 	for _, test := range []struct {
 		name  string
 		value model.Receipt
@@ -65,5 +65,54 @@ func TestCodexResumeQueueNoteIgnoresOtherClients(t *testing.T) {
 	receipt, err := ackReceipt(message, nil, codexNotes)
 	if err != nil || receipt.State != stateDelivered || receipt.Note != "" {
 		t.Fatalf("receipt=%+v err=%v, want delivered without a resume note", receipt, err)
+	}
+}
+
+// What an earlier version stored in the receipt of a message that it queued for
+// a Codex chat. The message can still be unread after an upgrade.
+const earlierQueueNote = "The Codex chat is not loaded right now. The message waits until the chat is resumed."
+
+func earlierQueued(to string) model.Message {
+	at := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	return model.Message{To: to, Status: model.StatusSubmitted, BusyDelivery: model.DeliveryNextTurn,
+		Receipt: &model.Receipt{Status: model.StatusSubmitted, Output: earlierQueueNote},
+		History: []model.HistoryEntry{{Status: model.StatusAttempting, At: at}, {Status: model.StatusSubmitted, At: at}},
+	}
+}
+
+// After an upgrade, a message that an earlier version queued is still queued,
+// its history still says so, and only the current note is shown.
+func TestAMessageQueuedByAnEarlierVersionIsStillQueued(t *testing.T) {
+	const target = "codex:00000000-0000-4000-8000-000000000034"
+	const note = "Queued. The Codex chat gets the message at its next turn, or when it is resumed."
+	service := limitsBus{rowsBus: rowsBus{fakeBus: &fakeBus{}, rows: []bus.AgentInfo{
+		{ID: target, State: model.StateBusy, UpdatedAt: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)},
+	}}, limits: bus.SessionLimits{BusyStaleAfter: time.Minute}}
+	message := earlierQueued(target)
+	receipt, err := sentReceipt(service, toolArgs{})(message, nil)
+	if err != nil || receipt.State != stateQueued || receipt.Note != note || receipt.Error != "" {
+		t.Fatalf("receipt=%+v err=%v, want queued with %q", receipt, err, note)
+	}
+	if steps := historySteps(message); len(steps) != 2 || steps[0].event != "created" || steps[1].event != "queued" {
+		t.Fatalf("history = %+v, want created then queued", steps)
+	}
+	message.AcknowledgedAt = message.History[0].At
+	if read, err := sentReceipt(service, toolArgs{})(message, nil); err != nil || read.State != stateRead || read.Note != "" {
+		t.Fatalf("acknowledged receipt=%+v err=%v, want read without a note", read, err)
+	}
+}
+
+// The earlier text counts only for a message that was submitted to a Codex chat.
+func TestTheEarlierQueueNoteIsKnownOnlyForSubmittedCodexMessages(t *testing.T) {
+	const note = "Queued. The Codex chat gets the message at its next turn, or when it is resumed."
+	other, err := ackReceipt(earlierQueued("claude:00000000-0000-4000-8000-000000000035"), nil, codexNotes)
+	if err != nil || other.State != stateDelivered || other.Note == note {
+		t.Fatalf("a receiver that is not Codex: %+v err=%v, want delivered without the Codex note", other, err)
+	}
+	failed := earlierQueued("codex:00000000-0000-4000-8000-000000000034")
+	failed.Status = model.StatusNotSent
+	failed.Receipt.Status = model.StatusNotSent
+	if got, err := ackReceipt(failed, nil, codexNotes); err != nil || got.State != stateFailed || got.Note == note {
+		t.Fatalf("a message that was not sent: %+v err=%v", got, err)
 	}
 }

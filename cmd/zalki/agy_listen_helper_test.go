@@ -109,6 +109,8 @@ func runFakeAgentAPI() int {
 	case "sandbox":
 		fmt.Fprintln(os.Stderr, "operation not permitted", address, token)
 		return 1
+	case "slow":
+		time.Sleep(30 * time.Second)
 	}
 	return 0
 }

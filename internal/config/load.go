@@ -80,6 +80,7 @@ func fileValues(file fileSettings) map[string]string {
 	}
 	for key, value := range map[string]*string{
 		"logging.level": file.Logging.Level, "logging.file": file.Logging.File,
+		"antigravity.helper_start_wait":   file.Antigravity.HelperStartWait,
 		"codex.daemon_check_wait":         file.Codex.DaemonCheckWait,
 		"codex.daemon_restart_wait":       file.Codex.DaemonRestartWait,
 		"messages.unconfirmed_after":      file.Messages.UnconfirmedAfter,

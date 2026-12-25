@@ -49,7 +49,7 @@ const (
 	agyReasonNoOffer   = "the chat has no offer to start the helper"
 	agyReasonHasHelper = "this chat already has a helper"
 	agyReasonCannot    = "the helper could not start"
-	agyReasonTooLate   = "the helper did not start in time"
+	agyReasonTooLate   = "the helper did not start in time; to wait longer, run: zalki config set antigravity.helper_start_wait 60s"
 )
 
 // agyKnownReasons are the texts a helper may report to --start.
@@ -58,9 +58,6 @@ var agyKnownReasons = []string{
 	"no Antigravity connection in this shell", "the helper runs inside the terminal sandbox", "Antigravity is no longer running",
 	"the wake was not confirmed", "Antigravity has quit", "the helper was replaced",
 }
-
-// agyStartWait is how long --start waits for the helper to report; tests shorten it.
-var agyStartWait = 5 * time.Second
 
 // agyArgs is the command line of this process without the program; tests replace it.
 var agyArgs = func() []string { return os.Args[1:] }
@@ -198,7 +195,7 @@ func runAgyStart(opts *commandOptions, cmd *cobra.Command) error {
 		return fail(agyReasonCannot)
 	}
 	defer reply.Close() //nolint:errcheck // The read end is only used for one line.
-	if ready, reason := finishAgyStart(reply, helper); !ready {
+	if ready, reason := finishAgyStart(reply, helper, opts.snapshot.Settings.AntigravityHelperStartWait.Value); !ready {
 		return fail(reason)
 	}
 	_, _ = fmt.Fprintln(out, agyReadyLine)
@@ -207,9 +204,10 @@ func runAgyStart(opts *commandOptions, cmd *cobra.Command) error {
 
 // finishAgyStart waits for the helper's one line. A helper that is not ready (it
 // reported a failure, said something else, or said nothing in time) is killed with
-// its whole group; a ready helper is let go.
-func finishAgyStart(reply *os.File, helper *exec.Cmd) (ready bool, reason string) {
-	if err := reply.SetReadDeadline(time.Now().Add(agyStartWait)); err != nil {
+// its whole group; a ready helper is let go. The wait ends as soon as the helper
+// reports.
+func finishAgyStart(reply *os.File, helper *exec.Cmd, wait time.Duration) (ready bool, reason string) {
+	if err := reply.SetReadDeadline(time.Now().Add(wait)); err != nil {
 		_ = platform.KillGroup(helper.Process.Pid)
 		return false, agyReasonCannot
 	}

@@ -12,8 +12,8 @@ import (
 )
 
 func TestCodexUnloadedThreadQueueOutcome(t *testing.T) {
-	const wait = "The Codex chat is not loaded right now. The message waits until the chat is resumed."
-	const refused = "unavailable: The Codex chat is not loaded right now. The queue fallback is off, so the message was not sent."
+	const wait = "Queued. The Codex chat gets the message at its next turn, or when it is resumed."
+	const refused = "unavailable: Not sent: this Codex chat cannot take a direct message right now, and the queue fallback is off."
 	for _, test := range []struct {
 		mode, wantOutput, wantError string
 		allow, failQueue, ranQueue  bool

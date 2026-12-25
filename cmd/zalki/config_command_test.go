@@ -186,6 +186,11 @@ const defaultConfigShow = `{
         "value": 20,
         "source": "default",
         "origin": "default antigravity.wakes_per_hour"
+      },
+      "helper_start_wait": {
+        "value": "20s",
+        "source": "default",
+        "origin": "default antigravity.helper_start_wait"
       }
     }
   }

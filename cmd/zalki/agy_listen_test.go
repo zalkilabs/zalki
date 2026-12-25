@@ -324,6 +324,53 @@ func agyRefusals() []agyRefusal {
 	}
 }
 
+// The helper checks the connection of its chat before it reports, and a slow
+// server holds it for about six seconds. The start gives up when its wait is
+// over, not before and not after: with a wait of one second it fails at once,
+// and the failure names the command that sets a longer wait.
+func TestBinaryAgyListenGivesUpWhenTheWaitOfTheSettingIsOver(t *testing.T) {
+	w := newAgyWorld(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	address := filepath.Join(t.TempDir(), "ls")
+	a := chatUnder(ctx, t, w, copyAsAgy(t))
+	if err := os.WriteFile(w.config, []byte(`{"antigravity":{"helper_start_wait":"1s"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(address+".mode", []byte("slow"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	result := w.start(t, a, shellEnvOf(w, a, address))
+	waited := time.Since(began)
+	const want = "ZALKI_AGY_WAKE_FAILED the helper did not start in time; to wait longer, run: zalki config set antigravity.helper_start_wait 60s\n"
+	if result.Code != 1 || result.Out != want {
+		t.Fatalf("result %+v, want exit 1 and %q", result, want)
+	}
+	if waited > 4*time.Second {
+		t.Fatalf("the start waited %v, want about the 1 s of the setting", waited)
+	}
+	if pid := helperPID(t, w.state); pid != 0 && !processGoneWithin(pid, 3*time.Second) {
+		t.Fatalf("a helper (%d) was left running after the wait ended", pid)
+	}
+}
+
+// With no setting, the start waits long enough for a slow server: the helper
+// reports after about six seconds, and the start says that the helper is ready.
+func TestBinaryAgyListenWaitsForASlowHelperByDefault(t *testing.T) {
+	w := newAgyWorld(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	address := filepath.Join(t.TempDir(), "ls")
+	a := chatUnder(ctx, t, w, copyAsAgy(t))
+	if err := os.WriteFile(address+".mode", []byte("slow"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if started := w.start(t, a, shellEnvOf(w, a, address)); started.Code != 0 || started.Out != agyReadyLine+"\n" {
+		t.Fatalf("a slow helper was not waited for: %+v", started)
+	}
+}
+
 // Every refusal prints one fixed line, leaves the offer for the right caller
 // where the caller is the wrong one, and never names the server.
 func TestBinaryAgyListenRefusals(t *testing.T) {
@@ -716,9 +763,6 @@ func startFixtureHelper(t *testing.T, script string) (*os.File, *exec.Cmd) {
 // A helper that does not report "armed" in time, or reports a failure or
 // something else, is killed with its group; one that is armed is let go.
 func TestAHelperThatIsNotReadyIsKilledAndOneThatIsReadyIsNot(t *testing.T) {
-	previous := agyStartWait
-	agyStartWait = 300 * time.Millisecond
-	t.Cleanup(func() { agyStartWait = previous })
 	for _, test := range []struct {
 		name, script, reason string
 		ready                bool
@@ -729,7 +773,7 @@ func TestAHelperThatIsNotReadyIsKilledAndOneThatIsReadyIsNot(t *testing.T) {
 		{"armed", "echo armed ; sleep 60", "", true},
 	} {
 		read, helper := startFixtureHelper(t, test.script)
-		ready, reason := finishAgyStart(read, helper)
+		ready, reason := finishAgyStart(read, helper, 300*time.Millisecond)
 		if ready != test.ready || reason != test.reason {
 			t.Fatalf("%s: ready %v reason %q, want %v %q", test.name, ready, reason, test.ready, test.reason)
 		}

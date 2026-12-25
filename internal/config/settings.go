@@ -63,6 +63,9 @@ type Settings struct {
 	WakesPerReceiver Value[int]
 	// AntigravityWakesPerHour is an extra limit of the Antigravity wake helper, per chat.
 	AntigravityWakesPerHour Value[int]
+	// AntigravityHelperStartWait is how long the start of the Antigravity wake helper
+	// waits for the helper to report. It ends as soon as the helper is up.
+	AntigravityHelperStartWait Value[time.Duration]
 	// SendsPerPair and SendsPerReceiver are the most messages in one hour that a session takes from
 	// one sender and from all senders. They can only be lowered.
 	SendsPerPair     Value[int]
