@@ -15,7 +15,8 @@ type PluginRequesterProfile struct {
 	Liveness        model.Liveness    `json:"liveness"`
 }
 
-// RequesterProfile reads one exact registration in this live journal view.
+// RequesterProfile reads one exact registration in this live journal view. A chat
+// that was replaced has no profile.
 // The caller must first authorize its bound plugin and own inbox reservation.
 // Discovery never uses this operation. No native activity is recorded.
 func (v JournalView) RequesterProfile(id, generation, plugin string) (PluginRequesterProfile, error) {
@@ -34,6 +35,11 @@ func (v JournalView) RequesterProfile(id, generation, plugin string) (PluginRequ
 		return PluginRequesterProfile{}, unavailable
 	}
 	if row.Retired || !entry.live || !sessionPolicyAllowsPlugin(entry.policy, entry.policyValid, plugin) || !validRequesterProfile(row) {
+		return PluginRequesterProfile{}, unavailable
+	}
+	// A chat with a replacement record has no profile, also before it is retired.
+	// A record that cannot be read gives no profile either.
+	if _, replaced, err := replacementOf(store, id); err != nil || replaced {
 		return PluginRequesterProfile{}, unavailable
 	}
 	live := store.sessionLiveness(row)
