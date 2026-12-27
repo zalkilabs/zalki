@@ -67,7 +67,7 @@ type Settings struct {
 	// waits for the helper to report. It ends as soon as the helper is up.
 	AntigravityHelperStartWait Value[time.Duration]
 	// SendsPerPair and SendsPerReceiver are the most messages in one hour that a session takes from
-	// one sender and from all senders. They can only be lowered.
+	// one sender and from all senders. The owner may raise them to the maximum in the model package.
 	SendsPerPair     Value[int]
 	SendsPerReceiver Value[int]
 	// WatchExpireAfter is how long a new completion watch stays armed.

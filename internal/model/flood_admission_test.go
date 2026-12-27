@@ -44,9 +44,9 @@ func TestFloodAdmissionPureHourlyWindowBoundaries(t *testing.T) {
 		t.Run(scope, func(t *testing.T) {
 			now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 			state := newFloodAdmissionState(now)
-			limit, spacing, senders := floodPairPerHour, 6*time.Second, 1
+			limit, spacing, senders := DefaultFloodPairPerHour, 6*time.Second, 1
 			if scope == "inbound" {
-				limit, spacing, senders = floodInboundPerHour, 2*time.Second, 5
+				limit, spacing, senders = DefaultFloodInboundPerHour, 2*time.Second, 5
 			}
 			for i := range limit {
 				if changed, err := applyFloodAdmission(&state, fmt.Sprint(i%senders), fmt.Sprint(i), now.Add(time.Duration(i)*spacing)); err != nil || !changed {

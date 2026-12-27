@@ -34,7 +34,7 @@ func TestFloodTamperedArrivalsAndBucketsFailClosedThroughTheStore(t *testing.T) 
 		edit func(state *floodRecord)
 		want string
 	}{
-		{"too many recent arrivals", func(s *floodRecord) { s.Recent = arrivals(now, 400+1) }, "invalid hourly flood quota state"},
+		{"too many recent arrivals", func(s *floodRecord) { s.Recent = arrivals(now, model.MaxFloodInboundPerHour+1) }, "invalid hourly flood quota state"},
 		{"an arrival without a time", func(s *floodRecord) { s.Recent = []model.FloodArrival{{ID: "x", Sender: "y"}} }, "invalid flood quota arrival time"},
 		{"a sender bucket below zero", func(s *floodRecord) { s.Senders["x"] = model.FloodBucket{Tokens: -1, At: now} }, "invalid sender flood quota state"},
 	}

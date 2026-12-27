@@ -35,8 +35,8 @@ func TestBoundedSettingsHaveASmallestAndALargestValue(t *testing.T) {
 		{"antigravity.helper_start_wait", "antigravity", "helper_start_wait", []string{`"1s"`, `"10m"`}, []string{`"0"`, `"999ms"`, `"10m1s"`, `"-5s"`, `"slow"`}},
 		{"logging.max_file_bytes", "logging", "max_file_bytes", []string{`65536`, `52428800`}, []string{`0`, `65535`, `52428801`}},
 		{"logging.old_files", "logging", "old_files", []string{`1`, `10`}, []string{`0`, `11`}},
-		{"sends.per_pair_per_hour", "sends", "per_pair_per_hour", []string{`1`, `120`}, []string{`0`, `121`}},
-		{"sends.per_receiver_per_hour", "sends", "per_receiver_per_hour", []string{`1`, `400`}, []string{`0`, `401`}},
+		{"sends.per_pair_per_hour", "sends", "per_pair_per_hour", []string{`1`, `120`, `600`}, []string{`0`, `601`}},
+		{"sends.per_receiver_per_hour", "sends", "per_receiver_per_hour", []string{`1`, `400`, `600`}, []string{`0`, `601`}},
 		{"plugins.install_timeout", "plugins", "install_timeout", []string{`"1m"`, `"1h"`}, []string{`"0"`, `"59s"`, `"1h1s"`, `"ten"`}},
 		{"watches.expire_after", "watches", "expire_after", []string{`"1m"`, `"168h"`}, []string{`"0"`, `"59s"`, `"168h1s"`, `"-12h"`}},
 	} {
@@ -82,9 +82,23 @@ func TestBoundedSettingsSetAndUnset(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	over := "121"
+	over := "601"
 	if _, err := Update(input, "sends.per_pair_per_hour", &over); err == nil {
 		t.Fatal("a value above the maximum was written")
+	}
+}
+
+func TestTheSendLimitsMayBeRaisedAndStartAtTheDefaults(t *testing.T) {
+	input := fixtureInput(t, nil)
+	if s := editValue(t, input, "sends.per_pair_per_hour", "600").Settings; s.SendsPerPair.Value != 600 || s.SendsPerReceiver.Value != 400 || s.SendsPerPair.Source != "file" {
+		t.Fatalf("%+v", s)
+	}
+	if s := editValue(t, input, "sends.per_receiver_per_hour", "550").Settings; s.SendsPerPair.Value != 600 || s.SendsPerReceiver.Value != 550 {
+		t.Fatalf("%+v", s)
+	}
+	snapshot, err := Load(fixtureInput(t, nil))
+	if err != nil || snapshot.Settings.SendsPerPair.Value != 120 || snapshot.Settings.SendsPerReceiver.Value != 400 || snapshot.Settings.SendsPerPair.Source != "default" {
+		t.Fatalf("no config: %+v, %v", snapshot.Settings, err)
 	}
 }
 

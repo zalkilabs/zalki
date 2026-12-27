@@ -210,7 +210,7 @@ func (opts *commandOptions) service() (*bus.Service, error) {
 		}),
 		bus.WithUnconfirmedAfter(opts.snapshot.Settings.UnconfirmedAfter.Value),
 		bus.WithWakeLimits(opts.snapshot.Settings.WakesPerPair.Value, opts.snapshot.Settings.WakesPerReceiver.Value),
-		bus.WithSendLimits(model.FloodLimits{PairPerHour: opts.snapshot.Settings.SendsPerPair.Value, InboundPerHour: opts.snapshot.Settings.SendsPerReceiver.Value}),
+		bus.WithSendLimits(model.FloodLimits{PairPerHour: opts.snapshot.Settings.SendsPerPair.Value, InboundPerHour: opts.snapshot.Settings.SendsPerReceiver.Value, NameKeys: true}),
 		bus.WithWatchTTL(opts.snapshot.Settings.WatchExpireAfter.Value),
 		bus.WithConfigFile(opts.snapshot.Paths.ConfigFile.Value),
 		bus.WithPluginDelivery(pluginfeed.CheckPluginDelivery))

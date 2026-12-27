@@ -12872,5 +12872,103 @@
     },
     "os": "linux",
     "reason": "Adapters can now see whether a start code that was issued ran out before any helper took it. This is one new bool in the session view that core fills from the offer record."
+  },
+  {
+    "base_commit": "60cf310e4eaf17538a0f1aa4febbc59a1c1d6bef",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/model.DefaultFloodInboundPerHour",
+          "internal/model.DefaultFloodPairPerHour"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.DefaultFloodInboundPerHour": "const (\n\tDefaultFloodPairPerHour\t\t= 120\n\tDefaultFloodInboundPerHour\t= 400\n)",
+          "const:internal/model.DefaultFloodPairPerHour": "const (\n\tDefaultFloodPairPerHour\t\t= 120\n\tDefaultFloodInboundPerHour\t= 400\n)"
+        },
+        "removed": {},
+        "changed": {
+          "const:internal/model.MaxFloodInboundPerHour": {
+            "before": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+            "after": "const (\n\tMaxFloodPairPerHour\t= 600\n\tMaxFloodInboundPerHour\t= 600\n)"
+          },
+          "const:internal/model.MaxFloodPairPerHour": {
+            "before": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+            "after": "const (\n\tMaxFloodPairPerHour\t= 600\n\tMaxFloodInboundPerHour\t= 600\n)"
+          },
+          "type:internal/model.FloodLimits": {
+            "before": "FloodLimits struct{ PairPerHour, InboundPerHour int }",
+            "after": "FloodLimits struct {\n\tPairPerHour, InboundPerHour\tint\n\tNameKeys\t\t\tbool\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The owner can raise the hourly send limits up to 600, and a message refused by an hourly limit names the setting."
+  },
+  {
+    "base_commit": "60cf310e4eaf17538a0f1aa4febbc59a1c1d6bef",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/model.DefaultFloodInboundPerHour",
+          "internal/model.DefaultFloodPairPerHour"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "const:internal/model.DefaultFloodInboundPerHour": "const (\n\tDefaultFloodPairPerHour\t\t= 120\n\tDefaultFloodInboundPerHour\t= 400\n)",
+          "const:internal/model.DefaultFloodPairPerHour": "const (\n\tDefaultFloodPairPerHour\t\t= 120\n\tDefaultFloodInboundPerHour\t= 400\n)"
+        },
+        "removed": {},
+        "changed": {
+          "const:internal/model.MaxFloodInboundPerHour": {
+            "before": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+            "after": "const (\n\tMaxFloodPairPerHour\t= 600\n\tMaxFloodInboundPerHour\t= 600\n)"
+          },
+          "const:internal/model.MaxFloodPairPerHour": {
+            "before": "const (\n\tMaxFloodPairPerHour\t= 120\n\tMaxFloodInboundPerHour\t= 400\n)",
+            "after": "const (\n\tMaxFloodPairPerHour\t= 600\n\tMaxFloodInboundPerHour\t= 600\n)"
+          },
+          "type:internal/model.FloodLimits": {
+            "before": "FloodLimits struct{ PairPerHour, InboundPerHour int }",
+            "after": "FloodLimits struct {\n\tPairPerHour, InboundPerHour\tint\n\tNameKeys\t\t\tbool\n}"
+          }
+        }
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "The owner can raise the hourly send limits up to 600, and a message refused by an hourly limit names the setting."
   }
 ]
