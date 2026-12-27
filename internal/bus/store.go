@@ -27,7 +27,7 @@ type Store struct {
 	logger   *slog.Logger
 	// maxBodyBytes limits fresh admission. Zero uses the fixed hard ceiling.
 	maxBodyBytes int
-	// sendLimits lowers the hourly message limits; watchLife is how long a new watch stays armed.
+	// sendLimits sets the hourly message limits; watchLife is how long a new watch stays armed.
 	// Zero values keep the defaults.
 	sendLimits model.FloodLimits
 	watchLife  time.Duration
@@ -61,7 +61,7 @@ func WithLogger(logger *slog.Logger) StoreOption { return func(s *Store) { s.log
 // WithMaxBodyBytes sets the limit for fresh message bodies. Zero uses the fixed hard ceiling.
 func WithMaxBodyBytes(n int) StoreOption { return func(s *Store) { s.maxBodyBytes = n } }
 
-// WithSendLimits lowers the hourly message limits. A zero value keeps the maximum.
+// WithSendLimits sets the hourly message limits. A zero value keeps the default.
 func WithSendLimits(limits model.FloodLimits) StoreOption {
 	return func(s *Store) { s.sendLimits = limits }
 }

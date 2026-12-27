@@ -43,7 +43,7 @@ const (
 func admitCases() []admitCase {
 	zero := FloodArrival{ID: "zero", Sender: "other"}
 	return []admitCase{
-		{"too many recent arrivals", func(s *FloodState, now time.Time) { s.Recent = arrivals(now, floodInboundPerHour+1) }, "new", CodeInvalidInput, tooManyArrivals},
+		{"too many recent arrivals", func(s *FloodState, now time.Time) { s.Recent = arrivals(now, MaxFloodInboundPerHour+1) }, "new", CodeInvalidInput, tooManyArrivals},
 		{"an arrival without a time", func(s *FloodState, now time.Time) { s.Recent = []FloodArrival{zero} }, "new", CodeInvalidInput, badArrivalTime},
 		{"arrivals out of order", func(s *FloodState, now time.Time) {
 			s.Recent = []FloodArrival{{ID: "b", Sender: "other", At: now.Add(-time.Second)}, {ID: "a", Sender: "other", At: now.Add(-2 * time.Second)}}
@@ -61,7 +61,7 @@ func admitCases() []admitCase {
 		}, "new", CodeInvalidInput, badSenderBucket},
 		// Two faults at once: the earlier check in the list above wins.
 		{"too many arrivals and an arrival without a time", func(s *FloodState, now time.Time) {
-			s.Recent = append(arrivals(now, floodInboundPerHour), zero)
+			s.Recent = append(arrivals(now, MaxFloodInboundPerHour), zero)
 		}, "new", CodeInvalidInput, tooManyArrivals},
 		{"an arrival without a time and a bad sender bucket", func(s *FloodState, now time.Time) {
 			s.Recent = []FloodArrival{zero}
@@ -71,8 +71,8 @@ func admitCases() []admitCase {
 			s.Recent = []FloodArrival{{ID: "ancient", Sender: "other", At: now.Add(-48 * time.Hour)}, {ID: "b", Sender: "other", At: now.Add(-49 * time.Hour)}}
 		}, "new", CodeInvalidInput, badArrivalTime},
 		{"the pair hourly cap comes before a bad sender bucket", func(s *FloodState, now time.Time) {
-			for i := range floodPairPerHour {
-				s.Recent = append(s.Recent, FloodArrival{ID: "p" + time.Duration(i).String(), Sender: "sender", At: now.Add(-time.Duration(floodPairPerHour-i) * time.Second)})
+			for i := range DefaultFloodPairPerHour {
+				s.Recent = append(s.Recent, FloodArrival{ID: "p" + time.Duration(i).String(), Sender: "sender", At: now.Add(-time.Duration(DefaultFloodPairPerHour-i) * time.Second)})
 			}
 			s.Senders["x"] = FloodBucket{Tokens: -1, At: now}
 		}, "new", CodeRateLimited, "pair hourly cap"},

@@ -55,7 +55,7 @@ func TestALoweredInboundLimitKeepsTheStoredStateValid(t *testing.T) {
 		t.Fatalf("%+v, want retry at %s", decision, want)
 	}
 	if raised := DecideFloodAdmission(state, FloodLimits{}, "b", "first", start.Add(15*time.Minute)); !raised.Changed {
-		t.Fatalf("the limit back at its maximum: %+v", raised)
+		t.Fatalf("the limit back at its default: %+v", raised)
 	}
 }
 
@@ -77,13 +77,19 @@ func TestWithBothHourlyLimitsReachedTheLaterTimeIsGiven(t *testing.T) {
 	}
 }
 
-func TestFloodLimitsOnlyLower(t *testing.T) {
+func TestFloodLimitsOutOfRangeMeanTheDefault(t *testing.T) {
+	want := FloodLimits{PairPerHour: DefaultFloodPairPerHour, InboundPerHour: DefaultFloodInboundPerHour}
 	for _, limits := range []FloodLimits{{}, {PairPerHour: -1, InboundPerHour: -1}, {PairPerHour: MaxFloodPairPerHour + 1, InboundPerHour: MaxFloodInboundPerHour + 1}} {
-		if got := limits.inRange(); got != (FloodLimits{PairPerHour: 120, InboundPerHour: 400}) {
+		if got := limits.inRange(); got != want {
 			t.Fatalf("%+v became %+v", limits, got)
 		}
 	}
-	if got := (FloodLimits{PairPerHour: 1, InboundPerHour: 400}).inRange(); got != (FloodLimits{PairPerHour: 1, InboundPerHour: 400}) {
-		t.Fatalf("a value in range changed: %+v", got)
+	if want != (FloodLimits{PairPerHour: 120, InboundPerHour: 400}) {
+		t.Fatalf("the defaults changed: %+v", want)
+	}
+	for _, limits := range []FloodLimits{{PairPerHour: 1, InboundPerHour: 400}, {PairPerHour: MaxFloodPairPerHour, InboundPerHour: MaxFloodInboundPerHour, NameKeys: true}} {
+		if got := limits.inRange(); got != limits {
+			t.Fatalf("a value in range changed: %+v became %+v", limits, got)
+		}
 	}
 }

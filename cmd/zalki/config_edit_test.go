@@ -12,6 +12,18 @@ import (
 	"testing"
 )
 
+func TestConfigSetHelpKeepsAgentsAwayFromTheSendLimits(t *testing.T) {
+	out, _, err := execute(t, configTestHome(t), "", "config", "set", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"sends.per_pair_per_hour (default 120)", "sends.per_receiver_per_hour (default 400)", "up to 600", "Agents must not change these settings."} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the help does not say %q: %s", want, out)
+		}
+	}
+}
+
 func TestConfigEditKeysAndArgs(t *testing.T) {
 	home := configTestHome(t)
 	const keys = "antigravity.helper_start_wait, antigravity.idle_wake, antigravity.wakes_per_hour, codex.allow_queue_fallback, codex.daemon_check_wait, codex.daemon_restart_wait, list.hide_idle_after, logging.file, logging.level, logging.max_file_bytes, logging.old_files, messages.max_body_bytes, messages.unconfirmed_after, plugins.feed_write_timeout, plugins.install_timeout, prune.retired_older_than, sends.per_pair_per_hour, sends.per_receiver_per_hour, sessions.busy_stale_after, sessions.inactive_warning_after, wakes.per_pair_per_hour, wakes.per_receiver_per_hour, watches.expire_after"

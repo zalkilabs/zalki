@@ -66,8 +66,8 @@ func TestACommandAppliesTheSendLimitAndTheWatchTimeOfTheConfigFile(t *testing.T)
 	if err := send(); err != nil {
 		t.Fatal(err)
 	}
-	if err := send(); model.ErrorCodeOf(err) != model.CodeRateLimited {
-		t.Fatal("the second message passed a limit of one", err)
+	if err := send(); model.ErrorCodeOf(err) != model.CodeRateLimited || !strings.Contains(err.Error(), "pair hourly cap (1/hour, sends.per_pair_per_hour)") {
+		t.Fatal("the second message passed a limit of one, or the refusal does not name the setting", err)
 	}
 	before := time.Now()
 	watch, err := service.Watch(sender.ID, key, target.ID)

@@ -25,7 +25,7 @@ func newConfigEditCommand(opts *commandOptions, unset bool) *cobra.Command {
 			"Codex's background server that upgrade may offer. " +
 			"antigravity.wakes_per_hour (default 20) is one more limit, for the Antigravity wake helper of each chat; " +
 			"it applies when the helper next starts. antigravity.helper_start_wait (default 20s) is how long the start of that helper waits for it. " +
-			"sends.* can only lower the hourly message limits.",
+			"sends.per_pair_per_hour (default 120) and sends.per_receiver_per_hour (default 400) are the hourly message limits; the owner may raise them up to 600. Agents must not change these settings.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != arity {
 				return failure(fmt.Sprintf("config %s needs %s.", verb, editNeeds(unset)), fmt.Sprintf("zalki config %s (zalki config show lists the keys).", usage), nil)

@@ -25,8 +25,8 @@ func resolveBoundedSettings(content fileContent, file map[string]string, result 
 		{"antigravity.wakes_per_hour", 20, 1, 1000, &result.AntigravityWakesPerHour},
 		{"logging.max_file_bytes", 5 << 20, 64 << 10, 50 << 20, &result.LogMaxFileBytes},
 		{"logging.old_files", 3, 1, 10, &result.LogOldFiles},
-		{"sends.per_pair_per_hour", model.MaxFloodPairPerHour, 1, model.MaxFloodPairPerHour, &result.SendsPerPair},
-		{"sends.per_receiver_per_hour", model.MaxFloodInboundPerHour, 1, model.MaxFloodInboundPerHour, &result.SendsPerReceiver},
+		{"sends.per_pair_per_hour", model.DefaultFloodPairPerHour, 1, model.MaxFloodPairPerHour, &result.SendsPerPair},
+		{"sends.per_receiver_per_hour", model.DefaultFloodInboundPerHour, 1, model.MaxFloodInboundPerHour, &result.SendsPerReceiver},
 	} {
 		raw := fileValue(content, file, setting.key, strconv.Itoa(setting.fallback))
 		value, err := strconv.Atoi(raw.Value)

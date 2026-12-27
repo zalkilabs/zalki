@@ -17,27 +17,45 @@ func FloodRetryError(scope, target string, now, retry time.Time) error {
 	return NewError(CodeRateLimited, "rate limited: %s to %s; retry in %s (at %s); wait or reply less often", scope, target, wait, retry.UTC().Format(time.RFC3339Nano))
 }
 
-// MaxFloodPairPerHour and MaxFloodInboundPerHour are the most messages in one hour that a session
-// takes from one sender and from all senders. A setting may lower them; nothing raises them: they
-// also bound the size of the stored state.
+// DefaultFloodPairPerHour and DefaultFloodInboundPerHour are the most messages in one hour that a
+// session takes from one sender and from all senders when no setting says otherwise.
 const (
-	MaxFloodPairPerHour    = 120
-	MaxFloodInboundPerHour = 400
+	DefaultFloodPairPerHour    = 120
+	DefaultFloodInboundPerHour = 400
 )
 
-// FloodLimits are the hourly limits in use. A zero or out of range value means the maximum.
+// MaxFloodPairPerHour and MaxFloodInboundPerHour are the most a setting may raise those limits to.
+// The quota of a session is one state record that lists every arrival of the last hour, and a
+// record may not be larger than the state reader accepts: raise a maximum only together with a
+// check that the largest possible record still fits.
+const (
+	MaxFloodPairPerHour    = 600
+	MaxFloodInboundPerHour = 600
+)
+
+// FloodLimits are the hourly limits in use. A zero or out of range value means the default.
+// NameKeys adds the name of the setting to a refusal by an hourly limit.
 type FloodLimits struct {
 	PairPerHour, InboundPerHour int
+	NameKeys                    bool
 }
 
 func (limits FloodLimits) inRange() FloodLimits {
-	if limits.PairPerHour <= 0 || limits.PairPerHour > floodPairPerHour {
-		limits.PairPerHour = floodPairPerHour
+	if limits.PairPerHour <= 0 || limits.PairPerHour > MaxFloodPairPerHour {
+		limits.PairPerHour = DefaultFloodPairPerHour
 	}
-	if limits.InboundPerHour <= 0 || limits.InboundPerHour > floodInboundPerHour {
-		limits.InboundPerHour = floodInboundPerHour
+	if limits.InboundPerHour <= 0 || limits.InboundPerHour > MaxFloodInboundPerHour {
+		limits.InboundPerHour = DefaultFloodInboundPerHour
 	}
 	return limits
+}
+
+// hourlyReason names a limit that refused a send: its size and, when asked, the setting that holds it.
+func hourlyReason(limits FloodLimits, scope string, limit int, detail, key string) string {
+	if limits.NameKeys {
+		detail += ", " + key
+	}
+	return fmt.Sprintf("%s hourly cap (%d/hour%s)", scope, limit, detail)
 }
 
 const (
@@ -45,8 +63,6 @@ const (
 	floodPairPerMinute    = 12
 	floodInboundBurst     = 48
 	floodInboundPerMinute = 40
-	floodPairPerHour      = MaxFloodPairPerHour
-	floodInboundPerHour   = MaxFloodInboundPerHour
 	floodSenderTTL        = time.Minute
 )
 
@@ -101,7 +117,7 @@ func DecideFloodAdmission(state FloodState, limits FloodLimits, senderID, messag
 	if now.Before(state.Inbound.At) {
 		now = state.Inbound.At
 	}
-	if len(state.Recent) > floodInboundPerHour {
+	if len(state.Recent) > MaxFloodInboundPerHour {
 		return FloodAdmission{Code: CodeInvalidInput, Reason: "invalid hourly flood quota state"}
 	}
 	state.Senders = maps.Clone(state.Senders)
@@ -138,11 +154,11 @@ type floodReplay struct {
 func (replay floodReplay) hourlyRefusal(limits FloodLimits) (FloodAdmission, bool) {
 	var refusal FloodAdmission
 	if over := len(replay.pair) - limits.PairPerHour; over >= 0 {
-		refusal = FloodAdmission{Code: CodeRateLimited, Reason: fmt.Sprintf("pair hourly cap (%d/hour)", limits.PairPerHour), RetryAt: replay.pair[over].Add(time.Hour)}
+		refusal = FloodAdmission{Code: CodeRateLimited, Reason: hourlyReason(limits, "pair", limits.PairPerHour, "", "sends.per_pair_per_hour"), RetryAt: replay.pair[over].Add(time.Hour)}
 	}
 	if over := len(replay.recent) - limits.InboundPerHour; over >= 0 {
 		if at := replay.recent[over].At.Add(time.Hour); at.After(refusal.RetryAt) {
-			refusal = FloodAdmission{Code: CodeRateLimited, Reason: fmt.Sprintf("inbound hourly cap (%d/hour, all senders)", limits.InboundPerHour), RetryAt: at}
+			refusal = FloodAdmission{Code: CodeRateLimited, Reason: hourlyReason(limits, "inbound", limits.InboundPerHour, ", all senders", "sends.per_receiver_per_hour"), RetryAt: at}
 		}
 	}
 	return refusal, refusal.Code != ""
