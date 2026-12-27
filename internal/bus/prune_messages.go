@@ -27,7 +27,10 @@ func preparePruneMessages(r *pruneRun) error {
 	if r.dryRun {
 		return nil
 	}
-	return markers(r.store).repair(r.messages)
+	if err := markers(r.store).repair(r.messages); err != nil {
+		return err
+	}
+	return repairUnreadMarkers(r.store, r.messages)
 }
 
 func scanPruneMessages(r *pruneRun, dir string, entries []os.DirEntry, visit func(string, model.Message, error) error) error {

@@ -38,16 +38,24 @@ func publicMessageError(err error) error {
 	return err
 }
 
-// eachMessage visits journal files in the same lexical order as filepath.Glob.
-// The caller holds the journal lock and chooses whether a read error is fatal,
-// ignored, or reported. Exact-ID reads do not use this scan.
+// eachMessage visits every journal file in the lexical order of the file
+// names. A message folder that cannot be listed is an error, never an empty
+// list: a caller may record that it saw every file. The caller holds the
+// journal lock and chooses whether a read error of one file is fatal, ignored,
+// or reported. Exact-ID reads do not use this scan.
 func (s Store) eachMessage(visit func(id string, message model.Message, readErr error) error) error {
-	files, err := filepath.Glob(filepath.Join(s.dir, "messages", "*.json"))
+	entries, err := os.ReadDir(filepath.Join(s.dir, messagesDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	for _, file := range files {
-		id := strings.TrimSuffix(filepath.Base(file), ".json")
+	for _, entry := range entries {
+		id, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok {
+			continue
+		}
 		message, readErr := s.message(id)
 		if err := visit(id, message, readErr); err != nil {
 			return err
@@ -99,6 +107,10 @@ func (s Store) saveMessageRecord(v model.Message) error {
 	}
 	if !open {
 		markers(s).drop(v.ID)
+	}
+	// A record that is not unread needs no unread marker; see message_unread.go.
+	if !unreadMessage(v) {
+		dropUnreadMarker(s, v.To, v.ID)
 	}
 	return nil
 }

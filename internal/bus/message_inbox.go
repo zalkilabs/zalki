@@ -181,7 +181,7 @@ func (q inboxReader) scanMessages(r messageRead, limit int, skipped *skippedMess
 	if err != nil {
 		return items, false, err
 	}
-	*skipped, err = q.store.eachReadableMessage(func(item model.Message) error {
+	*skipped, err = visitInboxMessages(q.store, r, func(item model.Message) error {
 		if r.matches(item, cursor) && !blockedPluginInbox(q.store, r.query.Actor, item) {
 			items = append(items, r.view(item, r.history && !r.query.IncludeBody))
 		}

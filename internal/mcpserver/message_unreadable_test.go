@@ -14,7 +14,7 @@ import (
 
 // End to end through the real MCP server: list_messages returns the readable
 // messages and unreadable=1 when one message file cannot be read, and the
-// healthy output has no unreadable key.
+// healthy output, after the file is gone, has no unreadable key.
 func TestListMessagesReportsUnreadableFilesInStructuredContent(t *testing.T) {
 	service := newTestService(t)
 	sender, senderKey, target, targetKey := registerPair(t, service.Store, "codex", "00000000-0000-4000-8000-000000000201", "cursor", "00000000-0000-4000-8000-000000000202")
@@ -38,9 +38,6 @@ func TestListMessagesReportsUnreadableFilesInStructuredContent(t *testing.T) {
 		}
 		return string(raw)
 	}
-	if healthy := list(); strings.Contains(healthy, "unreadable") || !strings.Contains(healthy, msg.ID) {
-		t.Fatalf("healthy output = %s", healthy)
-	}
 	bad := filepath.Join(service.Store.Dir(), "messages", "00000000-0000-4000-8000-000000000204.json")
 	if err := os.WriteFile(bad, []byte(`{"schema":1,"id":"`), 0600); err != nil {
 		t.Fatal(err)
@@ -57,6 +54,12 @@ func TestListMessagesReportsUnreadableFilesInStructuredContent(t *testing.T) {
 	}
 	if strings.Contains(raw, "000000000204") {
 		t.Fatalf("output names the unreadable file: %s", raw)
+	}
+	if err := os.Remove(bad); err != nil {
+		t.Fatal(err)
+	}
+	if healthy := list(); strings.Contains(healthy, "unreadable") || !strings.Contains(healthy, msg.ID) {
+		t.Fatalf("healthy output = %s", healthy)
 	}
 }
 
