@@ -119,6 +119,25 @@ func nonceMatches(offer listenOffer, nonce string) bool {
 	return offer.SecretHash != "" && subtle.ConstantTimeCompare([]byte(offer.SecretHash), []byte(nonceHash(nonce))) == 1
 }
 
+// startCodeExpired says whether the cycle issued a start code that no helper took and that no helper can
+// take now: its offer is gone, cannot be read, holds another code or is past its time. It uses the rule
+// that takeListenOffer uses, so the two never disagree.
+func startCodeExpired(s Store, actor string, r listenerCycleRecord) bool {
+	if r.StartHash == "" || r.LeaseID != "" {
+		return false
+	}
+	offer, err := peekListenOffer(s, actor)
+	if err != nil || offer.SecretHash != r.StartHash {
+		return true
+	}
+	expires, err := time.Parse(time.RFC3339Nano, offer.ExpiresAt)
+	if err != nil {
+		return true
+	}
+	info, err := os.Stat(listenOfferPath(s.dir, actor))
+	return err != nil || callRecordExpired(expires, info.ModTime(), time.Now(), listenOfferTTL)
+}
+
 // peekListenOffer reads the chat's offer without taking it. A missing or unreadable file is the same
 // answer as no offer.
 func peekListenOffer(s Store, actor string) (listenOffer, error) {

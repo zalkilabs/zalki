@@ -82,7 +82,7 @@ func (a Adapter) HandleHook(host agent.HookHost, event agent.HookInput, id strin
 		if typedConnect(event.Prompt) {
 			return false, a.beginRepair(lifecycle, now())
 		}
-		return false, a.finishWakeTurn(lifecycle, false)
+		return false, beginTurn(lifecycle)
 	case "Stop", "Interrupt":
 		return false, a.finishWakeTurn(lifecycle, event.Event == "Interrupt")
 	case "PostToolUse":

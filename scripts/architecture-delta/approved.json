@@ -12802,5 +12802,75 @@
     },
     "os": "linux",
     "reason": "The Antigravity helper start wait is a setting, and the queued note for a Codex chat no longer says the chat is not loaded."
+  },
+  {
+    "base_commit": "5d7b1bf71b21b6245b2c09544f3190330e9bce53",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/model.SessionView": {
+            "after": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerState\t\tjson.RawMessage\n\tListenerStartTaken\tbool\n\tListenerRunning\t\tbool\n\tListenerHandoff\t\tbool\n\tListenerStartExpired\tbool\n}",
+            "before": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerState\t\tjson.RawMessage\n\tListenerStartTaken\tbool\n\tListenerRunning\t\tbool\n\tListenerHandoff\t\tbool\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "os": "darwin",
+    "reason": "Adapters can now see whether a start code that was issued ran out before any helper took it. This is one new bool in the session view that core fills from the offer record."
+  },
+  {
+    "base_commit": "5d7b1bf71b21b6245b2c09544f3190330e9bce53",
+    "delta": {
+      "exports": {
+        "added": [],
+        "removed": []
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "receivers": {
+        "added": {},
+        "changed": {},
+        "removed": {}
+      },
+      "shapes": {
+        "added": {},
+        "changed": {
+          "type:internal/model.SessionView": {
+            "after": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerState\t\tjson.RawMessage\n\tListenerStartTaken\tbool\n\tListenerRunning\t\tbool\n\tListenerHandoff\t\tbool\n\tListenerStartExpired\tbool\n}",
+            "before": "SessionView struct {\n\tActor, Kind, Generation\tstring\n\tState\t\t\tSessionState\n\tRetired\t\t\tbool\n\tAdapterState\t\tjson.RawMessage\n\tListenerState\t\tjson.RawMessage\n\tListenerStartTaken\tbool\n\tListenerRunning\t\tbool\n\tListenerHandoff\t\tbool\n}"
+          }
+        },
+        "removed": {}
+      }
+    },
+    "os": "linux",
+    "reason": "Adapters can now see whether a start code that was issued ran out before any helper took it. This is one new bool in the session view that core fills from the offer record."
   }
 ]

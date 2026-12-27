@@ -33,6 +33,9 @@ type wakeCycle struct {
 	ManualUntil int64     `json:"manual_until,omitempty"`
 	// AfterPrint preserves responses and turn boundaries until the output succeeds.
 	AfterPrint wakePhase `json:"after_print,omitempty"`
+	// Reoffered says the setup was offered again after a start code ran out. It lasts until a helper has
+	// taken a code and a message has woken the chat, and is allowed only while a new offer is being made.
+	Reoffered bool `json:"reoffered,omitempty"`
 }
 
 func (c wakeCycle) encode() json.RawMessage {
@@ -50,8 +53,16 @@ func readCycle(raw json.RawMessage) wakeCycle {
 	return c
 }
 
-func (c wakeCycle) valid() bool {
+// The print marker belongs to the printing phase only, and the offer mark to the phases of an offer.
+func markersFit(c wakeCycle) bool {
 	if c.Phase != wakePrinting && c.AfterPrint != "" {
+		return false
+	}
+	return !c.Reoffered || c.Phase == wakeEligible || c.Phase == wakeOffered || c.Phase == wakeCodeIssued
+}
+
+func (c wakeCycle) valid() bool {
+	if !markersFit(c) {
 		return false
 	}
 	switch c.Phase {
@@ -146,7 +157,7 @@ func (a Adapter) PrepareListenerStart(v model.SessionView, connect bool) (json.R
 	if !manual && c.Phase != wakeEligible && c.Phase != wakeOffered && c.Phase != wakeReady {
 		return nil, model.NewError(model.CodeConflict, "there is no new listen offer for this chat")
 	}
-	return wakeCycle{Phase: wakeCodeIssued}.encode(), nil
+	return wakeCycle{Phase: wakeCodeIssued, Reoffered: c.Reoffered}.encode(), nil
 }
 
 const firstLookup = "If you have no Zalki key, call `list_agents` once without arguments. If this chat receives no key, stop and leave incoming messages for the next tool call. Handle any waiting messages first. "
@@ -162,7 +173,8 @@ func (a Adapter) writeListenOffer(host agent.LifecycleHost, event string, out io
 	}
 	var text string
 	err := host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
-		phase := readCycle(v.ListenerState).Phase
+		c := readCycle(v.ListenerState)
+		phase := c.Phase
 		if v.Retired || v.State == model.StateApproval || listenerBlocksStart(v, phase) {
 			return agent.LifecycleChange{}, nil
 		}
@@ -178,7 +190,7 @@ func (a Adapter) writeListenOffer(host agent.LifecycleHost, event string, out io
 			text += firstLookup
 		}
 		text += listenOffer
-		return agent.LifecycleChange{OfferListener: true, ListenerState: wakeCycle{Phase: wakeOffered}.encode()}, nil
+		return agent.LifecycleChange{OfferListener: true, ListenerState: wakeCycle{Phase: wakeOffered, Reoffered: c.Reoffered}.encode()}, nil
 	})
 	if err != nil || text == "" {
 		return err
@@ -190,19 +202,41 @@ func (a Adapter) writeListenOffer(host agent.LifecycleHost, event string, out io
 // a running helper fences it so later arrivals stay queued for a normal hook.
 func (a Adapter) finishWakeTurn(host agent.LifecycleHost, interrupt bool) error {
 	return host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
-		if v.Retired {
-			return agent.LifecycleChange{}, nil
-		}
-		c := readCycle(v.ListenerState)
-		phase := c.Phase
-		if interrupt && (v.ListenerRunning || phase == wakeCodeIssued || phase == wakeOffered) {
-			return interruptWake(v, phase), nil
-		}
-		if phase == wakeAcknowledged || c.AfterPrint == wakeAcknowledged {
-			return agent.LifecycleChange{ListenerState: c.withResponse(wakeReady)}, nil
-		}
-		return agent.LifecycleChange{}, nil
+		return turnChange(v, interrupt), nil
 	})
+}
+
+func turnChange(v model.SessionView, interrupt bool) agent.LifecycleChange {
+	if v.Retired {
+		return agent.LifecycleChange{}
+	}
+	c := readCycle(v.ListenerState)
+	phase := c.Phase
+	if interrupt && (v.ListenerRunning || phase == wakeCodeIssued || phase == wakeOffered) {
+		return interruptWake(v, phase)
+	}
+	if phase == wakeAcknowledged || c.AfterPrint == wakeAcknowledged {
+		return agent.LifecycleChange{ListenerState: c.withResponse(wakeReady)}
+	}
+	return agent.LifecycleChange{}
+}
+
+// beginTurn runs for a prompt of the user. A start code that ran out before any helper took it leaves the
+// chat at code_issued for ever, so the prompt makes the chat eligible again: its next tool call offers
+// the setup once. This happens once for a chat: the second code that runs out is not offered again.
+func beginTurn(host agent.LifecycleHost) error {
+	return host.ApplyLifecycle(func(v model.SessionView) (agent.LifecycleChange, error) {
+		if !v.Retired && startCodeLapsed(v, readCycle(v.ListenerState)) {
+			return agent.LifecycleChange{ListenerState: wakeCycle{Phase: wakeEligible, Reoffered: true}.encode()}, nil
+		}
+		return turnChange(v, false), nil
+	})
+}
+
+// startCodeLapsed says that the chat was given a start code, no helper runs, the code can no longer be
+// used, and the chat was not offered the setup again before.
+func startCodeLapsed(v model.SessionView, c wakeCycle) bool {
+	return c.Phase == wakeCodeIssued && !c.Reoffered && v.ListenerStartExpired && !v.ListenerRunning
 }
 
 func interruptWake(v model.SessionView, phase wakePhase) agent.LifecycleChange {
