@@ -18,6 +18,8 @@ type SessionView struct {
 	ListenerRunning bool
 	// ListenerHandoff says the recorded lease belongs to this cycle or its predecessor.
 	ListenerHandoff bool
+	// ListenerStartExpired says the cycle issued a start code that no helper took and that no helper can take now.
+	ListenerStartExpired bool
 }
 
 // SessionDiagnostic is the diagnostic snapshot supplied to an adapter.

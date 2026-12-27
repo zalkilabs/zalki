@@ -277,3 +277,22 @@ func TestNameInTheRealBinaryNeedsATerminal(t *testing.T) {
 		t.Fatalf("files: %v", files)
 	}
 }
+
+func TestNameListShowsSkippedFilesWhenNoValidNameIsLeft(t *testing.T) {
+	state, ids := nameState(t)
+	useGate(t, &fakeGate{allowed: true, method: "terminal"})
+	if _, err := runName(t, state, "name", ids[0], "studio"); err != nil {
+		t.Fatal(err)
+	}
+	files := nameFiles(t, state)
+	if len(files) != 1 {
+		t.Fatalf("files: %v", files)
+	}
+	if err := os.WriteFile(filepath.Join(state, "names", files[0]), []byte("not json\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := "No names.\n1 name files were not valid and are skipped.\n"
+	if out, err := runName(t, state, "name"); err != nil || out != want {
+		t.Fatalf("list = %q, %v", out, err)
+	}
+}

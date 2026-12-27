@@ -16,7 +16,7 @@ func TestSessionViewCredentialBoundary(t *testing.T) {
 		{"State", reflect.TypeOf(SessionState(""))}, {"Retired", reflect.TypeOf(false)},
 		{"AdapterState", reflect.TypeOf(json.RawMessage(nil))}, {"ListenerState", reflect.TypeOf(json.RawMessage(nil))},
 		{"ListenerStartTaken", reflect.TypeOf(false)}, {"ListenerRunning", reflect.TypeOf(false)},
-		{"ListenerHandoff", reflect.TypeOf(false)},
+		{"ListenerHandoff", reflect.TypeOf(false)}, {"ListenerStartExpired", reflect.TypeOf(false)},
 	}
 	typeOf := reflect.TypeOf(SessionView{})
 	if typeOf.NumField() != len(want) {

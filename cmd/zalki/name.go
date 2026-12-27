@@ -70,16 +70,18 @@ func listNames(cmd *cobra.Command, store namePort) error {
 	}
 	out := cmd.OutOrStdout()
 	if len(names) == 0 {
-		_, err = fmt.Fprintln(out, "No names.")
-		return err
-	}
-	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(table, "NAME\tCHAT")
-	for _, n := range names {
-		_, _ = fmt.Fprintf(table, "%s\t%s\n", plainText(n.Name), plainText(n.ID))
-	}
-	if err := table.Flush(); err != nil {
-		return err
+		if _, err = fmt.Fprintln(out, "No names."); err != nil {
+			return err
+		}
+	} else {
+		table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+		_, _ = fmt.Fprintln(table, "NAME\tCHAT")
+		for _, n := range names {
+			_, _ = fmt.Fprintf(table, "%s\t%s\n", plainText(n.Name), plainText(n.ID))
+		}
+		if err := table.Flush(); err != nil {
+			return err
+		}
 	}
 	if skipped > 0 {
 		_, err = fmt.Fprintf(out, "%d name files were not valid and are skipped.\n", skipped)

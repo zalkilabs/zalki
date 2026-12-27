@@ -235,6 +235,7 @@ func listenerView(s Store, current model.Session) model.SessionView {
 		v.ListenerState = r.State
 		v.ListenerStartTaken = r.LeaseID != ""
 		v.ListenerHandoff = r.namesListener(current)
+		v.ListenerStartExpired = startCodeExpired(s, current.ID, r)
 		v.ListenerRunning = current.Listener != nil && listeners(s).listenerStatus(current) == model.ListenerRunning
 		recoverListenerResponse(s, current, policy, &v)
 	}
