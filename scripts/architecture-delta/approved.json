@@ -12970,5 +12970,99 @@
       }
     },
     "reason": "The owner can raise the hourly send limits up to 600, and a message refused by an hourly limit names the setting."
+  },
+  {
+    "base_commit": "36a814ccced5b03e888814b597cdb7259c762101",
+    "os": "darwin",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ChatList",
+          "internal/bus.Store.ListWithAliases"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Store.ListWithAliases": "func(Store) func() (ChatList, error)",
+          "type:internal/bus.ChatList": "ChatList struct {\n\tSessions\t[]model.Session\n\tAliases\t\tmap[string][]string\n\tSkipped\t\tint\n\tUnreadNames\tint\n}"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 92,
+              "Files": 30
+            },
+            "after": {
+              "Methods": 93,
+              "Files": 31
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "zalki list --json shows the other names of each chat."
+  },
+  {
+    "base_commit": "36a814ccced5b03e888814b597cdb7259c762101",
+    "os": "linux",
+    "delta": {
+      "exports": {
+        "added": [
+          "internal/bus.ChatList",
+          "internal/bus.Store.ListWithAliases"
+        ],
+        "removed": []
+      },
+      "shapes": {
+        "added": {
+          "function:internal/bus.Store.ListWithAliases": "func(Store) func() (ChatList, error)",
+          "type:internal/bus.ChatList": "ChatList struct {\n\tSessions\t[]model.Session\n\tAliases\t\tmap[string][]string\n\tSkipped\t\tint\n\tUnreadNames\tint\n}"
+        },
+        "removed": {},
+        "changed": {}
+      },
+      "receivers": {
+        "added": {},
+        "removed": {},
+        "changed": {
+          "internal/bus.Store": {
+            "before": {
+              "Methods": 92,
+              "Files": 30
+            },
+            "after": {
+              "Methods": 93,
+              "Files": 31
+            }
+          }
+        }
+      },
+      "imports": {
+        "added": [],
+        "removed": []
+      },
+      "os_calls": {
+        "added": {},
+        "removed": {},
+        "changed": {}
+      }
+    },
+    "reason": "zalki list --json shows the other names of each chat."
   }
 ]

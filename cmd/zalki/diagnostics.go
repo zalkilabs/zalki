@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/zalkilabs/zalki/internal/bus"
 	"github.com/zalkilabs/zalki/internal/fsutil"
+	"github.com/zalkilabs/zalki/internal/model"
 )
 
 func newListCommand(opts *commandOptions) *cobra.Command {
@@ -20,7 +21,7 @@ func newListCommand(opts *commandOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			skipped, err := listSessions(cmd, viewOf(service), asJSON, all)
+			skipped, err := listSessions(cmd, viewOf(service), asJSON, all, complete)
 			return listResult(skipped, err, complete)
 		},
 	}
@@ -51,25 +52,29 @@ const exitListIncomplete = 3
 var errListIncomplete = fmt.Errorf("the session list is incomplete: %w", errReported)
 
 func runList(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) error {
-	_, err := listSessions(cmd, port, asJSON, all)
+	_, err := listSessions(cmd, port, asJSON, all, false)
 	return err
 }
 
 // listSessions prints the list and returns how many records it could not read.
-func listSessions(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) (int, error) {
-	sessions, skipped, err := port.ListWithWarnings()
+// With complete, a name or replacement record that cannot be read counts too, and
+// is noted: a name in it would reach a chat, so the aliases may be incomplete.
+func listSessions(cmd *cobra.Command, port diagnosticsPort, asJSON, all, complete bool) (int, error) {
+	list, err := port.ListWithAliases()
 	if err != nil {
 		return 0, recordsFailure("Zalki could not read the session records.", err)
 	}
+	sessions, aliases, skipped := list.Sessions, list.Aliases, list.Skipped
 	if skipped > 0 {
 		mark := markText(cmd.ErrOrStderr(), markNote)
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\nNext: run zalki doctor to see why.\n", mark, skippedRecordsLine(skipped))
 	}
+	skipped += unreadNamesNote(cmd, list.UnreadNames, complete)
 	if err := noticeExitedSessions(cmd, port); err != nil {
 		return skipped, err
 	}
 	if asJSON {
-		return skipped, encodeOutput(cmd, sessions)
+		return skipped, encodeOutput(cmd, listRows(sessions, aliases))
 	}
 	now := time.Now()
 	limits := port.SessionLimits()
@@ -88,6 +93,21 @@ func listSessions(cmd *cobra.Command, port diagnosticsPort, asJSON, all bool) (i
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\nNext: zalki list --all shows them; zalki prune --idle-older-than 336h retires the ones you do not need.\n", markText(cmd.ErrOrStderr(), markNote), hiddenIdleLine(hidden, limits.HideIdleAfter))
 	}
 	return skipped, nil
+}
+
+// listRow is a row of list --json: the session as it is, and the other names that
+// reach the chat. aliases is always there, and it is [] when the chat has none.
+type listRow struct {
+	model.Session
+	Aliases []string `json:"aliases"`
+}
+
+func listRows(sessions []model.Session, aliases map[string][]string) []listRow {
+	rows := make([]listRow, len(sessions))
+	for i, v := range sessions {
+		rows[i] = listRow{Session: v, Aliases: append([]string{}, aliases[v.ID]...)}
+	}
+	return rows
 }
 
 // hiddenIdleLine says how many sessions the list leaves out and why.
@@ -109,6 +129,21 @@ func recordsFailure(what string, cause error) error {
 			"run the command again with --state "+plainText(linked.Real), cause)
 	}
 	return failure(what, sessionRecordsNext, cause)
+}
+
+// unreadNamesNote notes the records of names that cannot be read and returns how many,
+// but only with --complete: without it the list is printed as it always was.
+func unreadNamesNote(cmd *cobra.Command, n int, complete bool) int {
+	if !complete || n == 0 {
+		return 0
+	}
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\n", markText(cmd.ErrOrStderr(), markNote), unreadNamesLine(n))
+	return n
+}
+
+// unreadNamesLine says that records of names cannot be read, so a chat may have more names.
+func unreadNamesLine(n int) string {
+	return countOf(n, "name or replacement record cannot be read", "name or replacement records cannot be read") + ", so some aliases may be missing."
 }
 
 func skippedRecordsLine(n int) string {

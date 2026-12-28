@@ -227,18 +227,36 @@ type routedName struct{ name, id string }
 // replacements, each with the chat that it reaches now: the chat is followed
 // through its replacements. A folder that is not trusted has no names.
 func routedNames(s Store) []routedName {
+	routed, _ := routedNamesRead(s)
+	return routed
+}
+
+// routedNamesRead is routedNames. It also says how many records could not be read
+// (a folder that cannot be read counts once), because a name in them would reach a chat.
+func routedNamesRead(s Store) ([]routedName, int) {
 	var routed []routedName
-	owned, _, _ := readOwnerNames(s)
+	unread := 0
+	owned, skipped, err := readOwnerNames(s)
+	unread += skipped + unreadRecordFolder(err)
 	for _, record := range owned {
 		routed = append(routed, routedName{record.Name, successorOf(s, record.ID)})
 	}
-	replaced, _, _ := readReplacements(s)
+	replaced, skipped, err := readReplacements(s)
+	unread += skipped + unreadRecordFolder(err)
 	for _, record := range replaced {
 		if routableName(s, record.Name) {
 			routed = append(routed, routedName{record.Name, successorOf(s, record.New.ID)})
 		}
 	}
-	return routed
+	return routed, unread
+}
+
+// unreadRecordFolder is 1 when a folder of records could not be read at all.
+func unreadRecordFolder(err error) int {
+	if err != nil {
+		return 1
+	}
+	return 0
 }
 
 // nameHolders are the live chats that the name reaches, each once: the chats with

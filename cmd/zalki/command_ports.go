@@ -34,7 +34,7 @@ type grokListenPort interface {
 
 // diagnosticsPort is what the list, doctor and prune commands need.
 type diagnosticsPort interface {
-	ListWithWarnings() ([]model.Session, int, error)
+	ListWithAliases() (bus.ChatList, error)
 	NotLoadedChats(ctx context.Context, sessions []model.Session) map[string]bool
 	ArchivedChats(ctx context.Context, sessions []model.Session) map[string]bool
 	Diagnostics(ctx context.Context) (bus.DiagnosticReport, error)
