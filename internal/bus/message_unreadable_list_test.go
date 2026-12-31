@@ -115,33 +115,55 @@ func pageIDs(t *testing.T, store Store, actor, key string, history bool, unreada
 }
 
 // Paging, order and More are the same as without the bad file, wherever the bad
-// file sorts in the directory (eachMessage reads files in lexical order).
+// file sorts in the directory (eachMessage reads files in lexical order). The
+// bad file is there when the first list is read.
 func TestListPagingIgnoresAnUnreadableFileBeforeInsideOrAfterThePage(t *testing.T) {
 	for _, history := range []bool{false, true} {
-		l := newListFixture(t)
-		b, key := l.recipient(t)
-		base := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-		names := make([]string, 0, 5)
-		for i := range 5 {
-			names = append(names, b.queue(t, "page body", base.Add(time.Duration(i)*time.Second)).ID)
+		for _, where := range []string{"before", "inside", "after"} {
+			requireSamePagesWithAnUnreadableFile(t, history, where)
 		}
-		golden := pageIDs(t, l.store, b.target.ID, key, history, 0)
-		slices.Sort(names)
-		for _, place := range []struct{ where, name string }{
-			{"before", "00000000-0000-4000-8000-000000000000"},
-			{"inside", names[2] + "0"},
-			{"after", "ffffffff-ffff-4fff-bfff-ffffffffffff"},
-		} {
-			path := filepath.Join(l.store.dir, "messages", place.name+".json")
-			if err := os.WriteFile(path, []byte(`{"schema":1,"id":"`), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if got := pageIDs(t, l.store, b.target.ID, key, history, 1); !slices.Equal(got, golden) {
-				t.Fatalf("history=%t poison %s: pages %v, want %v", history, place.where, got, golden)
-			}
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
+	}
+}
+
+func requireSamePagesWithAnUnreadableFile(t *testing.T, history bool, where string) {
+	t.Helper()
+	l := newListFixture(t)
+	b, key := l.recipient(t)
+	base := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	names := make([]string, 0, 5)
+	for i := range 5 {
+		names = append(names, b.queue(t, "page body", base.Add(time.Duration(i)*time.Second)).ID)
+	}
+	slices.Sort(names)
+	path := filepath.Join(l.store.dir, "messages", unreadableFileName(names, where, history)+".json")
+	if err := os.WriteFile(path, []byte(`{"schema":1,"id":"`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := pageIDs(t, l.store, b.target.ID, key, history, 1)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if golden := pageIDs(t, l.store, b.target.ID, key, history, 0); !slices.Equal(got, golden) {
+		t.Fatalf("history=%t poison %s: pages %v, want %v", history, where, got, golden)
+	}
+}
+
+// unreadableFileName returns a file name that sorts before, inside or after
+// the sorted names. A history read gets an inside name that is no message ID;
+// an inbox read counts such a file only in a scan of every file, so it gets a
+// message ID.
+func unreadableFileName(names []string, where string, history bool) string {
+	switch {
+	case where == "before":
+		return "00000000-0000-4000-8000-000000000000"
+	case where == "after":
+		return "ffffffff-ffff-4fff-bfff-ffffffffffff"
+	case history:
+		return names[2] + "0"
+	}
+	for {
+		if id := newID(); id > names[0] && id < names[4] {
+			return id
 		}
 	}
 }

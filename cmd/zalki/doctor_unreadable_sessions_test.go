@@ -113,7 +113,7 @@ func TestDoctorNamesEachStateFolderItCannotUse(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("a folder mode does not stop root")
 	}
-	for _, name := range []string{"sessions", "messages", "open-messages", "transactions", "commits", "events",
+	for _, name := range []string{"sessions", "messages", "open-messages", "unread", "transactions", "commits", "events",
 		"events/records", "runtimes", "watches", "flood", "wakes", "calls", "owners", "listen-records",
 		"listen-offered", "foreign-hooks", "plugins", "logs", "listener-cycles",
 		"admission", "admission/grok-v1", "transactions/grok-admission-v1"} {

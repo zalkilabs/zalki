@@ -19,7 +19,7 @@ const (
 // stateFolders are the folders Zalki keeps in its state folder, a parent before its child. The
 // doctor checks each one. A new folder goes here: a test reads the sources and fails without it.
 var stateFolders = []string{
-	sessionsDir, messagesDir, openMessagesDir, "transactions", "transactions/grok-admission-v1", "commits", "events", "events/records",
+	sessionsDir, messagesDir, openMessagesDir, unreadMessagesDir, "transactions", "transactions/grok-admission-v1", "commits", "events", "events/records",
 	"runtimes", "watches", "flood", "wakes", callsDir, ownerRecordsDir, listenOffersDir, offeredDir, listenerCyclesDir,
 	"admission", "admission/grok-v1", foreignDir, "plugins", "logs", namesDir, replacementsDir,
 }

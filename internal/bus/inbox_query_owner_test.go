@@ -82,6 +82,10 @@ func TestInboxQueryEntryParityAndNoConsumption(t *testing.T) {
 		{Actor: from.ID, Capability: "wrong", To: to.ID},
 		{Actor: from.ID, Capability: "wrong"},
 	}
+	// The first inbox read builds the unread markers; the next reads change nothing.
+	if _, err := inboxReads(store).readMessages(MessageQuery{Actor: to.ID, Capability: toKey}); err != nil {
+		t.Fatal(err)
+	}
 	before := journalSnapshot(t, store)
 	for i, query := range queries {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
