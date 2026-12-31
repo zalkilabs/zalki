@@ -174,22 +174,24 @@ func (f *fakeDiagnostics) SessionLimits() bus.SessionLimits {
 }
 
 type fakeDiagnostics struct {
-	sessions   []model.Session
-	skipped    int
-	listErr    error
-	diagErr    error
-	report     bus.DiagnosticReport
-	pruned     []any
-	pruneErr   error
-	noticeErr  error
-	noticeRuns int
-	dir        string
-	notLoaded  map[string]bool
-	archived   map[string]bool
+	sessions    []model.Session
+	skipped     int
+	listErr     error
+	diagErr     error
+	report      bus.DiagnosticReport
+	pruned      []any
+	pruneErr    error
+	noticeErr   error
+	noticeRuns  int
+	dir         string
+	notLoaded   map[string]bool
+	archived    map[string]bool
+	aliases     map[string][]string
+	unreadNames int
 }
 
-func (f *fakeDiagnostics) ListWithWarnings() ([]model.Session, int, error) {
-	return f.sessions, f.skipped, f.listErr
+func (f *fakeDiagnostics) ListWithAliases() (bus.ChatList, error) {
+	return bus.ChatList{Sessions: f.sessions, Aliases: f.aliases, Skipped: f.skipped, UnreadNames: f.unreadNames}, f.listErr
 }
 
 func (f *fakeDiagnostics) NotLoadedChats(context.Context, []model.Session) map[string]bool {

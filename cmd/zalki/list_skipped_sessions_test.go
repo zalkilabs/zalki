@@ -110,7 +110,7 @@ func TestListCompleteIsInTheHelpAndAnErrorStaysStatus1(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
-	if _, err := listSessions(cmd, fake, true, false); err == nil || errors.Is(err, errListIncomplete) || commandExitCode(err) != 1 {
+	if _, err := listSessions(cmd, fake, true, false, false); err == nil || errors.Is(err, errListIncomplete) || commandExitCode(err) != 1 {
 		t.Fatalf("a failed read is an ordinary error: %v", err)
 	}
 }
